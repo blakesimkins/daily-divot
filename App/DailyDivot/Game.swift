@@ -126,7 +126,8 @@ final class Game {
     }
 
     func touchBegan(_ p: CGPoint) {
-        guard phase == .aiming, drag == nil else { return }
+        // play.finished is set while the 10-stroke pick-up toast shows; a swing then would trap in HolePlay.strike.
+        guard phase == .aiming, drag == nil, !play.finished else { return }
         if overview || introT > 0 {
             overview = false
             introT = 0
@@ -196,6 +197,7 @@ final class Game {
     }
 
     private func shoot(_ p: Double) {
+        guard !play.finished else { return }
         play.strike(club: club, power: p, yaw: aimYaw)
         trail = []
         tAcc = 0
