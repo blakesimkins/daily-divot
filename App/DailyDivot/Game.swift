@@ -31,6 +31,8 @@ final class Game {
 
     // Frame-to-frame state that the HUD does not need to observe.
     @ObservationIgnored private(set) var introT = 0.0
+    /// True while the opening fly-over of a hole plays (observed, so the hint appears after it).
+    private(set) var inIntro = true
     @ObservationIgnored private var tAcc = 0.0
     @ObservationIgnored private var pendingAim = 0.0
     @ObservationIgnored private var holedT = 0.0
@@ -86,6 +88,7 @@ final class Game {
         club = Shots.suggestedClub(hole, ball)
         overview = false
         introT = 2.4
+        inIntro = true
         phase = .aiming
         holeVersion += 1
         let w = hypot(hole.wind.x, hole.wind.z)
@@ -127,6 +130,7 @@ final class Game {
         if overview || introT > 0 {
             overview = false
             introT = 0
+            inIntro = false
             return
         }
         drag = Drag(start: p, current: p, yaw0: aimYaw)
@@ -209,6 +213,7 @@ final class Game {
             if toastT <= 0 { toast = nil }
         }
         if introT > 0 { introT -= dt }
+        if inIntro && introT <= 0 { inIntro = false }
 
         switch phase {
         case .flying:

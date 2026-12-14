@@ -63,8 +63,8 @@ Scores are only fair if every device computes the same physics. The Swift port m
 
 `App/` holds the iPhone app (milestone 2): Pinecrest Links, nine holes that change every day, with pull-to-shoot, the predicted arc, the landing ring and the HUD. It draws with RealityKit and uses DivotCore for every rule and every physics step.
 
-- Open `App/DailyDivot.xcodeproj` in Xcode, pick your iPhone or a simulator, and press Run.
-- The project is generated from `App/project.yml` with [XcodeGen](https://github.com/yonaskolb/XcodeGen): after adding or removing files, run `cd App && xcodegen`.
+- Create the Xcode project with `cd App && xcodegen` (install it once with `brew install xcodegen`), then open `App/DailyDivot.xcodeproj` in Xcode, pick your iPhone or a simulator, and press Run.
+- The project file is not committed: `App/project.yml` is the source of truth ([XcodeGen](https://github.com/yonaskolb/XcodeGen)). Re-run `xcodegen` after pulling changes that add or remove files.
 - Needs iOS 18 or newer.
 - The menu (house button) has **Check the physics on this phone**, which replays the 288 golden shots on the device itself.
 

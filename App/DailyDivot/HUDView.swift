@@ -38,7 +38,7 @@ struct HUDView: View {
                     .padding(.top, 200)
             }
 
-            if game.showHint && game.phase == .aiming && game.introT <= 0 {
+            if game.showHint && game.phase == .aiming && !game.inIntro {
                 Text("Put your finger anywhere and pull down to swing. Pull a little left or right to aim. Swipe sideways to turn. Let go to shoot.")
                     .font(.system(size: 15, weight: .heavy, design: .rounded))
                     .multilineTextAlignment(.center)
@@ -223,7 +223,7 @@ struct ScoreCardView: View {
         .frame(maxWidth: 440)
         .background(Ink.card, in: RoundedRectangle(cornerRadius: 24))
         .overlay(RoundedRectangle(cornerRadius: 24).stroke(Ink.ink, lineWidth: 4))
-        .shadow(color: Ink.ink, radius: 0, x: 0, y: 8)
+        .background(RoundedRectangle(cornerRadius: 24).fill(Ink.ink).offset(y: 8))
     }
 }
 
@@ -282,9 +282,12 @@ extension View {
     func pill(radius: CGFloat = 14) -> some View {
         self
             .foregroundStyle(Ink.ink)
-            .background(Ink.card, in: RoundedRectangle(cornerRadius: radius))
+            .background(
+                RoundedRectangle(cornerRadius: radius)
+                    .fill(Ink.card)
+                    .shadow(color: Ink.ink, radius: 0, x: 0, y: 3)
+            )
             .overlay(RoundedRectangle(cornerRadius: radius).stroke(Ink.ink, lineWidth: 3))
-            .shadow(color: Ink.ink, radius: 0, x: 0, y: 3)
     }
 }
 

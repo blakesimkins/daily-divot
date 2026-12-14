@@ -42,7 +42,7 @@ struct MeshBatch {
         faceMaterials.append(m)
     }
 
-    func model(name: String) -> ModelEntity? {
+    @MainActor func model(name: String) -> ModelEntity? {
         guard !positions.isEmpty else { return nil }
         var d = MeshDescriptor(name: name)
         d.positions = MeshBuffers.Positions(positions)
@@ -62,7 +62,14 @@ enum WorldBuilder {
 
     static func matte(_ hex: String) -> RealityKit.Material { matte(UIColor(hex: hex)) }
 
-    static func glow(_ hex: String) -> RealityKit.Material { UnlitMaterial(color: UIColor(hex: hex)) }
+    static func glow(_ hex: String) -> RealityKit.Material { bright(UIColor(hex: hex)) }
+
+    /// Unlit colour shown exactly as given (no tone mapping, which would turn white grey).
+    static func bright(_ c: UIColor) -> UnlitMaterial {
+        var m = UnlitMaterial(applyPostProcessToneMap: false)
+        m.color = .init(tint: c)
+        return m
+    }
 
     static func box(_ w: Double, _ h: Double, _ d: Double, _ hex: String) -> ModelEntity {
         ModelEntity(mesh: .generateBox(width: Float(w), height: Float(h), depth: Float(d)), materials: [matte(hex)])
@@ -177,7 +184,7 @@ enum WorldBuilder {
         // Cup, pin and flag.
         let cup = ModelEntity(mesh: .generateCylinder(height: 0.06, radius: 1.35), materials: [matte("#f4f1e6")])
         world.addChild(at(cup, H.cup.x, H.cup.y + 0.03, H.cup.z))
-        let hole = ModelEntity(mesh: .generateCylinder(height: 0.08, radius: 1.1), materials: [UnlitMaterial(color: UIColor(hex: "#120c14"))])
+        let hole = ModelEntity(mesh: .generateCylinder(height: 0.08, radius: 1.1), materials: [bright(UIColor(hex: "#120c14"))])
         world.addChild(at(hole, H.cup.x, H.cup.y + 0.04, H.cup.z))
         let pole = at(cylinder(0.12, 9, "#ffffff"), H.cup.x, H.cup.y + 4.5, H.cup.z)
         world.addChild(pole)
@@ -324,7 +331,7 @@ enum WorldBuilder {
             for _ in 0..<12 {
                 let cloud = Entity()
                 for k in 0..<4 {
-                    let puff = ModelEntity(mesh: .generateSphere(radius: Float(8 + r.next() * 8)), materials: [UnlitMaterial(color: .white)])
+                    let puff = ModelEntity(mesh: .generateSphere(radius: Float(8 + r.next() * 8)), materials: [bright(.white)])
                     cloud.addChild(at(puff, Double(k) * 12 - 18, r.next() * 5, r.next() * 6))
                 }
                 let a = r.next() * .pi * 2, d = 200 + r.next() * 400
@@ -336,7 +343,7 @@ enum WorldBuilder {
 
     /// A big inside-out sphere with the world's sky gradient.
     static func sky(_ th: Theme) -> Entity {
-        var mat = UnlitMaterial(color: UIColor(hex: th.skyBottom))
+        var mat = bright(UIColor(hex: th.skyBottom))
         if let tex = gradientTexture(top: th.skyTop, bottom: th.skyBottom) {
             mat.color = .init(tint: .white, texture: .init(tex))
         }

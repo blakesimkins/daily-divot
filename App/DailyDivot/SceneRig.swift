@@ -51,29 +51,29 @@ final class SceneRig {
         ball.addChild(stripe)
         root.addChild(ball)
 
-        ballRing = ModelEntity(mesh: WorldBuilder.ringMesh(inner: 0.8, outer: 1.1, segments: 28), materials: [UnlitMaterial(color: UIColor(hex: "#ffd23f"))])
+        ballRing = ModelEntity(mesh: WorldBuilder.ringMesh(inner: 0.8, outer: 1.1, segments: 28), materials: [WorldBuilder.bright(UIColor(hex: "#ffd23f"))])
         root.addChild(ballRing)
 
-        landRing = ModelEntity(mesh: WorldBuilder.ringMesh(inner: 1.3, outer: 2.0), materials: [UnlitMaterial(color: UIColor(hex: "#ffd23f"))])
-        let landOutline = ModelEntity(mesh: WorldBuilder.ringMesh(inner: 2.0, outer: 2.6), materials: [UnlitMaterial(color: UIColor(hex: "#22163a"))])
+        landRing = ModelEntity(mesh: WorldBuilder.ringMesh(inner: 1.3, outer: 2.0), materials: [WorldBuilder.bright(UIColor(hex: "#ffd23f"))])
+        let landOutline = ModelEntity(mesh: WorldBuilder.ringMesh(inner: 2.0, outer: 2.6), materials: [WorldBuilder.bright(UIColor(hex: "#22163a"))])
         landRing.addChild(landOutline)
         landRing.isEnabled = false
         root.addChild(landRing)
 
         let dotMesh = MeshResource.generateSphere(radius: 0.3)
         for _ in 0..<10 {
-            let d = ModelEntity(mesh: dotMesh, materials: [UnlitMaterial(color: .white)])
+            let d = ModelEntity(mesh: dotMesh, materials: [WorldBuilder.bright(.white)])
             d.scale = [1, 0.5, 1]
             d.isEnabled = false
             root.addChild(d)
             dots.append(d)
         }
-        arrow = ModelEntity(mesh: .generateCone(height: 1.8, radius: 0.8), materials: [UnlitMaterial(color: .white)])
+        arrow = ModelEntity(mesh: .generateCone(height: 1.8, radius: 0.8), materials: [WorldBuilder.bright(.white)])
         arrow.isEnabled = false
         root.addChild(arrow)
 
         let beadMesh = MeshResource.generateSphere(radius: 0.28)
-        let beadMat = UnlitMaterial(color: UIColor(hex: "#ffd23f"))
+        let beadMat = WorldBuilder.bright(UIColor(hex: "#ffd23f"))
         for _ in 0..<Self.beadCount {
             let b = ModelEntity(mesh: beadMesh, materials: [beadMat])
             b.isEnabled = false
@@ -81,7 +81,7 @@ final class SceneRig {
             arcBeads.append(b)
         }
         let trailMesh = MeshResource.generateSphere(radius: 0.18)
-        let trailMat = UnlitMaterial(color: UIColor(white: 1, alpha: 1))
+        let trailMat = WorldBuilder.bright(.white)
         for _ in 0..<Self.trailCount {
             let b = ModelEntity(mesh: trailMesh, materials: [trailMat])
             b.isEnabled = false
