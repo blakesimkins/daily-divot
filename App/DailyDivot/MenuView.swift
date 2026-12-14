@@ -1,0 +1,116 @@
+import SwiftUI
+import DivotCore
+
+struct MenuView: View {
+    let game: Game
+    @Environment(\.dismiss) private var dismiss
+    @State private var check = EngineCheck.Result.idle
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Pinecrest Links").font(.system(size: 24, weight: .black, design: .rounded))
+                        Text("A proper course. Ponds, bunkers and a breeze off the hills. A new nine holes every day.")
+                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.secondary)
+                        Text("9 holes · par \(game.totalPar) · thru \(game.cards.count)")
+                            .font(.system(size: 14, weight: .heavy, design: .rounded))
+                    }
+                    .padding(.vertical, 4)
+                    Button("Start the round again") { game.newRound(); dismiss() }
+                }
+                Section("How to play") {
+                    Text("Put your finger anywhere and pull down. Let go to swing. Pull further for more power.")
+                    Text("Pull a little left to aim right, and a little right to aim left. Swipe sideways to turn.")
+                    Text("The yellow arc and ring show where the ball will land, before wind and bounces.")
+                    Text("Slide back to where you started and let go to cancel.")
+                    Text("Driver goes far and low, iron is the middle club, wedge goes high and stops fast, putter rolls.")
+                }
+                .font(.system(size: 15, weight: .medium, design: .rounded))
+                Section {
+                    Button {
+                        check = .running
+                        Task {
+                            let r = await EngineCheck.run()
+                            check = r
+                        }
+                    } label: {
+                        Text("Check the physics on this phone")
+                    }
+                    .disabled(check == .running)
+                    switch check {
+                    case .idle: EmptyView()
+                    case .running: HStack { ProgressView(); Text("Replaying 288 shots…") }
+                    case .done(let ok, let total, let first):
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(ok == total ? "All \(total) shots match the web game exactly." : "\(ok) of \(total) shots match.")
+                                .font(.system(size: 16, weight: .heavy, design: .rounded))
+                                .foregroundStyle(ok == total ? .green : .red)
+                            if let first { Text("First difference: \(first)").font(.footnote) }
+                        }
+                    case .failed(let msg): Text(msg).foregroundStyle(.red)
+                    }
+                } header: {
+                    Text("Engine check")
+                } footer: {
+                    Text("Replays the same test shots as the web game and checks every ball lands in the same spot.")
+                }
+            }
+            .navigationTitle("Daily Divot")
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+}
+
+/// Replays the golden shots from the web game (Tests/DivotCoreTests/Fixtures/golden.json)
+/// on this device, to prove the physics is identical on iPhone.
+enum EngineCheck {
+    enum Result: Equatable {
+        case idle, running
+        case done(ok: Int, total: Int, firstMismatch: String?)
+        case failed(String)
+    }
+
+    private struct Golden: Decodable {
+        let courses: [GCourse]
+        struct GCourse: Decodable { let date: String; let theme: String; let holes: [GHole] }
+        struct GHole: Decodable { let shots: [GShot] }
+        struct GShot: Decodable { let club: Int; let p: Double; let yaw: Double; let result: String; let steps: Int; let x: Double; let z: Double; let lie: String }
+    }
+
+    static func run() async -> Result {
+        await Task.detached(priority: .userInitiated) { () -> Result in
+            guard let url = Bundle.main.url(forResource: "golden", withExtension: "json"),
+                  let data = try? Data(contentsOf: url),
+                  let golden = try? JSONDecoder().decode(Golden.self, from: data) else {
+                return .failed("Couldn't load the test shots.")
+            }
+            var ok = 0, total = 0
+            var first: String?
+            for gc in golden.courses {
+                let course = Course(date: gc.date)
+                for (i, gh) in gc.holes.enumerated() {
+                    let h = course.hole(i)
+                    for gs in gh.shots {
+                        var b = Ball(at: Vec3(h.tee.x, h.tee.y + Ball.radius, h.tee.z))
+                        Shots.settle(h, &b)
+                        Shots.strike(h, &b, club: Club(rawValue: gs.club)!, power: gs.p, yaw: gs.yaw)
+                        var res: ShotOutcome?
+                        var n = 0
+                        while res == nil && n < 240 * 40 { res = Physics.step(h, &b); n += 1 }
+                        total += 1
+                        let d = hypot(b.position.x - gs.x, b.position.z - gs.z)
+                        if res?.rawValue == gs.result && n == gs.steps && d < 1e-9 && b.lie.rawValue == gs.lie {
+                            ok += 1
+                        } else if first == nil {
+                            first = "\(gc.theme) hole \(i + 1), club \(gs.club): \(n) steps vs \(gs.steps), \(String(format: "%.3g", d)) yds off"
+                        }
+                    }
+                }
+            }
+            return .done(ok: ok, total: total, firstMismatch: first)
+        }.value
+    }
+}

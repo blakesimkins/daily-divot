@@ -1,0 +1,39 @@
+# XcodeGen spec for the Daily Divot iPhone app.
+# Regenerate the Xcode project with:  cd App && xcodegen
+name: DailyDivot
+options:
+  bundleIdPrefix: com.blakesimkins
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+packages:
+  DivotCore:
+    path: ..
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.2"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  DailyDivot:
+    type: application
+    platform: iOS
+    sources:
+      - path: DailyDivot
+      - path: ../Tests/DivotCoreTests/Fixtures/golden.json
+        buildPhase: resources
+    dependencies:
+      - package: DivotCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.blakesimkins.dailydivot
+        PRODUCT_NAME: Daily Divot
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIRequiresFullScreen: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_CFBundleDisplayName: Daily Divot
+        INFOPLIST_KEY_UIStatusBarHidden: YES
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_PREVIEWS: YES

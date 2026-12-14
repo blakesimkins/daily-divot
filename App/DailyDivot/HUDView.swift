@@ -1,0 +1,304 @@
+import SwiftUI
+import DivotCore
+
+/// The on-screen game display: hole and score, wind, clubs, power meter, toasts and score cards.
+struct HUDView: View {
+    let game: Game
+    @Binding var showMenu: Bool
+
+    var body: some View {
+        ZStack {
+            if game.phase == .holeCard || game.phase == .finished {
+                Color(hex: "#22163a").opacity(0.28).ignoresSafeArea()
+                ScoreCardView(game: game)
+                    .padding(16)
+            } else {
+                playHUD
+            }
+        }
+        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: game.toast)
+    }
+
+    private var playHUD: some View {
+        ZStack {
+            VStack(spacing: 0) {
+                topBar
+                Spacer()
+                bottomBar
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+
+            if let t = game.toast {
+                ToastView(toast: t)
+                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+                    .id(t.id)
+                    .allowsHitTesting(false)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .padding(.top, 200)
+            }
+
+            if game.showHint && game.phase == .aiming && game.introT <= 0 {
+                Text("Put your finger anywhere and pull down to swing. Pull a little left or right to aim. Swipe sideways to turn. Let go to shoot.")
+                    .font(.system(size: 15, weight: .heavy, design: .rounded))
+                    .multilineTextAlignment(.center)
+                    .padding(12)
+                    .pill()
+                    .frame(maxWidth: 300)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .padding(.top, 220)
+                    .allowsHitTesting(false)
+            }
+
+            if game.isPulling {
+                PowerMeter(power: game.power, yards: game.powerYards)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                    .padding(.trailing, 14)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    private var topBar: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("\(game.holeIndex + 1)").outlined(size: 46)
+                    Text("PAR \(game.hole.par)").outlined(size: 18, stroke: 2.5)
+                }
+                windPill
+            }
+            Spacer()
+            VStack(spacing: 6) {
+                if game.isPulling {
+                    VStack(spacing: 2) {
+                        Text("\(game.powerYards)").font(.system(size: 34, weight: .black, design: .rounded))
+                        Text(game.powerIsRoll ? "yds roll" : "yds carry").font(.system(size: 12, weight: .heavy, design: .rounded))
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 4)
+                    .pill()
+                } else if game.phase == .aiming {
+                    Text("Pin \(game.yardsToPin) yds")
+                        .font(.system(size: 16, weight: .black, design: .rounded))
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .pill()
+                }
+            }
+            .padding(.top, 8)
+            Spacer()
+            VStack(alignment: .trailing, spacing: 0) {
+                Text(game.toParText).outlined(size: 46)
+                Text("\(game.strokes) \(game.strokes == 1 ? "shot" : "shots")").outlined(size: 18, stroke: 2.5)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private var windPill: some View {
+        HStack(spacing: 6) {
+            if game.windSpeed > 0.3 {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 15, weight: .black))
+                    .rotationEffect(.degrees(game.windAngle))
+                Text("\(Game.mph(game.windSpeed)) MPH")
+            } else {
+                Text("NO WIND")
+            }
+        }
+        .font(.system(size: 16, weight: .black, design: .rounded))
+        .padding(.horizontal, 14).padding(.vertical, 5)
+        .pill(radius: 999)
+    }
+
+    private var bottomBar: some View {
+        HStack(alignment: .bottom, spacing: 6) {
+            RoundButton(system: "house.fill", on: false) { showMenu = true }
+            Spacer(minLength: 0)
+            ForEach(Club.allCases, id: \.self) { c in
+                Button { game.selectClub(c) } label: {
+                    VStack(spacing: 3) {
+                        Text(c.name).font(.system(size: 15, weight: .black, design: .rounded))
+                        Text(c.carryLabel).font(.system(size: 11, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted)
+                    }
+                    .frame(maxWidth: 70, minHeight: 50)
+                    .background(game.club == c ? Ink.yellow : Ink.card, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.ink, lineWidth: 3))
+                    .foregroundStyle(Ink.ink)
+                    .offset(y: game.club == c ? 2 : 0)
+                }
+                .buttonStyle(.plain)
+                .disabled(game.phase != .aiming)
+                .opacity(game.phase == .aiming ? 1 : 0.5)
+            }
+            Spacer(minLength: 0)
+            RoundButton(system: "flag.fill", on: game.overview) { game.toggleOverview() }
+        }
+    }
+}
+
+// MARK: pieces
+
+struct ToastView: View {
+    let toast: Game.Toast
+    var body: some View {
+        VStack(spacing: 2) {
+            Text(toast.title).outlined(size: 52)
+            if !toast.subtitle.isEmpty { Text(toast.subtitle).outlined(size: 20, stroke: 2.5) }
+        }
+        .multilineTextAlignment(.center)
+    }
+}
+
+struct PowerMeter: View {
+    let power: Double
+    let yards: Int
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .bottom) {
+                LinearGradient(colors: [Color(hex: "#5fd35f"), Color(hex: "#ffe14d"), Color(hex: "#ff5a3c")], startPoint: .bottom, endPoint: .top)
+                Rectangle().fill(Ink.card.opacity(0.82))
+                    .frame(height: geo.size.height * (1 - power))
+                    .frame(maxHeight: .infinity, alignment: .top)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Ink.ink, lineWidth: 3))
+        }
+        .frame(width: 22, height: 280)
+    }
+}
+
+struct RoundButton: View {
+    let system: String
+    let on: Bool
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: system)
+                .font(.system(size: 20, weight: .bold))
+                .foregroundStyle(Ink.ink)
+                .frame(width: 50, height: 50)
+                .background(on ? Ink.yellow : Ink.card, in: Circle())
+                .overlay(Circle().stroke(Ink.ink, lineWidth: 3))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct ScoreCardView: View {
+    let game: Game
+
+    var body: some View {
+        let finished = game.phase == .finished
+        let n = game.cards.last ?? 0
+        let par = game.course.pars[max(0, game.cards.count - 1)]
+        let total = game.cards.reduce(0, +)
+        VStack(alignment: .leading, spacing: 10) {
+            if finished {
+                Text("Pinecrest Links · practice").font(.system(size: 14, weight: .black, design: .rounded)).foregroundStyle(Ink.muted)
+                Text("Round complete").font(.system(size: 30, weight: .black, design: .rounded))
+                HStack(alignment: .lastTextBaseline, spacing: 14) {
+                    Text(game.toParText).font(.system(size: 56, weight: .black, design: .rounded))
+                    Text("\(total) strokes").font(.system(size: 17, weight: .black, design: .rounded))
+                }
+            } else {
+                Text("Hole \(game.cards.count) of 9 · par \(par)").font(.system(size: 14, weight: .black, design: .rounded)).foregroundStyle(Ink.muted)
+                Text(n == 1 ? "Hole in one!" : n >= HolePlay.maxStrokes ? "Picked up" : Game.scoreName(n - par))
+                    .font(.system(size: 30, weight: .black, design: .rounded))
+                Text("\(n) \(n == 1 ? "stroke" : "strokes") · total \(game.toParText)").font(.system(size: 16, weight: .black, design: .rounded))
+            }
+            ScoreGrid(cards: game.cards, pars: game.course.pars)
+            Button {
+                if finished { game.newRound() } else { game.nextHole() }
+            } label: {
+                Text(finished ? "Play again" : "Hole \(game.cards.count + 1)")
+                    .font(.system(size: 24, weight: .black, design: .rounded))
+                    .frame(maxWidth: .infinity, minHeight: 56)
+                    .background(Ink.yellow, in: RoundedRectangle(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Ink.ink, lineWidth: 3))
+            }
+            .buttonStyle(.plain)
+        }
+        .foregroundStyle(Ink.ink)
+        .padding(20)
+        .frame(maxWidth: 440)
+        .background(Ink.card, in: RoundedRectangle(cornerRadius: 24))
+        .overlay(RoundedRectangle(cornerRadius: 24).stroke(Ink.ink, lineWidth: 4))
+        .shadow(color: Ink.ink, radius: 0, x: 0, y: 8)
+    }
+}
+
+struct ScoreGrid: View {
+    let cards: [Int]
+    let pars: [Int]
+
+    var body: some View {
+        Grid(horizontalSpacing: 0, verticalSpacing: 0) {
+            GridRow {
+                cell("Hole", header: true)
+                ForEach(0..<9, id: \.self) { cell("\($0 + 1)", header: true) }
+            }
+            GridRow {
+                cell("Par")
+                ForEach(0..<9, id: \.self) { cell("\(pars[$0])") }
+            }
+            GridRow {
+                cell("You")
+                ForEach(0..<9, id: \.self) { i in
+                    if i < cards.count {
+                        Text("\(cards[i])")
+                            .padding(.horizontal, 4)
+                            .background(Self.color(cards[i], pars[i]), in: RoundedRectangle(cornerRadius: 6))
+                            .frame(maxWidth: .infinity, minHeight: 28)
+                            .border(Ink.ink, width: 1)
+                    } else {
+                        cell("")
+                    }
+                }
+            }
+        }
+        .font(.system(size: 14, weight: .black, design: .rounded))
+    }
+
+    private func cell(_ s: String, header: Bool = false) -> some View {
+        Text(s)
+            .frame(maxWidth: .infinity, minHeight: 28)
+            .background(header ? Color(hex: "#f1e8d6") : .clear)
+            .border(Ink.ink, width: 1)
+    }
+
+    static func color(_ n: Int, _ p: Int) -> Color {
+        let d = n - p
+        if n == 1 || d <= -2 { return Color(hex: "#c39bff") }
+        if d == -1 { return Color(hex: "#8cc8ff") }
+        if d == 0 { return Color(hex: "#a6e59a") }
+        if d == 1 { return Color(hex: "#ffc58a") }
+        return Color(hex: "#ff9a9a")
+    }
+}
+
+// MARK: styles
+
+extension View {
+    func pill(radius: CGFloat = 14) -> some View {
+        self
+            .foregroundStyle(Ink.ink)
+            .background(Ink.card, in: RoundedRectangle(cornerRadius: radius))
+            .overlay(RoundedRectangle(cornerRadius: radius).stroke(Ink.ink, lineWidth: 3))
+            .shadow(color: Ink.ink, radius: 0, x: 0, y: 3)
+    }
+}
+
+extension Text {
+    /// Chunky white text with a dark outline, like the web game's headings.
+    func outlined(size: CGFloat, stroke: CGFloat = 3) -> some View {
+        let base = self.font(.system(size: size, weight: .black, design: .rounded))
+        return ZStack {
+            ForEach(0..<8, id: \.self) { i in
+                let a = Double(i) / 8 * 2 * .pi
+                base.foregroundStyle(Ink.ink).offset(x: cos(a) * stroke, y: sin(a) * stroke)
+            }
+            base.foregroundStyle(Ink.ink).offset(y: stroke + 2)
+            base.foregroundStyle(.white)
+        }
+    }
+}

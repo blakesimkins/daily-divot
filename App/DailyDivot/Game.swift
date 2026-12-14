@@ -1,0 +1,337 @@
+import Foundation
+import Observation
+import DivotCore
+
+/// One round of nine holes, driven by DivotCore. Mirrors the web game's flow:
+/// aim (pull down to swing), flight (fixed 240 Hz physics), hole out, next hole.
+@MainActor @Observable
+final class Game {
+    enum Phase: Equatable { case aiming, flying, holing, holeCard, finished }
+
+    struct Toast: Equatable {
+        var title: String
+        var subtitle: String
+        var id = UUID()
+    }
+
+    let course: Course
+    private(set) var holeIndex = 0
+    private(set) var cards: [Int] = []
+    private(set) var play: HolePlay
+    var club: Club = .driver
+    private(set) var aimYaw = 0.0
+    private(set) var phase: Phase = .aiming
+    private(set) var toast: Toast?
+    /// Power of the swing being pulled (0 when not pulling).
+    private(set) var power = 0.0
+    private(set) var powerYards = 0
+    private(set) var powerIsRoll = false
+    var overview = false
+    private(set) var showHint = !UserDefaults.standard.bool(forKey: "dd.hinted")
+
+    // Frame-to-frame state that the HUD does not need to observe.
+    @ObservationIgnored private(set) var introT = 0.0
+    @ObservationIgnored private var tAcc = 0.0
+    @ObservationIgnored private var pendingAim = 0.0
+    @ObservationIgnored private var holedT = 0.0
+    @ObservationIgnored private var holeAnim: (x0: Double, z0: Double, y0: Double, t: Double)?
+    @ObservationIgnored private var pickUpT = 0.0
+    @ObservationIgnored private(set) var trail: [Vec3] = []
+    /// Where to draw the ball. Same as the physics ball except while dropping into the cup.
+    @ObservationIgnored private(set) var ballDraw = Vec3.zero
+    @ObservationIgnored private(set) var ballVisible = true
+    @ObservationIgnored private(set) var time = 0.0
+    @ObservationIgnored private var toastT = 0.0
+    @ObservationIgnored private var drag: Drag?
+    @ObservationIgnored var screenSize = CGSize(width: 390, height: 844)
+    /// Bumped when a new hole needs its world built.
+    private(set) var holeVersion = 0
+
+    private struct Drag {
+        var start: CGPoint
+        var current: CGPoint
+        var yaw0: Double
+        var moved = false
+        var turning = false
+    }
+
+    var hole: Hole { play.hole }
+    var strokes: Int { play.strokes }
+    var ball: Ball { play.ball }
+    var isDragging: Bool { drag != nil }
+    var isPulling: Bool { drag != nil && drag?.turning == false && power > 0 }
+    var yardsToPin: Int { play.yardsToPin }
+    var totalPar: Int { course.totalPar }
+
+    init() {
+        let today = CourseDate.today()
+        // Milestone 2: one world. A Pinecrest Links course that changes every day.
+        let links = Themes.byID("links")!
+        course = Course(date: today, seed: divotHash("links:" + today), theme: links)
+        play = HolePlay(hole: course.hole(0))
+        startHole()
+    }
+
+    // MARK: flow
+
+    private func startHole() {
+        play = HolePlay(hole: course.hole(holeIndex))
+        trail = []
+        ballDraw = play.ball.position
+        ballVisible = true
+        holeAnim = nil
+        holedT = 0
+        pickUpT = 0
+        aimYaw = Shots.suggestedYaw(hole, ball)
+        club = Shots.suggestedClub(hole, ball)
+        overview = false
+        introT = 2.4
+        phase = .aiming
+        holeVersion += 1
+        let w = hypot(hole.wind.x, hole.wind.z)
+        let windText = w > 0.3 ? " · wind \(Game.mph(w)) mph" : ""
+        showToast("Hole \(holeIndex + 1)", "Par \(hole.par) · \(Int(hole.length.rounded())) yards" + windText)
+    }
+
+    func nextHole() {
+        guard phase == .holeCard else { return }
+        holeIndex += 1
+        startHole()
+    }
+
+    func newRound() {
+        holeIndex = 0
+        cards = []
+        startHole()
+    }
+
+    private func finishHole(_ n: Int) {
+        cards.append(n)
+        phase = cards.count >= 9 ? .finished : .holeCard
+    }
+
+    // MARK: input
+
+    func selectClub(_ c: Club) {
+        guard phase == .aiming else { return }
+        club = c
+    }
+
+    func toggleOverview() {
+        overview.toggle()
+        introT = 0
+    }
+
+    func touchBegan(_ p: CGPoint) {
+        guard phase == .aiming, drag == nil else { return }
+        if overview || introT > 0 {
+            overview = false
+            introT = 0
+            return
+        }
+        drag = Drag(start: p, current: p, yaw0: aimYaw)
+        dismissHint()
+        updateAim()
+    }
+
+    func touchMoved(_ p: CGPoint) {
+        guard var d = drag else { return }
+        d.current = p
+        if !d.moved {
+            let dx = p.x - d.start.x, dy = p.y - d.start.y
+            if hypot(dx, dy) > 14 {
+                d.moved = true
+                if abs(dx) > abs(dy) * 1.4 { d.turning = true }
+            }
+        }
+        drag = d
+        if d.turning {
+            aimYaw = d.yaw0 - Double(p.x - d.start.x) * 0.005
+        } else {
+            let a = aimCalc()
+            if a.power > 0 { aimYaw = d.yaw0 - a.offset }
+        }
+        updateAim()
+    }
+
+    func touchEnded(cancelled: Bool = false) {
+        guard drag != nil else { return }
+        let a = aimCalc()
+        drag = nil
+        power = 0
+        if !cancelled && a.power > 0 { shoot(a.power) }
+    }
+
+    private func dismissHint() {
+        if showHint {
+            showHint = false
+            UserDefaults.standard.set(true, forKey: "dd.hinted")
+        }
+    }
+
+    /// Same mapping as the web game: pull down for power, sideways to aim.
+    private func aimCalc() -> (power: Double, offset: Double) {
+        guard let d = drag, !d.turning else { return (0, 0) }
+        let px = Double(d.current.x - d.start.x), py = Double(d.current.y - d.start.y)
+        let len = hypot(px, py)
+        let maxD = min(250, Double(min(screenSize.width, screenSize.height)) * 0.48)
+        if len < 20 || py < -10 { return (0, 0) }
+        return (min((len - 20) / maxD, 1), atan2(-px, max(py, 1)) * 0.5)
+    }
+
+    private func updateAim() {
+        let a = aimCalc()
+        power = a.power
+        if a.power > 0 {
+            let e = Shots.estimate(hole, ball, club: club, power: a.power)
+            powerYards = e.yards
+            powerIsRoll = e.isRoll
+        } else {
+            powerYards = 0
+        }
+    }
+
+    private func shoot(_ p: Double) {
+        play.strike(club: club, power: p, yaw: aimYaw)
+        trail = []
+        tAcc = 0
+        phase = .flying
+    }
+
+    // MARK: frame update
+
+    /// Advance the game by one rendered frame.
+    func tick(_ rawDt: Double) {
+        let dt = min(0.05, rawDt)
+        time += dt
+        if toast != nil {
+            toastT -= dt
+            if toastT <= 0 { toast = nil }
+        }
+        if introT > 0 { introT -= dt }
+
+        switch phase {
+        case .flying:
+            tAcc += dt
+            let h = Physics.dt
+            var n = 0
+            var outcome: ShotOutcome?
+            while tAcc >= h && outcome == nil && n < 40 {
+                outcome = play.advance(steps: 1)
+                tAcc -= h
+                n += 1
+            }
+            ballDraw = play.ball.position
+            if let outcome {
+                tAcc = 0
+                shotEnded(outcome)
+            } else if play.ball.airborne || trail.count < 400 {
+                trail.append(play.ball.position)
+            }
+        case .aiming:
+            if pendingAim > 0 {
+                pendingAim -= dt
+                if pendingAim <= 0 { aimYaw = Shots.suggestedYaw(hole, ball) }
+            }
+            if pickUpT > 0 {
+                pickUpT -= dt
+                if pickUpT <= 0 { finishHole(HolePlay.maxStrokes) }
+            }
+        case .holing:
+            holedT -= dt
+            if var A = holeAnim {
+                A.t += dt
+                let k = min(A.t / 0.2, 1), e = k * (2 - k)
+                let cup = hole.cup
+                let x = A.x0 + (cup.x - A.x0) * e, z = A.z0 + (cup.z - A.z0) * e
+                let fall = max(0, A.t - 0.08), bottom = cup.y - 0.85
+                var y = A.y0 - 9 * fall * fall
+                if y < bottom {
+                    let tb = A.t - 0.08 - ((A.y0 - bottom) / 9).squareRoot()
+                    y = bottom + abs(sin(tb * 22)) * 0.25 * exp(-tb * 9)
+                }
+                ballDraw = Vec3(x, y, z)
+                holeAnim = A
+            }
+            if holedT <= 0 {
+                ballVisible = false
+                holeAnim = nil
+                finishHole(play.strokes)
+            }
+        case .holeCard, .finished:
+            break
+        }
+    }
+
+    private func shotEnded(_ outcome: ShotOutcome) {
+        let ev = play.finish(outcome, trail: trail)
+        ballDraw = play.ball.position
+        if ev.penalty {
+            switch outcome {
+            case .water: showToast("Splash!", "+1 stroke · drop")
+            case .lava: showToast("Toasted!", "+1 stroke · drop")
+            default: showToast("Out of bounds", "+1 stroke · drop")
+            }
+        }
+        if ev.outcome == .holed {
+            let n = play.strokes
+            showToast(n == 1 ? "Hole in one!" : Game.scoreName(n - hole.par), "\(n) \(n == 1 ? "stroke" : "strokes")")
+            phase = .holing
+            holedT = 1.6
+            let p = play.ball.position
+            holeAnim = (p.x, p.z, max(p.y, hole.cup.y + Ball.radius), 0)
+            Haptics.holed()
+            return
+        }
+        phase = .aiming
+        if ev.pickedUp {
+            showToast("Pick up", "10 is the max")
+            pickUpT = 0.9
+            return
+        }
+        if outcome == .rest {
+            showToast("\(ev.yards) yds", "\(ev.yardsToPin) yds to the pin")
+        }
+        pendingAim = 0.5
+        club = Shots.suggestedClub(hole, ball)
+    }
+
+    private func showToast(_ a: String, _ b: String) {
+        toast = Toast(title: a, subtitle: b)
+        toastT = 1.7
+    }
+
+    // MARK: aim helpers for the 3D view
+
+    /// Current pull, for drawing the predicted arc (0 when not pulling).
+    var aimPower: Double { aimCalc().power }
+
+    // MARK: scoring text
+
+    var toParText: String { Game.fmtPar(cards.reduce(0, +) - course.pars.prefix(cards.count).reduce(0, +)) }
+
+    static func fmtPar(_ d: Int) -> String { d == 0 ? "E" : (d > 0 ? "+\(d)" : "\(d)") }
+
+    static func scoreName(_ d: Int) -> String {
+        switch d {
+        case ...(-3): return "Albatross!"
+        case -2: return "Eagle!"
+        case -1: return "Birdie!"
+        case 0: return "Par"
+        case 1: return "Bogey"
+        case 2: return "Double bogey"
+        default: return "+\(d)"
+        }
+    }
+
+    static func mph(_ w: Double) -> Int { max(1, Int((w * 3.6).rounded())) }
+
+    /// Wind arrow angle in degrees relative to where the player is aiming (0 = helping, straight ahead).
+    var windAngle: Double {
+        let fx = sin(aimYaw), fz = cos(aimYaw), rx = -cos(aimYaw), rz = sin(aimYaw)
+        let a = atan2(hole.wind.x * rx + hole.wind.z * rz, hole.wind.x * fx + hole.wind.z * fz) * 180 / .pi
+        return (a / 5).rounded() * 5
+    }
+
+    var windSpeed: Double { hypot(hole.wind.x, hole.wind.z) }
+}
