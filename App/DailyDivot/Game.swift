@@ -284,6 +284,18 @@ final class Game {
         return (min((len - 20) / maxD, 1), atan2(-px, max(py, 1)) * 0.5)
     }
 
+    /// How far a putt at this power really rolls, in yards, using the same physics as the shot.
+    private func simulatedRoll(_ power: Double) -> Int {
+        var b = ball
+        let start = b.position
+        Shots.strike(hole, &b, club: .putter, power: power, yaw: aimYaw)
+        for _ in 0..<(240 * 12) {
+            if Physics.step(hole, &b) != nil { break }
+            if hypot(b.velocity.x, b.velocity.z) < 0.05 && !b.airborne { break }
+        }
+        return Int(hypot(b.position.x - start.x, b.position.z - start.z).rounded())
+    }
+
     private func updateAim() {
         let a = aimCalc()
         // A light tick every tenth of power while pulling back, a firmer one at full.
@@ -292,7 +304,8 @@ final class Game {
         power = a.power
         if a.power > 0 {
             let e = Shots.estimate(hole, ball, club: club, power: a.power)
-            powerYards = e.yards
+            // Putts: run the real roll (slope, fringe and all), so the yards shown are where it actually stops.
+            powerYards = club == .putter ? simulatedRoll(a.power) : e.yards
             powerIsRoll = e.isRoll
             let v = Shots.launchVelocity(hole, ball, club: club, power: a.power, yaw: 0)
             powerApex = e.isRoll ? 0 : Int((v.y * v.y / (2 * hole.gravity)).rounded())
