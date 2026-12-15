@@ -46,11 +46,14 @@ struct HUDView: View {
             }
 
             if let c = game.comic {
+                // Off to the side, low, so the flight up the middle of the screen stays clear.
                 ComicPop(comic: c)
+                    .scaleEffect(0.7)
                     .id(c.id)
                     .allowsHitTesting(false)
-                    .frame(maxHeight: .infinity, alignment: .top)
-                    .padding(.top, 150)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: c.tilt < 0 ? .bottomLeading : .bottomTrailing)
+                    .padding(.horizontal, -20)
+                    .padding(.bottom, 300)
             }
 
             if game.showHint && game.phase == .aiming && !game.inIntro {
