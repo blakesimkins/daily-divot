@@ -26,6 +26,7 @@ final class SceneRig {
     private let arcEdge = ModelEntity()
     private var rollDots: [ModelEntity] = []
     private let stopDot: ModelEntity
+    private let landMark = Entity()
     private var trailBeads: [ModelEntity] = []
     private var props: [(entity: Entity, x: Double, z: Double, r: Double, fade: Double)] = []
     private var arcPoints: [Vec3] = []
@@ -125,6 +126,13 @@ final class SceneRig {
         stopDot.scale = [1, 0.6, 1]
         stopDot.isEnabled = false
         root.addChild(stopDot)
+        // A small white dot hovering over the landing ring, so the spot still shows when the
+        // ring itself sits behind a rise.
+        let markMesh = MeshResource.generateSphere(radius: 0.5)
+        landMark.addChild(ModelEntity(mesh: markMesh, materials: [WorldBuilder.bright(.white)]))
+        landMark.addChild(WorldBuilder.hull(markMesh, scale: 1.3))
+        landMark.isEnabled = false
+        root.addChild(landMark)
         let trailMesh = MeshResource.generateSphere(radius: 0.18)
         let trailMat = WorldBuilder.bright(.white)
         for _ in 0..<Self.trailCount {
@@ -167,7 +175,7 @@ final class SceneRig {
         let aiming = g.phase == .aiming && !g.overview && g.introT <= 0
         ballRing.isEnabled = g.phase == .aiming && !g.isDragging
         ballRing.position = f3(b.x, b.y - Ball.radius + 0.08, b.z)
-        ballRing.scale = SIMD3(repeating: Float((1 + 0.15 * sin(g.time * 5)) * Self.ballLook))
+        ballRing.scale = SIMD3(repeating: Float((1 + 0.12 * sin(g.time * 5)) * 0.58))
 
         // Shot trail.
         let tr = g.trail
@@ -223,6 +231,10 @@ final class SceneRig {
                 landRing.position = f3(land.x, surfaceY(g, land.x, land.z) + 0.35, land.z)
                 landRing.orientation = simd_quatf(angle: 0, axis: [0, 1, 0])
                 landRing.scale = SIMD3(repeating: Float((1.4 + arcDist / 30) * (1 + 0.05 * sin(g.time * 5))))
+                let ms = 0.5 + arcDist * 0.009
+                landMark.isEnabled = arcReveal >= 1
+                landMark.scale = SIMD3(repeating: Float(ms))
+                landMark.position = f3(land.x, surfaceY(g, land.x, land.z) + 1.2 + ms * 1.2 + 0.25 * sin(g.time * 3), land.z)
                 // Roll-out estimate: the driver runs out most, the high iron shot hardly at all.
                 let roll = arcDist * [0.3, 0.18, 0.06, 0][g.club.rawValue]
                 let fx = sin(g.aimYaw), fz = cos(g.aimYaw)
@@ -240,6 +252,7 @@ final class SceneRig {
                 stopDot.scale = [ss, ss * 0.6, ss]
             } else {
                 landRing.isEnabled = false
+                landMark.isEnabled = false
                 rollDots.forEach { $0.isEnabled = false }
                 stopDot.isEnabled = false
             }
@@ -248,6 +261,7 @@ final class SceneRig {
             arcKey = ""
             arcDist = 0
             landRing.isEnabled = false
+            landMark.isEnabled = false
             arcTube.isEnabled = false
             arcEdge.isEnabled = false
             arcDown.isEnabled = false
@@ -364,7 +378,7 @@ final class SceneRig {
             } else {
                 // A little further back and looking a little nearer than the web game, so the ball sits
                 // higher on screen, clear of the club rack.
-                let D = clubDistance(g), back = 15 + D * 0.04, h = 8.5 + D * 0.03, L = max(8, (h / 0.231 - back) * 0.55)
+                let D = clubDistance(g), back = 16 + D * 0.05, h = 9 + D * 0.07, L = max(8, (h / 0.231 - back) * 0.55)
                 V = [b.x - fx * back, b.y + h, b.z - fz * back]
                 VL = [b.x + fx * L, b.y + 1.5, b.z + fz * L]
             }
