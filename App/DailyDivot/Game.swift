@@ -445,9 +445,9 @@ final class Game {
         if ev.penalty {
             Haptics.penalty()
             switch outcome {
-            case .water: showToast("Splash!", "+1 stroke · drop"); pop(Quips.water)
-            case .lava: showToast("Toasted!", "+1 stroke · drop"); pop(Quips.lava)
-            default: showToast("Out of bounds", "+1 stroke · drop"); pop(Quips.out)
+            case .water: showToast("+1 stroke", "Drop and play on"); pop(Quips.water)
+            case .lava: showToast("+1 stroke", "Drop and play on"); pop(Quips.lava)
+            default: showToast("+1 stroke", "Drop and play on"); pop(Quips.out)
             }
         }
         if ev.outcome == .holed {

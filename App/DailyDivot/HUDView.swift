@@ -440,8 +440,10 @@ struct ComicPop: View {
             Text(comic.word)
                 .font(.system(size: comic.word.count > 12 ? 24 : comic.word.count > 8 ? 34 : 44, weight: .black, design: .rounded).italic())
                 .multilineTextAlignment(.center)
-                .frame(maxWidth: 170)
-                .minimumScaleFactor(0.6)
+                // A single word always stays on one line (shrinks to fit); phrases may wrap.
+                .lineLimit(comic.word.contains(" ") ? 2 : 1)
+                .minimumScaleFactor(0.4)
+                .frame(maxWidth: 175)
                 .foregroundStyle(Color(hex: comic.color))
                 .shadow(color: Ink.ink, radius: 0, x: 3, y: 4)
                 .shadow(color: Ink.ink, radius: 0, x: -1.5, y: -1.5)
