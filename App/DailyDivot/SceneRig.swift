@@ -51,6 +51,7 @@ final class SceneRig {
         stripe = ModelEntity(mesh: .generateCylinder(height: 0.2, radius: 0.455), materials: [WorldBuilder.matte("#ff4d4d")])
         stripe.orientation = simd_quatf(angle: .pi / 2, axis: [1, 0, 0])
         ball.addChild(stripe)
+        ball.addChild(WorldBuilder.hull(.generateSphere(radius: 0.45), scale: 0.53 / 0.45))
         root.addChild(ball)
 
         ballRing = ModelEntity(mesh: WorldBuilder.ringMesh(inner: 0.8, outer: 1.1, segments: 28), materials: [WorldBuilder.bright(UIColor(hex: "#ffd23f"))])
@@ -247,10 +248,12 @@ final class SceneRig {
         } else {
             let fx = sin(g.aimYaw), fz = cos(g.aimYaw)
             if g.club == .putter {
-                V = [b.x - fx * 9, b.y + 5.5, b.z - fz * 9]
-                VL = [b.x + fx * 6, b.y - 2.2, b.z + fz * 6]
+                V = [b.x - fx * 11, b.y + 6.5, b.z - fz * 11]
+                VL = [b.x + fx * 5, b.y - 2.2, b.z + fz * 5]
             } else {
-                let D = clubDistance(g), back = 12 + D * 0.04, h = 7 + D * 0.03, L = max(8, h / 0.231 - back)
+                // A little further back and looking a little nearer than the web game, so the ball sits
+                // higher on screen, clear of the club rack.
+                let D = clubDistance(g), back = 15 + D * 0.04, h = 8.5 + D * 0.03, L = max(8, (h / 0.231 - back) * 0.8)
                 V = [b.x - fx * back, b.y + h, b.z - fz * back]
                 VL = [b.x + fx * L, b.y, b.z + fz * L]
             }

@@ -13,7 +13,7 @@ struct DailyDivotApp: App {
 
 /// Colours shared by the HUD and cards (same palette as the web game).
 enum Ink {
-    static let ink = Color(hex: "#22163a")
+    static let ink = Color(hex: "#2b2541")
     static let card = Color(hex: "#fffaf0")
     static let yellow = Color(hex: "#ffd23f")
     static let muted = Color(hex: "#6d5f86")

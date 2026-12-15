@@ -27,13 +27,14 @@ struct HUDView: View {
 
     private var playHUD: some View {
         ZStack {
-            VStack(spacing: 0) {
-                topBar
-                Spacer()
-                bottomBar
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            topBar
+                .padding(.horizontal, 10)
+                .padding(.top, 6)
+                .frame(maxHeight: .infinity, alignment: .top)
+
+            ClubRack(game: game, showMenu: $showMenu)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+                .ignoresSafeArea(edges: .bottom)
 
             if let t = game.toast {
                 ToastView(toast: t)
@@ -96,14 +97,14 @@ struct HUDView: View {
                 Text(game.powerIsRoll ? "YDS ROLL" : "YDS CARRY").font(.system(size: 11, weight: .heavy, design: .rounded))
             }
             .frame(width: 112, height: 56)
-            .pill()
+            .pill(radius: 20)
         } else {
             VStack(spacing: 0) {
                 Text("\(game.yardsToPin)").font(.system(size: 30, weight: .black, design: .rounded))
                 Text("YDS TO PIN").font(.system(size: 11, weight: .heavy, design: .rounded))
             }
             .frame(width: 112, height: 56)
-            .pill()
+            .pill(radius: 20)
             .opacity(game.phase == .aiming ? 1 : 0)
         }
     }
@@ -124,43 +125,6 @@ struct HUDView: View {
         .pill(radius: 15)
     }
 
-    /// Menu and flag buttons the same size at each end, three equal club buttons between.
-    private var bottomBar: some View {
-        HStack(alignment: .center, spacing: 8) {
-            RoundButton(system: "house.fill", on: false) { showMenu = true }
-            HStack(spacing: 8) {
-                ForEach(ClubChoice.allCases, id: \.self) { c in
-                    clubButton(c)
-                }
-            }
-            .frame(maxWidth: .infinity)
-            RoundButton(system: "flag.fill", on: game.overview) { game.toggleOverview() }
-        }
-    }
-
-    private func clubButton(_ c: ClubChoice) -> some View {
-        let on = game.choice == c
-        let high = c == .iron && game.club == .wedge
-        let sub: String = switch c {
-        case .driver: "~180"
-        case .iron: high ? "high" : "~130"
-        case .putter: "roll"
-        }
-        return Button { game.selectClub(c) } label: {
-            VStack(spacing: 2) {
-                Text(c.name).font(.system(size: 16, weight: .black, design: .rounded))
-                Text(sub).font(.system(size: 11, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted)
-            }
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .background(on ? Ink.yellow : Ink.card, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.ink, lineWidth: 3))
-            .foregroundStyle(Ink.ink)
-            .offset(y: on ? 2 : 0)
-        }
-        .buttonStyle(.plain)
-        .disabled(game.phase != .aiming)
-        .opacity(game.phase == .aiming ? 1 : 0.5)
-    }
 }
 
 /// A big outlined number with a small caption under it (hole number, score).
@@ -171,8 +135,8 @@ struct StatBlock: View {
 
     var body: some View {
         VStack(alignment: alignment, spacing: 0) {
-            Text(value).outlined(size: 44)
-            Text(caption).outlined(size: 15, stroke: 2.5)
+            Text(value).outlined(size: 46, stroke: 2.5)
+            Text(caption).outlined(size: 15, stroke: 1.5)
         }
         .frame(width: 96, alignment: alignment == .leading ? .leading : .trailing)
     }
@@ -218,9 +182,9 @@ struct RoundButton: View {
             Image(systemName: system)
                 .font(.system(size: 20, weight: .bold))
                 .foregroundStyle(Ink.ink)
-                .frame(width: 50, height: 50)
-                .background(on ? Ink.yellow : Ink.card, in: Circle())
-                .overlay(Circle().stroke(Ink.ink, lineWidth: 3))
+                .frame(width: 52, height: 52)
+                .background(Circle().fill(on ? Ink.yellow : Color.white.opacity(0.94)).shadow(color: Color(hex: "#1e3c5a").opacity(0.22), radius: 9, x: 0, y: 8))
+                .overlay(Circle().stroke(Ink.ink, lineWidth: 2))
         }
         .buttonStyle(.plain)
     }
@@ -326,10 +290,10 @@ extension View {
             .foregroundStyle(Ink.ink)
             .background(
                 RoundedRectangle(cornerRadius: radius)
-                    .fill(Ink.card)
-                    .shadow(color: Ink.ink, radius: 0, x: 0, y: 3)
+                    .fill(Color.white.opacity(0.94))
+                    .shadow(color: Color(hex: "#1e3c5a").opacity(0.22), radius: 9, x: 0, y: 8)
             )
-            .overlay(RoundedRectangle(cornerRadius: radius).stroke(Ink.ink, lineWidth: 3))
+            .overlay(RoundedRectangle(cornerRadius: radius).stroke(Ink.ink, lineWidth: 2))
     }
 }
 
@@ -347,5 +311,94 @@ extension Text {
         }
         // Fade as one image, so the outline copies don't show through each other.
         .compositingGroup()
+    }
+}
+
+/// The club picker: real clubs standing in a row, heads up, shafts running off the bottom
+/// of the screen. The picked club rises with its distance on a tag (like picking a pencil).
+struct ClubRack: View {
+    let game: Game
+    @Binding var showMenu: Bool
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            LinearGradient(colors: [Color(hex: "#1e283c").opacity(0.28), .clear], startPoint: .bottom, endPoint: .top)
+                .frame(height: 120)
+                .allowsHitTesting(false)
+            HStack(alignment: .bottom, spacing: 0) {
+                RoundButton(system: "house.fill", on: false) { showMenu = true }
+                    .padding(.bottom, 30)
+                Spacer(minLength: 0)
+                HStack(spacing: 2) {
+                    ForEach(ClubChoice.allCases, id: \.self) { c in
+                        ClubPick(choice: c, game: game)
+                    }
+                }
+                Spacer(minLength: 0)
+                RoundButton(system: "flag.fill", on: game.overview) { game.toggleOverview() }
+                    .padding(.bottom, 30)
+            }
+            .padding(.horizontal, 12)
+        }
+        .frame(height: 210, alignment: .bottom)
+        .clipped()
+        .animation(.spring(response: 0.32, dampingFraction: 0.62), value: game.choice)
+        .animation(.spring(response: 0.4, dampingFraction: 0.8), value: game.phase)
+    }
+}
+
+struct ClubPick: View {
+    let choice: ClubChoice
+    let game: Game
+
+    private var asset: String {
+        switch choice {
+        case .driver: return "ClubDriver"
+        case .iron: return "ClubIron"
+        case .putter: return "ClubPutter"
+        }
+    }
+
+    private var distance: String {
+        switch choice {
+        case .driver: return "180 yds"
+        case .iron: return game.club == .wedge ? "75 yds · high" : "130 yds"
+        case .putter: return "roll"
+        }
+    }
+
+    var body: some View {
+        let on = game.choice == choice
+        let ready = game.phase == .aiming
+        // Picked: raised. Others: lower. While the ball flies: all tucked down.
+        let drop: CGFloat = !ready ? 120 : (on ? 26 : 70)
+        Button {
+            if game.choice != choice { Haptics.tick() }
+            game.selectClub(choice)
+        } label: {
+            ZStack(alignment: .top) {
+                Image(asset)
+                    .resizable()
+                    .frame(width: 86, height: 230)
+                    .shadow(color: Color(hex: "#231e3c").opacity(on ? 0.35 : 0.25), radius: on ? 8 : 3, x: 0, y: on ? 6 : 3)
+                    .offset(y: drop)
+                if on && ready {
+                    Text(distance)
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .foregroundStyle(Ink.ink)
+                        .padding(.horizontal, 9).padding(.vertical, 2)
+                        .background(Capsule().fill(Ink.yellow).shadow(color: Ink.ink, radius: 0, x: 0, y: 3))
+                        .overlay(Capsule().stroke(Ink.ink, lineWidth: 2))
+                        .fixedSize()
+                        .offset(y: drop + 104)
+                        .transition(.opacity)
+                }
+            }
+            .frame(width: 86, height: 210, alignment: .top)
+        }
+        .buttonStyle(.plain)
+        .disabled(!ready)
+        .accessibilityLabel(choice.name)
+        .accessibilityValue(on ? "Selected, \(distance)" : "")
     }
 }

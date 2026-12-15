@@ -5,13 +5,17 @@ import DivotCore
 /// Surface colours from the web game.
 enum SurfaceColor {
     static let hex: [Surface: String] = [
-        .fair: "#7ad86a", .rough: "#2f8a3a", .sand: "#f3d68c", .green: "#a4ec86",
+        .fair: "#78db6a", .rough: "#4caa5c", .sand: "#ffe399", .green: "#a8f088",
         .wood: "#c4874e", .bounce: "#ff6b8b", .ice: "#e2f8ff", .snow: "#ffffff",
         .roof: "#8a8ea3", .turf: "#7be06a", .carpet: "#e0734f", .counter: "#f4f1ea",
         .rock: "#6a5866", .ash: "#9a8183", .moon: "#d8d5e4", .dust: "#aaa5bd",
-        .metal: "#b4bccc", .rug: "#6fd0a8", .floor: "#b77a4b", .oob: "#2f7a3a",
+        .metal: "#b4bccc", .rug: "#6fd0a8", .floor: "#b77a4b", .oob: "#3f9a55",
     ]
-    static func of(_ s: Surface) -> String { hex[s] ?? "#7ad86a" }
+    static func of(_ s: Surface) -> String { hex[s] ?? "#78db6a" }
+    /// The chosen look (cartoon + clay blend): outline ink and the extra grass tones.
+    static let ink = "#2b2541"
+    static let firstCut = "#62c066"
+    static let fringe = "#94e47a"
 }
 
 /// Collects flat-shaded triangles, each tagged with a colour, into one model.
@@ -141,7 +145,7 @@ enum WorldBuilder {
             world.addChild(at(m, 0, sea, 0))
         }
         for p in H.ponds {
-            let m = cylinder(p.r + 3.2, 0.1, "#36a9e6")
+            let m = cylinder(p.r + 3.2, 0.1, "#3fb2f2")
             world.addChild(at(m, p.x, p.base - 1, p.z))
         }
         for b in H.bands where b.kind != .void {
@@ -179,6 +183,7 @@ enum WorldBuilder {
             world.addChild(g)
         }
 
+        world.addChild(outlines(H))
         backdrop(H, world: world, D: D)
 
         // Cup, pin and flag.
@@ -208,59 +213,167 @@ enum WorldBuilder {
         return l > 0 ? (dx / l, dz / l) : (0, 1)
     }
 
-    /// The ground, as a grid aligned with the hole, coloured by surface (same grid as the web game).
+    /// The ground, as a grid aligned with the hole (same grid as the web game), smooth-shaded
+    /// like soft clay. Each square is coloured by its surface.
     static func terrain(_ H: Hole, D: (x: Double, z: Double), Rt: (x: Double, z: Double)) -> ModelEntity? {
         let th = H.theme
         var U = 40.0
         for p in H.path { U = max(U, abs(p.x * Rt.x + p.z * Rt.z) + H.fairwayHalfWidth + 60) }
         let v0 = -60.0, v1 = hypot(H.cup.x, H.cup.z) + 60
         let nu = min(220, Int(U.rounded(.up))), nv = min(320, Int(((v1 - v0) / 2).rounded(.up)))
+        let stride = nu + 1
 
-        var grid = [SIMD3<Float>](repeating: .zero, count: (nu + 1) * (nv + 1))
+        var pos = [SIMD3<Float>](repeating: .zero, count: stride * (nv + 1))
         for j in 0...nv {
             for i in 0...nu {
                 let u = -U + 2 * U * Double(i) / Double(nu), v = v0 + (v1 - v0) * Double(j) / Double(nv)
                 let x = D.x * v + Rt.x * u, z = D.z * v + Rt.z * u
-                grid[j * (nu + 1) + i] = SIMD3(Float(x), Float(H.height(x, z)), Float(z))
+                pos[j * stride + i] = SIMD3(Float(x), Float(H.height(x, z)), Float(z))
+            }
+        }
+        // Smooth normals from neighbouring heights.
+        var nrm = [SIMD3<Float>](repeating: [0, 1, 0], count: pos.count)
+        for j in 0...nv {
+            for i in 0...nu {
+                let l = pos[j * stride + max(0, i - 1)], r = pos[j * stride + min(nu, i + 1)]
+                let d = pos[max(0, j - 1) * stride + i], u = pos[min(nv, j + 1) * stride + i]
+                var n = simd_cross(u - d, r - l)
+                if n.y < 0 { n = -n }
+                let len = simd_length(n)
+                nrm[j * stride + i] = len > 0 ? n / len : [0, 1, 0]
             }
         }
 
-        var batch = MeshBatch()
-        let up = SIMD3<Float>(0, 1, 0)
+        var idx: [UInt32] = []
+        var faceMat: [UInt32] = []
+        var colors: [UIColor] = []
+        var colorIndex: [String: UInt32] = [:]
+        func material(_ key: String, _ c: @autoclosure () -> UIColor) -> UInt32 {
+            if let m = colorIndex[key] { return m }
+            let m = UInt32(colors.count)
+            colors.append(c()); colorIndex[key] = m
+            return m
+        }
+        idx.reserveCapacity(nu * nv * 6)
         for j in 0..<nv {
             for i in 0..<nu {
-                let a = grid[j * (nu + 1) + i], b = grid[j * (nu + 1) + i + 1]
-                let c = grid[(j + 1) * (nu + 1) + i], d = grid[(j + 1) * (nu + 1) + i + 1]
-                let cx = Double(a.x + b.x + c.x + d.x) / 4, cz = Double(a.z + b.z + c.z + d.z) / 4
-                let h = Double(a.y + b.y + c.y + d.y) / 4
+                let a = UInt32(j * stride + i), b = a + 1, c = a + UInt32(stride), d = c + 1
+                let pa = pos[Int(a)], pb = pos[Int(b)], pc = pos[Int(c)], pd = pos[Int(d)]
+                let cx = Double(pa.x + pb.x + pc.x + pd.x) / 4, cz = Double(pa.z + pb.z + pc.z + pd.z) / 4
+                let h = Double(pa.y + pb.y + pc.y + pd.y) / 4
                 let v = v0 + (v1 - v0) * (Double(j) + 0.5) / Double(nv)
                 let s = H.surface(cx, cz)
                 var key = SurfaceColor.of(s)
+                // First cut of rough next to the fairway, and a fringe round the green.
+                if s == th.rough && H.closestPath(cx, cz).distance < H.fairwayHalfWidth + 5 { key = SurfaceColor.firstCut }
+                if s != th.green && hypot(cx - H.cup.x, cz - H.cup.z) < H.greenRadius + 3 && s != (th.bunker ?? th.green) { key = SurfaceColor.fringe }
                 if h < -20 { key = "#1b1530" }
                 else if let sea = th.sea, h < sea - 0.2 { key = "#e8c98a" }
                 for bd in H.bands where bd.kind != .void && abs((cx - bd.x) * bd.tx + (cz - bd.z) * bd.tz) < bd.halfWidth && h < bd.base - 1 {
                     key = bd.kind == .lava ? "#3a1a1a" : "#2d6f9a"
                 }
                 for p in H.ponds where hypot(cx - p.x, cz - p.z) < p.r && h < p.base - 1 { key = "#2d6f9a" }
-                // Mown stripes on the fairway, and a little colour noise like the web game.
-                let stripe = s == th.fair && Int((v / 7).rounded(.down)) % 2 != 0
-                let noise = ((i * 7 + j * 13) % 5)
-                let shade = CGFloat(noise) * 0.014 + (stripe ? 0.07 : 0)
-                let m = batch.material("\(key)/\(noise)/\(stripe)", UIColor(hex: key).darker(shade))
-                batch.triangle(a, b, c, material: m, up: up)
-                batch.triangle(b, d, c, material: m, up: up)
+                // Mown stripes on the fairway.
+                let stripe = s == th.fair && Int((v / 11).rounded(.down)) % 2 != 0
+                let m = material("\(key)/\(stripe)", stripe ? UIColor(hex: key).mixed(with: .white, 0.13) : UIColor(hex: key))
+                // Wind each triangle so it faces up.
+                let n1 = simd_cross(pb - pa, pc - pa)
+                if n1.y >= 0 { idx += [a, b, c, b, d, c] } else { idx += [a, c, b, b, c, d] }
+                faceMat += [m, m]
             }
         }
-        return batch.model(name: "terrain")
+        var desc = MeshDescriptor(name: "terrain")
+        desc.positions = MeshBuffers.Positions(pos)
+        desc.normals = MeshBuffers.Normals(nrm)
+        desc.primitives = .triangles(idx)
+        desc.materials = .perFace(faceMat)
+        guard let mesh = try? MeshResource.generate(from: [desc]) else { return nil }
+        return ModelEntity(mesh: mesh, materials: colors.map { matte($0) })
+    }
+
+    // MARK: cartoon outlines
+
+    /// A thin ink ribbon laid on the ground along a line of (x, z) points: the drawn outline
+    /// round the fairway, green, ponds and bunkers.
+    static func inkLine(_ H: Hole, _ pts: [(x: Double, z: Double)], width: Double = 0.55, closed: Bool) -> ModelEntity? {
+        guard pts.count > 1 else { return nil }
+        var ps = pts
+        if closed { ps.append(pts[0]) }
+        var pos: [SIMD3<Float>] = [], idx: [UInt32] = []
+        for (k, p) in ps.enumerated() {
+            let q = ps[min(k + 1, ps.count - 1)], o = ps[max(k - 1, 0)]
+            var tx = q.x - o.x, tz = q.z - o.z
+            let l = max(1e-6, hypot(tx, tz)); tx /= l; tz /= l
+            let nx = -tz * width / 2, nz = tx * width / 2
+            for (x, z) in [(p.x + nx, p.z + nz), (p.x - nx, p.z - nz)] {
+                pos.append(SIMD3(Float(x), Float(H.height(x, z) + 0.12), Float(z)))
+            }
+            if k > 0 {
+                let b = UInt32(k * 2)
+                idx += [b - 2, b - 1, b, b - 1, b + 1, b,  b - 2, b, b - 1, b - 1, b, b + 1]   // both sides
+            }
+        }
+        var d = MeshDescriptor(name: "ink")
+        d.positions = MeshBuffers.Positions(pos)
+        d.primitives = .triangles(idx)
+        guard let mesh = try? MeshResource.generate(from: [d]) else { return nil }
+        return ModelEntity(mesh: mesh, materials: [bright(UIColor(hex: SurfaceColor.ink))])
+    }
+
+    static func outlines(_ H: Hole) -> Entity {
+        let g = Entity()
+        guard H.theme.kind == .terrain else { return g }
+        let fw = H.fairwayHalfWidth
+        // Fairway edges, stopping short of the green.
+        let end = H.length - H.greenRadius - 2
+        for side in [-1.0, 1.0] {
+            var line: [(x: Double, z: Double)] = []
+            var t = -8.0
+            while t <= end {
+                let p = H.point(at: max(0, t)), off = side * fw
+                // Before the tee (t < 0) extend straight back along the first segment.
+                let back = min(0, t)
+                line.append((p.x - p.tz * off + p.tx * back, p.z + p.tx * off + p.tz * back))
+                t += 2
+            }
+            if let e = inkLine(H, line, closed: false) { g.addChild(e) }
+        }
+        func ring(_ x: Double, _ z: Double, _ r: Double, _ n: Int = 48) -> [(x: Double, z: Double)] {
+            (0..<n).map { let a = Double($0) / Double(n) * 2 * .pi; return (x + sin(a) * r, z + cos(a) * r) }
+        }
+        if let e = inkLine(H, ring(H.cup.x, H.cup.z, H.greenRadius + 3), closed: true) { g.addChild(e) }
+        for p in H.ponds { if let e = inkLine(H, ring(p.x, p.z, p.r + 2.5), closed: true) { g.addChild(e) } }
+        for b in H.bunkers { if let e = inkLine(H, ring(b.x, b.z, b.r, 28), width: 0.45, closed: true) { g.addChild(e) } }
+        return g
+    }
+
+    /// An inverted-hull outline: a slightly bigger copy, drawn inside-out in ink.
+    static func hull(_ mesh: MeshResource, scale: Float = 1.08) -> ModelEntity {
+        var m = bright(UIColor(hex: SurfaceColor.ink))
+        m.faceCulling = .front
+        let e = ModelEntity(mesh: mesh, materials: [m])
+        e.scale = SIMD3(repeating: scale)
+        return e
+    }
+
+    /// A sphere with an ink outline.
+    static func inkedSphere(_ r: Double, _ hex: String, outline: Double = 0.14) -> Entity {
+        let g = Entity()
+        let mesh = MeshResource.generateSphere(radius: Float(r))
+        g.addChild(ModelEntity(mesh: mesh, materials: [matte(hex)]))
+        g.addChild(hull(mesh, scale: Float((r + outline) / r)))
+        return g
     }
 
     static func decor(_ kind: String) -> Entity {
         let g = Entity()
         switch kind {
         case "tree":
-            g.addChild(at(cylinder(0.7, 5, "#8a5630"), 0, 2.5, 0))
-            for (a, b, c, r) in [(0.0, 6.5, 0.0, 3.0), (-1.6, 5.4, 0.6, 2.0), (1.5, 5.6, -0.5, 2.2)] {
-                g.addChild(at(sphere(r, "#3fa34d"), a, b, c))
+            let trunk = MeshResource.generateCylinder(height: 5, radius: 0.6)
+            g.addChild(at(ModelEntity(mesh: trunk, materials: [matte("#a8693e")]), 0, 2.5, 0))
+            g.addChild(at(hull(trunk, scale: 1.2), 0, 2.5, 0))
+            for (a, b, c, r) in [(0.0, 7.4, 0.0, 2.9), (-1.7, 5.9, 0.5, 2.2), (1.8, 6.1, -0.4, 2.1)] {
+                g.addChild(at(inkedSphere(r, "#3fb459"), a, b, c))
             }
         case "pine":
             g.addChild(at(cylinder(0.5, 2, "#6b4a2e"), 0, 1, 0))
