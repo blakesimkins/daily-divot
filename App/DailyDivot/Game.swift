@@ -56,6 +56,8 @@ final class Game {
     private(set) var stats = PlayerStats.load()
     /// A club look unlocked by the hole just finished, to announce on the hole card.
     private(set) var newlyUnlocked: ClubStyle?
+    /// Flagstick shake after the ball clanks off it (1 just hit, fades to 0).
+    var pinWobble = 0.0
 
     /// A celebration to show (confetti), replaced by each new one.
     private(set) var celebration: Celebration?
@@ -310,6 +312,7 @@ final class Game {
         case .flying:
             tAcc += dt
             let wasAir = play.ball.airborne
+            let pinHitsBefore = play.ball.pinHits
             let h = Physics.dt
             var n = 0
             var outcome: ShotOutcome?
@@ -319,6 +322,12 @@ final class Game {
                 n += 1
             }
             ballDraw = play.ball.position
+            if play.ball.pinHits > pinHitsBefore {
+                Haptics.strike(power: 0.7, putt: false)
+                Sound.play(.pin)
+                pinWobble = 1
+                showToast("Off the pin!", "Lucky bounce")
+            }
             if wasAir && !play.ball.airborne && !landed {
                 landed = true
                 Haptics.land()

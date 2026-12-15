@@ -12,6 +12,8 @@ public struct Ball: Sendable {
     public var velocity = Vec3.zero
     public var spin = 0.0
     public var airborne = false
+    /// Times the ball has hit the flagstick (for a sound and a buzz).
+    public var pinHits = 0
     public var lie: Surface = .fair
     /// Ground normal under the ball at its last contact.
     public var normal = Vec3(0, 1, 0)
@@ -115,6 +117,20 @@ public enum Physics {
             }
         }
 
+        // The flagstick: a thin pole a flying ball can clank off. It loses most of its speed and drops near the hole.
+        if b.airborne {
+            let dx = b.position.x - H.cup.x, dz = b.position.z - H.cup.z, d = hyp(dx, dz), pr = 0.15
+            if d < pr + R && d > 1e-6 && b.position.y > H.cup.y + R && b.position.y < H.cup.y + 9 {
+                let nx = dx / d, nz = dz / d, vn = b.velocity.x * nx + b.velocity.z * nz
+                b.position.x += nx * (pr + R - d); b.position.z += nz * (pr + R - d)
+                if vn < 0 {
+                    b.velocity.x -= 1.3 * vn * nx; b.velocity.z -= 1.3 * vn * nz
+                    b.velocity.x *= 0.35; b.velocity.z *= 0.35
+                    b.spin = 0
+                    b.pinHits += 1
+                }
+            }
+        }
         b.airborne = !any
         if let fl = floor {
             let vn = b.velocity.x * fn.x + b.velocity.y * fn.y + b.velocity.z * fn.z

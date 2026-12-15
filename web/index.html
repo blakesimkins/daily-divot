@@ -301,6 +301,10 @@ function phys(H,dt){
  for(const o of H.cyls){const dx=b.x-o.x,dz=b.z-o.z,d=Math.hypot(dx,dz);if(d>o.r+R||b.y<o.y0-R||b.y>o.y1+R)continue;
   if(b.y>o.y1){if(d<o.r)contact(0,1,0,o.y1+R-b.y,o.s);else{const ex=b.x-(o.x+dx/d*o.r),ez=b.z-(o.z+dz/d*o.r),ey=b.y-o.y1,dd=Math.hypot(ex,ey,ez);if(dd<R&&dd>1e-6)contact(ex/dd,ey/dd,ez/dd,R-dd,o.s)}}
   else if(d>1e-6)contact(dx/d,0,dz/d,o.r+R-d,o.s)}
+ // The flagstick: a thin pole a flying ball can clank off. It loses most of its speed and drops near the hole.
+ if(b.air){const dx=b.x-H.cup.x,dz=b.z-H.cup.z,d=Math.hypot(dx,dz),pr=.15;
+  if(d<pr+R&&d>1e-6&&b.y>H.cup.y+R&&b.y<H.cup.y+9){const nx=dx/d,nz=dz/d,vn=b.vx*nx+b.vz*nz;b.x+=nx*(pr+R-d);b.z+=nz*(pr+R-d);
+   if(vn<0){b.vx-=1.3*vn*nx;b.vz-=1.3*vn*nz;b.vx*=.35;b.vz*=.35;b.spin=0;b.pinHits=(b.pinHits||0)+1}}}
  b.air=!any;
  if(floor){const S=SURF[floor]||SURF.rock,[nx,ny,nz]=fn,vn=b.vx*nx+b.vy*ny+b.vz*nz;const tx=b.vx-vn*nx,ty=b.vy-vn*ny,tz=b.vz-vn*nz;const tl=Math.hypot(tx,ty,tz),dec=S.mu*G*dt;const k=tl<=dec?0:(tl-dec)/tl;b.vx=vn*nx+tx*k;b.vy=vn*ny+ty*k;b.vz=vn*nz+tz*k;b.lie=floor;b.nx=nx;b.ny=ny;b.nz=nz}
  const sp=Math.hypot(b.vx,b.vy,b.vz);

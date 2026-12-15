@@ -10,7 +10,7 @@ enum Sound {
         set { UserDefaults.standard.set(newValue, forKey: "dd.sound") }
     }
 
-    enum Effect: CaseIterable { case drive, putt, land, cup }
+    enum Effect: CaseIterable { case drive, putt, land, cup, pin }
 
     private static let rate = 44_100.0
     private static var engine: AVAudioEngine?
@@ -46,7 +46,7 @@ enum Sound {
 
     /// Short synthesized sounds: decaying sines plus a little soft noise. Nothing musical, nothing long.
     private static func render(_ e: Effect, _ fmt: AVAudioFormat) -> AVAudioPCMBuffer? {
-        let len: Double = e == .cup ? 0.32 : 0.12
+        let len: Double = e == .cup ? 0.32 : e == .pin ? 0.4 : 0.12
         let n = Int(len * rate)
         guard let buf = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: AVAudioFrameCount(n)), let out = buf.floatChannelData?[0] else { return nil }
         buf.frameLength = AVAudioFrameCount(n)
@@ -67,6 +67,9 @@ enum Sound {
             case .land:
                 lp += (noise - lp) * 0.08
                 v = 0.6 * tone(t, 120, 45) + 0.5 * lp * exp(-t * 60)
+            case .pin:
+                // A light metal "tink" off the flagstick, ringing briefly.
+                v = 0.35 * tone(t, 2650, 14) + 0.2 * tone(t, 4120, 22) + 0.12 * tone(t, 1530, 18)
             case .cup:
                 // Hollow clunk, then two smaller rattles.
                 v = 0.45 * tone(t, 520, 28) + 0.3 * tone(t, 790, 34)

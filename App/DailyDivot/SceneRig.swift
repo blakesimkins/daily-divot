@@ -319,7 +319,9 @@ final class SceneRig {
             let t = ((H.cup.x - camPos.x) * vx + (H.cup.z - camPos.z) * vz) / l2
             let px = camPos.x + vx * min(max(t, 0), 1), pz = camPos.z + vz * min(max(t, 0), 1)
             let blocking = t > 0 && t < 1 && hypot(H.cup.x - px, H.cup.z - pz) < 4.5
-            let near = hypot(b.x - H.cup.x, b.z - H.cup.z) < 9 || g.phase == .holing || blocking
+            // Left in while a shot is still in the air, so the ball can hit it.
+            let flying = g.phase == .flying && g.play.ball.airborne
+            let near = (hypot(b.x - H.cup.x, b.z - H.cup.z) < 9 && !flying) || g.phase == .holing || blocking
             pinUp += ((near ? 1 : 0) - pinUp) * min(1, dt * (near ? 5 : 3))
             // Pin pulled when the ball is close: it shrinks away into the cup rather than floating.
             let e = 1 - pinUp * pinUp * (3 - 2 * pinUp)
@@ -330,6 +332,11 @@ final class SceneRig {
             flag.position.y = Float(H.cup.y + 9 * e)
             flag.scale.y = Float(max(0.01, e))
             flag.scale.x = Float(1 + 0.08 * sin(g.time * 7))
+            // A quick shake after the ball clanks off the pole.
+            g.pinWobble = max(0, g.pinWobble - dt * 1.4)
+            let shake = Float(g.pinWobble * g.pinWobble * sin(g.time * 38) * 0.12)
+            pole.orientation = simd_quatf(angle: shake, axis: [1, 0, 0.4])
+            flag.position.z = Float(H.cup.z) + shake * 9 * 0.5
         }
 
         // Keep the sun's shadow area centred on the ball.
