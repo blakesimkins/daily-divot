@@ -3,7 +3,7 @@ import XCTest
 
 final class RoundTests: XCTestCase {
     /// A simple bot that aims where the game suggests, with a little human error.
-    func playRound(_ course: Course, seed: UInt32) -> (scores: [Int], shots: [[ShotInput]]) {
+    static func playRound(_ course: Course, seed: UInt32) -> (scores: [Int], shots: [[ShotInput]]) {
         var r = SeededRandom(seed: seed)
         var scores: [Int] = [], all: [[ShotInput]] = []
         for i in 0..<9 {
@@ -31,7 +31,7 @@ final class RoundTests: XCTestCase {
     func testEveryWorldIsPlayable() {
         for (k, theme) in Themes.all.enumerated() {
             let course = Course(date: "2026-12-14", seed: UInt32(1000 + k), theme: theme)
-            let (scores, _) = playRound(course, seed: 7)
+            let (scores, _) = Self.playRound(course, seed: 7)
             let total = scores.reduce(0, +)
             XCTAssertEqual(scores.count, 9)
             XCTAssertTrue(scores.allSatisfy { (1...HolePlay.maxStrokes).contains($0) })
@@ -42,7 +42,7 @@ final class RoundTests: XCTestCase {
     /// The server-side check: replaying recorded inputs must give the same score.
     func testReplayReproducesScore() {
         let course = Course(date: "2026-12-14")
-        let (scores, shots) = playRound(course, seed: 99)
+        let (scores, shots) = Self.playRound(course, seed: 99)
         for i in 0..<9 {
             XCTAssertEqual(Replay.score(course.hole(i), shots: shots[i]), scores[i], "hole \(i + 1)")
         }

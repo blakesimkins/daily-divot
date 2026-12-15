@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "daily-divot",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  "d1_databases": [
+    // database_id comes from `npx wrangler d1 create daily-divot`.
+    { "binding": "DB", "database_name": "daily-divot", "database_id": "REPLACE_WITH_D1_ID" }
+  ],
+  // Replaying a hole can take 5-30 ms of CPU, more than the free plan's 10 ms, so this needs Workers Paid.
+  "limits": { "cpu_ms": 1000 }
+}
