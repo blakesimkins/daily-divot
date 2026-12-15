@@ -196,6 +196,8 @@ final class Leaderboard {
         return (200..<300).contains(status) ? value : nil
     }
 
+    private struct Err: Decodable { var error: String }
+
     private func send<T: Decodable>(_ method: String, _ path: String, body: [String: Any]? = nil, auth: Bool = true) async -> (Int, T?) {
         guard let base = Leaderboard.server, let url = URL(string: path, relativeTo: base) else { return (0, nil) }
         var req = URLRequest(url: url, timeoutInterval: 15)
@@ -210,7 +212,6 @@ final class Leaderboard {
             let (data, resp) = try await URLSession.shared.data(for: req)
             let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
             if !(200..<300).contains(status) {
-                struct Err: Decodable { var error: String }
                 lastError = (try? JSONDecoder().decode(Err.self, from: data))?.error ?? "Something went wrong (\(status))"
                 print("Leaderboard \(method) \(path): \(status) \(lastError ?? "")")
                 return (status, nil)

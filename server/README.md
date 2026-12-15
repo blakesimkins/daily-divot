@@ -30,6 +30,8 @@ every time zone can play its own today.
 
 ## Run and test
 
+Needs Node 22.19 or newer (Wrangler requires it; Node 23.3 fails with an undici zstd error).
+
 ```sh
 cd server
 npm install
