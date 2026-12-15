@@ -53,7 +53,7 @@ final class SceneRig {
         root.addChild(sun)
 
         ball = ModelEntity(mesh: .generateSphere(radius: 0.45), materials: [SimpleMaterial(color: .white, roughness: 0.6, isMetallic: false)])
-        stripe = ModelEntity(mesh: .generateCylinder(height: 0.2, radius: 0.455), materials: [WorldBuilder.matte("#ff4d4d")])
+        stripe = ModelEntity(mesh: .generateCylinder(height: 0.07, radius: 0.452), materials: [WorldBuilder.matte("#ff4d4d")])
         stripe.orientation = simd_quatf(angle: .pi / 2, axis: [1, 0, 0])
         ball.addChild(stripe)
         ball.addChild(WorldBuilder.hull(.generateSphere(radius: 0.45), scale: 0.53 / 0.45))
@@ -127,8 +127,9 @@ final class SceneRig {
         if appliedStyle != g.ballStyle {
             appliedStyle = g.ballStyle
             let c = g.ballStyle.colors
-            ball.model?.materials = [SimpleMaterial(color: UIColor(hex: c.body), roughness: 0.6, isMetallic: false)]
-            stripe.model?.materials = [WorldBuilder.matte(c.stripe)]
+            ball.model?.materials = [BallTexture.material(c.body)]
+            stripe.isEnabled = c.stripe != nil
+            if let line = c.stripe { stripe.model?.materials = [WorldBuilder.matte(line)] }
         }
 
         // Ball.

@@ -148,8 +148,29 @@ struct BallSwatch: View {
         let c = style.colors
         Circle()
             .fill(Color(hex: c.body))
-            .overlay(Rectangle().fill(Color(hex: c.stripe)).frame(height: 10))
+            .overlay(DimpleDots())
+            .overlay { if let line = c.stripe { Rectangle().fill(Color(hex: line)).frame(height: 4) } }
             .clipShape(Circle())
             .overlay(Circle().stroke(Ink.ink, lineWidth: 3))
+    }
+}
+
+/// A few soft dimples for the ball swatches in the menu.
+struct DimpleDots: View {
+    var body: some View {
+        Canvas { ctx, size in
+            let step: CGFloat = 7
+            var row = 0
+            var y: CGFloat = step / 2
+            while y < size.height {
+                var x: CGFloat = row % 2 == 0 ? step / 2 : step
+                while x < size.width {
+                    ctx.fill(Path(ellipseIn: CGRect(x: x - 1.6, y: y - 1.6, width: 3.2, height: 3.2)), with: .color(.black.opacity(0.13)))
+                    x += step
+                }
+                y += step * 0.87
+                row += 1
+            }
+        }
     }
 }

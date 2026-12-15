@@ -444,14 +444,14 @@ enum BallStyle: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Body and stripe colours.
-    var colors: (body: String, stripe: String) {
+    /// Body colour, and an alignment line for the few balls that have one.
+    var colors: (body: String, stripe: String?) {
         switch self {
-        case .classic: return ("#ffffff", "#ff4d4d")
-        case .sunshine: return ("#ffd23f", "#ff7a00")
-        case .flamingo: return ("#ff8fb8", "#ffffff")
+        case .classic: return ("#ffffff", nil)
+        case .sunshine: return ("#ffd23f", nil)
+        case .flamingo: return ("#ff8fb8", nil)
         case .midnight: return ("#22163a", "#ffd23f")
-        case .mint: return ("#7be0c3", "#22163a")
+        case .mint: return ("#7be0c3", nil)
         case .lava: return ("#ff5a1f", "#3a1a1a")
         }
     }
