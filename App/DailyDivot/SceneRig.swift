@@ -37,6 +37,7 @@ final class SceneRig {
     private var puffBits: [ModelEntity] = []
     private var puffMats: [Game.Puff.Kind: [RealityKit.Material]] = [:]
     private var puffID: UUID?
+    private let splashRing: ModelEntity
     private var trailBeads: [ModelEntity] = []
     private var shells: [Entity] = []
     private var props: [(entity: Entity, x: Double, z: Double, r: Double, fade: Double)] = []
@@ -181,8 +182,14 @@ final class SceneRig {
                                                   .sand: ["#ffe399", "#f1cf7e", "#fff1c4"],
                                                   .lava: ["#ff7a1a", "#ffd23f", "#ff4f2e"]]
         for (k, hexes) in colors { puffMats[k] = hexes.map { WorldBuilder.bright(UIColor(hex: $0)) } }
+        var ringMat = UnlitMaterial(applyPostProcessToneMap: false)
+        ringMat.color = .init(tint: .white)
+        ringMat.blending = .transparent(opacity: .init(floatLiteral: 0.85))
+        splashRing = ModelEntity(mesh: WorldBuilder.ringMesh(inner: 0.8, outer: 1.0, segments: 40), materials: [ringMat])
+        splashRing.isEnabled = false
+        root.addChild(splashRing)
         let bitMesh = MeshResource.generateSphere(radius: 0.28)
-        for _ in 0..<30 {
+        for _ in 0..<44 {
             let e = ModelEntity(mesh: bitMesh, materials: [WorldBuilder.bright(.white)])
             e.isEnabled = false
             root.addChild(e)
@@ -409,9 +416,9 @@ final class SceneRig {
 
     /// Water: a tall narrow column that falls back. Sand: a low, wide spray. Gone in about a second.
     private func updatePuff(_ g: Game) {
-        guard let p = g.puff else { puffBits.forEach { $0.isEnabled = false }; return }
+        guard let p = g.puff else { puffBits.forEach { $0.isEnabled = false }; splashRing.isEnabled = false; return }
         let t = Float(g.time - p.t0)
-        guard t >= 0 && t < 1.2 else { puffBits.forEach { $0.isEnabled = false }; return }
+        guard t >= 0 && t < 1.2 else { puffBits.forEach { $0.isEnabled = false }; splashRing.isEnabled = false; return }
         let y0 = Float(p.kind == .sand ? groundY(g, p.x, p.z) : surfaceY(g, p.x, p.z))
         if puffID != p.id {
             puffID = p.id
@@ -419,15 +426,26 @@ final class SceneRig {
             for (i, e) in puffBits.enumerated() where !mats.isEmpty { e.model?.materials = [mats[i % mats.count]] }
         }
         let water = p.kind != .sand
+        // Water: a ring spreading out on the surface under the column.
+        splashRing.isEnabled = water
+        if water {
+            let k = t / 1.2
+            splashRing.position = SIMD3(Float(p.x), y0 + 0.08, Float(p.z))
+            splashRing.scale = SIMD3(repeating: 1 + 5 * k * (2 - k))
+            splashRing.scale.y = 1
+            splashRing.isEnabled = k < 0.95
+        }
         for (i, e) in puffBits.enumerated() {
             // Fixed spread per blob, so every splash looks lively but the same each time.
+            // Water: most blobs form a tight, tall column; the rest spray outward.
             let a = Float(i) * 2.39996, r = Float((i * 37) % 11) / 11
-            let out: Float = water ? 1.2 + 2.2 * r : 3 + 4 * r
-            let up: Float = water ? 9 + 7 * Float((i * 53) % 13) / 13 : 4 + 4 * Float((i * 53) % 13) / 13
+            let column = water && i % 3 != 0
+            let out: Float = water ? (column ? 0.35 + 0.5 * r : 2 + 2.5 * r) : 3 + 5 * r
+            let up: Float = water ? (column ? 8 + 9 * Float((i * 53) % 13) / 13 : 5 + 4 * r) : 5 + 5 * Float((i * 53) % 13) / 13
             let pos = SIMD3<Float>(Float(p.x) + cos(a) * out * t, y0 + up * t - 9 * t * t, Float(p.z) + sin(a) * out * t)
             e.isEnabled = pos.y > y0 - 0.3
             e.position = pos
-            e.scale = SIMD3(repeating: max(0.01, (water ? 1.1 : 0.8) * (1 - t / 1.2)))
+            e.scale = SIMD3(repeating: max(0.01, (water ? (column ? 1.7 : 1.1) : 1.3) * (1 - t / 1.3)))
         }
     }
 

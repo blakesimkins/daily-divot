@@ -135,7 +135,8 @@ final class Game {
     var strokes: Int { play.strokes }
     var ball: Ball { play.ball }
     var isDragging: Bool { drag != nil }
-    var isPulling: Bool { drag != nil && drag?.turning == false && power > 0 }
+    // `power` is read first: it's observed, so the meter appears even when `drag` (not observed) is what changed.
+    var isPulling: Bool { power > 0 && drag != nil && drag?.turning == false }
     var yardsToPin: Int { play.yardsToPin }
     var totalPar: Int { course.totalPar }
 

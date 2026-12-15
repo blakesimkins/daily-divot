@@ -43,9 +43,10 @@ struct RootView: View {
 
                 // The launch picture stays a moment longer, then fades into the course.
                 if splash {
-                    Image("LaunchFull")
-                        .resizable()
-                        .scaledToFill()
+                    // Same framing as the launch screen (full screen, aspect fill), so the hand-off doesn't jump.
+                    Color(hex: "#58bdff")
+                        .overlay(Image("LaunchFull").resizable().scaledToFill())
+                        .clipped()
                         .ignoresSafeArea()
                         .transition(.opacity)
                         .allowsHitTesting(false)
