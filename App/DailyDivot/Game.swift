@@ -537,7 +537,7 @@ final class Game {
                 if lastSwing == .putter && closestToCup < 1.9 { pop(Quips.lipOut) }
                 else if lastSwing == .putter && shotStartToCup < 4 { pop(Quips.shortMiss) }
                 else if lastSwing != .putter && ev.yards < 15 { pop(Quips.weak) }
-                else if let sand = hole.theme.bunker, play.ball.lie == sand, lastSwing != .putter { pop(sand == .sand ? Quips.bunker : sand == .snow ? Quips.snow : Quips.dust) }
+                else if let sand = hole.theme.bunker, sand != hole.theme.rough, play.ball.lie == sand, lastSwing != .putter { pop(sand == .sand ? Quips.bunker : sand == .snow ? Quips.snow : Quips.dust) }
             }
         }
         pendingAim = 0.5
