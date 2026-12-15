@@ -284,7 +284,7 @@ final class Game {
                 let k = min(A.t / 0.2, 1), e = k * (2 - k)
                 let cup = hole.cup
                 let x = A.x0 + (cup.x - A.x0) * e, z = A.z0 + (cup.z - A.z0) * e
-                let fall = max(0, A.t - 0.08), bottom = cup.y - 0.2   // rests in the cup with its top showing
+                let fall = max(0, A.t - 0.08), bottom = cup.y - 0.05   // rests in the cup with its top showing
                 var y = A.y0 - 9 * fall * fall
                 if y < bottom {
                     let tb = A.t - 0.08 - ((A.y0 - bottom) / 9).squareRoot()
