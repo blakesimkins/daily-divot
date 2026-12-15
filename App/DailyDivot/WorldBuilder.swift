@@ -217,7 +217,12 @@ enum WorldBuilder {
         let pole = at(cylinder(0.12, 9, "#ffffff"), H.cup.x, H.cup.y + 4.5, H.cup.z)
         world.addChild(pole)
         let flag = Entity()
-        let cloth = box(3.6, 2.4, 0.08, th.flagColor)
+        // Very dark flags (Pirate Cove's black) read as a hole in the picture; soften to charcoal.
+        let flagHex = th.flagColor.lowercased() == "#111111" ? "#3d3652" : th.flagColor
+        let cloth = box(3.6, 2.4, 0.08, flagHex)
+        let clothLine = hull(.generateBox(width: 2, height: 2, depth: 2), scale: 1)
+        clothLine.scale = [1.8 + 0.15, 1.2 + 0.15, 0.04 + 0.12]
+        cloth.addChild(clothLine)
         cloth.position = [1.8, -1.2, 0]
         flag.addChild(cloth)
         flag.position = SIMD3(Float(H.cup.x), Float(H.cup.y + 9), Float(H.cup.z))

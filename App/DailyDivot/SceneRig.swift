@@ -310,7 +310,12 @@ final class SceneRig {
 
         // Flag pops up when the ball is close, like a caddie pulling the pin.
         if let pole, let flag {
-            let near = hypot(b.x - H.cup.x, b.z - H.cup.z) < 9 || g.phase == .holing
+            // Also pulled while it stands between the camera and the ball, so it never hides the shot.
+            let vx = b.x - camPos.x, vz = b.z - camPos.z, l2 = max(1e-6, vx * vx + vz * vz)
+            let t = ((H.cup.x - camPos.x) * vx + (H.cup.z - camPos.z) * vz) / l2
+            let px = camPos.x + vx * min(max(t, 0), 1), pz = camPos.z + vz * min(max(t, 0), 1)
+            let blocking = t > 0 && t < 1 && hypot(H.cup.x - px, H.cup.z - pz) < 4.5
+            let near = hypot(b.x - H.cup.x, b.z - H.cup.z) < 9 || g.phase == .holing || blocking
             pinUp += ((near ? 1 : 0) - pinUp) * min(1, dt * (near ? 5 : 3))
             // Pin pulled when the ball is close: it shrinks away into the cup rather than floating.
             let e = 1 - pinUp * pinUp * (3 - 2 * pinUp)
