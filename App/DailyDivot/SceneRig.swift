@@ -27,6 +27,7 @@ final class SceneRig {
     private var rollDots: [ModelEntity] = []
     private let stopDot: ModelEntity
     private let landMark = Entity()
+    private let ballShadow: ModelEntity
     private var trailBeads: [ModelEntity] = []
     private var props: [(entity: Entity, x: Double, z: Double, r: Double, fade: Double)] = []
     private var arcPoints: [Vec3] = []
@@ -135,6 +136,12 @@ final class SceneRig {
         landMark.addChild(WorldBuilder.hull(markMesh, scale: 1.3))
         landMark.isEnabled = false
         root.addChild(landMark)
+        // A small soft dark spot under the ball, so a white ball still reads on snow and ice.
+        var shMat = UnlitMaterial(applyPostProcessToneMap: false)
+        shMat.color = .init(tint: UIColor(hex: SurfaceColor.ink))
+        shMat.blending = .transparent(opacity: .init(floatLiteral: 0.35))
+        ballShadow = ModelEntity(mesh: WorldBuilder.ringMesh(inner: 0, outer: 0.42, segments: 24), materials: [shMat])
+        root.addChild(ballShadow)
         let trailMesh = MeshResource.generateSphere(radius: 0.18)
         let trailMat = WorldBuilder.bright(.white)
         for _ in 0..<Self.trailCount {
@@ -176,6 +183,10 @@ final class SceneRig {
 
         let aiming = g.phase == .aiming && !g.overview && g.introT <= 0
         ballRing.isEnabled = false   // kept simple: just the ball
+        let sy = groundY(g, b.x, b.z)
+        ballShadow.isEnabled = g.ballVisible && b.y - sy < 12
+        ballShadow.position = f3(b.x, sy + 0.05, b.z)
+        ballShadow.scale = SIMD3(repeating: Float(max(0.4, 1 - (b.y - sy) / 14)))
         ballRing.position = f3(b.x, b.y - Ball.radius + 0.08, b.z)
         ballRing.scale = SIMD3(repeating: Float((1 + 0.12 * sin(g.time * 5)) * 0.58))
 
@@ -298,9 +309,14 @@ final class SceneRig {
         if let pole, let flag {
             let near = hypot(b.x - H.cup.x, b.z - H.cup.z) < 9 || g.phase == .holing
             pinUp += ((near ? 1 : 0) - pinUp) * min(1, dt * (near ? 5 : 3))
-            let e = pinUp * pinUp * (3 - 2 * pinUp), lift = e * 7.5
-            pole.position.y = Float(H.cup.y + 4.5 + lift)
-            flag.position.y = Float(H.cup.y + 9 + lift)
+            // Pin pulled when the ball is close: it shrinks away into the cup rather than floating.
+            let e = 1 - pinUp * pinUp * (3 - 2 * pinUp)
+            pole.isEnabled = e > 0.02
+            flag.isEnabled = e > 0.02
+            pole.scale.y = Float(max(0.01, e))
+            pole.position.y = Float(H.cup.y + 4.5 * e)
+            flag.position.y = Float(H.cup.y + 9 * e)
+            flag.scale.y = Float(max(0.01, e))
             flag.scale.x = Float(1 + 0.08 * sin(g.time * 7))
         }
 
@@ -317,7 +333,7 @@ final class SceneRig {
         root.addChild(built.world)
         props = built.props.map { e in
             let s = Double(e.scale.x)
-            return (e, Double(e.position.x), Double(e.position.z), 3.2 * s, 1.0)
+            return (e, Double(e.position.x), Double(e.position.z), max(1.5, 3.2 * s), 1.0)
         }
         builtVersion = g.holeVersion
         pinUp = 0
@@ -332,7 +348,7 @@ final class SceneRig {
     /// so they never hide the ball or the shot.
     private func fadeProps(_ g: Game, ball b: Vec3, dt: Double) {
         let ax = camPos.x, az = camPos.z
-        let ex = b.x + sin(g.aimYaw) * 6, ez = b.z + cos(g.aimYaw) * 6
+        let ex = b.x, ez = b.z
         let vx = ex - ax, vz = ez - az, len2 = max(1e-6, vx * vx + vz * vz)
         for i in props.indices {
             let pr = props[i]
@@ -341,11 +357,12 @@ final class SceneRig {
             let d = hypot(pr.x - (ax + vx * tc), pr.z - (az + vz * tc))
             let near = hypot(pr.x - ax, pr.z - az) < pr.r + 6
             let blocks = (t > -0.05 && t < 1.05 && d < pr.r + 2.5) || near
-            let target = (blocks && !g.overview) ? 0.18 : 1.0
+            let target = (blocks && !g.overview) ? 0.0 : 1.0
             let f = pr.fade + (target - pr.fade) * min(1, dt * 6)
             if abs(f - pr.fade) > 0.002 || (f < 1 && target == 1) {
                 props[i].fade = abs(f - target) < 0.01 ? target : f
                 pr.entity.components.set(OpacityComponent(opacity: Float(props[i].fade)))
+                pr.entity.isEnabled = props[i].fade > 0.02
             }
         }
     }
@@ -370,8 +387,9 @@ final class SceneRig {
         } else if g.phase == .flying {
             let v = g.ball.velocity, hv = hypot(v.x, v.z)
             let fx = hv > 3 ? v.x / hv : sin(g.aimYaw), fz = hv > 3 ? v.z / hv : cos(g.aimYaw)
-            V = [b.x - fx * 13, b.y + 5.5, b.z - fz * 13]
-            VL = [b.x + fx * 4, b.y, b.z + fz * 4]
+            // Back and up a little, looking ahead, so the green stays in view while the ball flies.
+            V = [b.x - fx * 19, b.y + 8.5, b.z - fz * 19]
+            VL = [b.x + fx * 12, b.y - 1, b.z + fz * 12]
             k = 1 - pow(0.04, dt)
         } else {
             let fx = sin(g.aimYaw), fz = cos(g.aimYaw)

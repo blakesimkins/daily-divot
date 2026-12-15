@@ -165,6 +165,13 @@ enum WorldBuilder {
                 ? ModelEntity(mesh: .generateSphere(radius: Float(o.hx * 1.1)), materials: [matte(o.color)])
                 : box(o.hx * 2, o.hy * 2, o.hz * 2, o.color)
             g.addChild(main)
+            // Thin ink outline, same as every other object in the Cartoon + Clay look.
+            if o.kind != "rock" {
+                let t = 0.22
+                let e = hull(.generateBox(width: 1, height: 1, depth: 1), scale: 1)
+                e.scale = SIMD3(Float(o.hx * 2 + t * 2), Float(o.hy * 2 + t * 2), Float(o.hz * 2 + t * 2))
+                g.addChild(e)
+            }
             if o.green {
                 let lx = H.cup.x - o.x, lz = H.cup.z - o.z, c = cos(o.yaw), s = sin(o.yaw)
                 let gp = cylinder(H.greenRadius, 0.08, SurfaceColor.of(th.green))
@@ -172,11 +179,20 @@ enum WorldBuilder {
             }
             world.addChild(g)
         }
+        var props: [Entity] = []
         for o in H.cylinders where !o.kind.isEmpty {
             let h = o.y1 - o.y0
-            world.addChild(at(cylinder(o.r, h, o.color.isEmpty ? "#c4874e" : o.color), o.x, o.y0 + h / 2, o.z))
+            let c = at(cylinder(o.r, h, o.color.isEmpty ? "#c4874e" : o.color), o.x, o.y0 + h / 2, o.z)
+            let g = Entity()
+            g.position = c.position
+            c.position = .zero
+            g.addChild(c)
+            let outline = hull(.generateCylinder(height: Float(h), radius: Float(o.r)), scale: 1)
+            outline.scale = SIMD3(Float((o.r + 0.22) / o.r), Float((h + 0.3) / h), Float((o.r + 0.22) / o.r))
+            g.addChild(outline)
+            world.addChild(g)
+            props.append(g)
         }
-        var props: [Entity] = []
         for d in H.decor {
             let g = decor(d.kind)
             g.position = SIMD3(Float(d.x), Float(d.y), Float(d.z))
@@ -190,9 +206,9 @@ enum WorldBuilder {
 
         // Cup, pin and flag.
         let cup = ModelEntity(mesh: .generateCylinder(height: 0.06, radius: 0.85), materials: [matte("#f4f1e6")])
-        world.addChild(at(cup, H.cup.x, H.cup.y + 0.03, H.cup.z))
+        world.addChild(at(cup, H.cup.x, H.cup.y + 0.1, H.cup.z))
         let hole = ModelEntity(mesh: .generateCylinder(height: 0.08, radius: 0.7), materials: [bright(UIColor(hex: "#3a3150"))])   // real-golf ratio to the drawn ball
-        world.addChild(at(hole, H.cup.x, H.cup.y + 0.04, H.cup.z))
+        world.addChild(at(hole, H.cup.x, H.cup.y + 0.12, H.cup.z))
         let pole = at(cylinder(0.12, 9, "#ffffff"), H.cup.x, H.cup.y + 4.5, H.cup.z)
         world.addChild(pole)
         let flag = Entity()
