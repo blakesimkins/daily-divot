@@ -13,8 +13,8 @@ struct MenuView: View {
             List {
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Pinecrest Links").font(.system(size: 24, weight: .black, design: .rounded))
-                        Text("A proper course. Ponds, bunkers and a breeze off the hills. A new nine holes every day.")
+                        Text(game.course.theme.name).font(.system(size: 24, weight: .black, design: .rounded))
+                        Text(game.course.theme.blurb + " A new nine holes every day.")
                             .font(.system(size: 15, weight: .semibold, design: .rounded))
                             .foregroundStyle(.secondary)
                         Text("9 holes · par \(game.totalPar) · thru \(game.cards.count)")
@@ -30,6 +30,17 @@ struct MenuView: View {
                     Text("Sounds are quiet and also follow your phone's silent switch.")
                 }
                 .font(.system(size: 16, weight: .semibold, design: .rounded))
+                Section("Worlds") {
+                    Button { game.playWorld("daily"); dismiss() } label: {
+                        worldRow("Today's world", Themes.forDate(CourseDate.today()).name, on: game.worldID == "daily")
+                    }
+                    ForEach(Themes.all, id: \.id) { th in
+                        Button { game.playWorld(th.id); dismiss() } label: {
+                            worldRow(th.name, th.blurb, on: game.worldID == th.id)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
                 Section("Your ball") {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 12) {
                         ForEach(BallStyle.allCases) { style in
@@ -142,6 +153,20 @@ enum EngineCheck {
 }
 
 /// A flat picture of a ball style for the menu.
+extension MenuView {
+    func worldRow(_ title: String, _ sub: String, on: Bool) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 16, weight: .heavy, design: .rounded))
+                Text(sub).font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(.secondary).lineLimit(2)
+            }
+            Spacer()
+            if on { Image(systemName: "checkmark.circle.fill").foregroundStyle(Ink.ink) }
+        }
+        .contentShape(Rectangle())
+    }
+}
+
 struct BallSwatch: View {
     let style: BallStyle
     var body: some View {

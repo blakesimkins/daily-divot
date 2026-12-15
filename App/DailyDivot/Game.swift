@@ -14,7 +14,13 @@ final class Game {
         var id = UUID()
     }
 
-    let course: Course
+    private(set) var course: Course
+    /// "daily" plays today's world (the eight worlds take turns, one a day); otherwise a world id to practise.
+    private(set) var worldID: String
+    /// Test mode (launch argument -autoplay): the game plays itself, hole after hole, world after world,
+    /// so every course can be looked at and screenshotted without a finger on the screen.
+    @ObservationIgnored let autoplay = ProcessInfo.processInfo.arguments.contains("-autoplay")
+    @ObservationIgnored private var autoT = 0.0
     private(set) var holeIndex = 0
     private(set) var cards: [Int] = []
     private(set) var play: HolePlay
@@ -82,10 +88,11 @@ final class Game {
     var totalPar: Int { course.totalPar }
 
     init() {
-        let today = CourseDate.today()
-        // Milestone 2: one world. A Pinecrest Links course that changes every day.
-        let links = Themes.byID("links")!
-        course = Course(date: today, seed: divotHash("links:" + today), theme: links)
+        let args = ProcessInfo.processInfo.arguments
+        var w = UserDefaults.standard.string(forKey: "dd.world") ?? "daily"
+        if let i = args.firstIndex(of: "-world"), i + 1 < args.count { w = args[i + 1] }
+        worldID = w
+        course = Game.makeCourse(w)
         play = HolePlay(hole: course.hole(0))
         startHole()
     }
@@ -117,6 +124,22 @@ final class Game {
         guard phase == .holeCard else { return }
         holeIndex += 1
         startHole()
+    }
+
+    static func makeCourse(_ world: String) -> Course {
+        let today = CourseDate.today()
+        if world != "daily", let th = Themes.byID(world) {
+            return Course(date: today, seed: divotHash(world + ":" + today), theme: th)
+        }
+        return Course(date: today)
+    }
+
+    /// Switch world (or back to today's) and start a fresh round there.
+    func playWorld(_ world: String) {
+        worldID = world
+        if !autoplay { UserDefaults.standard.set(world, forKey: "dd.world") }
+        course = Game.makeCourse(world)
+        newRound()
     }
 
     func newRound() {
@@ -244,6 +267,8 @@ final class Game {
         if introT > 0 { introT -= dt }
         if inIntro && introT <= 0 { inIntro = false }
 
+        if autoplay { autoStep(dt) }
+
         switch phase {
         case .flying:
             tAcc += dt
@@ -299,6 +324,38 @@ final class Game {
             }
         case .holeCard, .finished:
             break
+        }
+    }
+
+    private func autoStep(_ dt: Double) {
+        switch phase {
+        case .aiming where !inIntro && introT <= 0 && drag == nil && pickUpT <= 0:
+            autoT += dt
+            guard autoT > 1.6 else { return }
+            autoT = 0
+            choice = ClubChoice(Shots.suggestedClub(hole, ball))
+            aimYaw = Shots.suggestedYaw(hole, ball)
+            let d = hypot(hole.cup.x - ball.position.x, hole.cup.z - ball.position.z)
+            let want = club == .putter ? d * 1.08 : d * 0.92
+            var lo = 0.05, hi = 1.0
+            for _ in 0..<24 {
+                let m = (lo + hi) / 2
+                if Double(Shots.estimate(hole, ball, club: club, power: m).yards) < want { lo = m } else { hi = m }
+            }
+            shoot(min(1, hi))
+        case .holeCard:
+            autoT += dt
+            if autoT > 2.5 { autoT = 0; nextHole() }
+        case .finished:
+            autoT += dt
+            if autoT > 3.5 {
+                autoT = 0
+                let ids = Themes.all.map(\.id)
+                let i = ids.firstIndex(of: course.theme.id) ?? -1
+                playWorld(ids[(i + 1) % ids.count])
+            }
+        default:
+            autoT = 0
         }
     }
 
