@@ -578,7 +578,11 @@ final class SceneRig {
             k = 1 - pow(0.15, dt)
         } else if g.phase == .flying {
             let v = g.ball.velocity, hv = hypot(v.x, v.z)
-            let fx = hv > 3 ? v.x / hv : sin(g.aimYaw), fz = hv > 3 ? v.z / hv : cos(g.aimYaw)
+            // Follow the ball's heading only while it goes forward; if it bounces back (off a tree), keep
+            // looking down the hole, so the camera never spins round to face the tee.
+            let ax = sin(g.aimYaw), az = cos(g.aimYaw)
+            let forward = hv > 3 && (v.x * ax + v.z * az) / hv > 0.3
+            let fx = forward ? v.x / hv : ax, fz = forward ? v.z / hv : az
             // Back and up a little, looking ahead, so the green stays in view while the ball flies.
             V = [b.x - fx * 19, b.y + 8.5, b.z - fz * 19]
             VL = [b.x + fx * 12, b.y - 1, b.z + fz * 12]
