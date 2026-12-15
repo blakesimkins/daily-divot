@@ -5,7 +5,7 @@ import UIKit
 /// The 3D ball in the ball maker: spin it with a finger, or draw on it.
 @MainActor @Observable
 final class BallPainter {
-    static let camZ: Float = 3.4, fov: Float = 34
+    static let camZ: Float = 4.0, fov: Float = 34
 
     @ObservationIgnored let root = Entity()
     @ObservationIgnored let ball: ModelEntity
@@ -15,6 +15,9 @@ final class BallPainter {
     @ObservationIgnored private var paint: [UInt8]
     @ObservationIgnored private var history: [[UInt8]] = []
     @ObservationIgnored private var dirty = true
+    /// Rows of the texture that changed since the last update (all of them after a colour or pattern change).
+    @ObservationIgnored private var dirtyRows = 0..<BallTexture.h
+    @ObservationIgnored private var pixels = [UInt8](repeating: 255, count: BallTexture.w * BallTexture.h * 4)
     @ObservationIgnored private var sinceRefresh = 1.0
     @ObservationIgnored private var lastDir: SIMD3<Float>?
     @ObservationIgnored private var spinVel = SIMD2<Float>(0, 0)
@@ -57,6 +60,7 @@ final class BallPainter {
 
     func setDesign(_ d: BallDesign) {
         base = BallTexture.base(d)
+        dirtyRows = 0..<BallTexture.h
         dirty = true
     }
 
@@ -64,13 +68,15 @@ final class BallPainter {
     func tick(_ dt: Double) {
         if !touching && simd_length(spinVel) > 0.0005 {
             rotate(by: spinVel * Float(dt * 60))
-            spinVel *= Float(pow(0.05, dt))
+            spinVel *= Float(pow(0.2, dt))
         }
         sinceRefresh += dt
         if dirty && sinceRefresh > 1.0 / 30 {
             dirty = false
             sinceRefresh = 0
-            guard let img = BallTexture.compose(base: base, paint: hasPaint ? paint : nil) else { return }
+            BallTexture.compose(base: base, paint: hasPaint ? paint : nil, into: &pixels, rows: dirtyRows)
+            dirtyRows = 0..<0
+            guard let img = BallTexture.cgImage(pixels, alpha: false) else { return }
             if let texture {
                 try? texture.replace(withImage: img, options: .init(semantic: .color))
             } else if let t = try? TextureResource(image: img, options: .init(semantic: .color)) {
@@ -158,7 +164,9 @@ final class BallPainter {
         let (ci, cj) = BallTexture.texel(c)
         let edge = Float.pi / Float(h)
         let jr = Int((a + edge) / .pi * Float(h)) + 1
-        for j in max(0, Int(cj) - jr)...min(h - 1, Int(cj) + jr) {
+        let j0 = max(0, Int(cj) - jr), j1 = min(h - 1, Int(cj) + jr)
+        markRows(j0..<(j1 + 1))
+        for j in j0...j1 {
             let s = sin((Float(j) + 0.5) / Float(h) * .pi)
             let ir = s < 0.02 ? w / 2 : min(w / 2, Int((a + edge) / s / (2 * .pi) * Float(w)) + 1)
             for di in -ir...ir {
@@ -179,9 +187,14 @@ final class BallPainter {
         }
     }
 
+    private func markRows(_ r: Range<Int>) {
+        dirtyRows = dirtyRows.isEmpty ? r : min(dirtyRows.lowerBound, r.lowerBound)..<max(dirtyRows.upperBound, r.upperBound)
+    }
+
     func undo() {
         guard let last = history.popLast() else { return }
         paint = last
+        dirtyRows = 0..<BallTexture.h
         canUndo = !history.isEmpty
         hasPaint = last.contains { $0 != 0 }
         dirty = true
@@ -192,12 +205,36 @@ final class BallPainter {
         history.append(paint)
         canUndo = true
         paint = [UInt8](repeating: 0, count: paint.count)
+        dirtyRows = 0..<BallTexture.h
         hasPaint = false
         dirty = true
     }
 
     /// The drawing, ready to keep in the design.
     func encoded() -> Data? { hasPaint ? BallPaint.encode(paint) : nil }
+
+    /// The middle of the drawing, as a direction on the ball, so the drawn side can be shown facing you.
+    func drawingFront() -> [Float]? {
+        guard hasPaint else { return nil }
+        var sum = SIMD3<Float>(0, 0, 0)
+        let w = BallTexture.w, h = BallTexture.h
+        for j in Swift.stride(from: 0, to: h, by: 2) {
+            let s = sin((Float(j) + 0.5) / Float(h) * .pi)
+            for i in Swift.stride(from: 0, to: w, by: 2) {
+                let a = Float(paint[(j * w + i) * 4 + 3])
+                if a > 0 { sum += BallTexture.direction(Float(i) + 0.5, Float(j) + 0.5) * a * s }
+            }
+        }
+        // A drawing all the way round has no single front: show the side that was facing you instead.
+        if simd_length(sum) < 1 { return facingNow() }
+        let f = simd_normalize(sum)
+        return [f.x, f.y, f.z]
+    }
+
+    private func facingNow() -> [Float] {
+        let f = simd_normalize(ball.orientation.inverse.act(SIMD3<Float>(0, 0, 1)))
+        return [f.x, f.y, f.z]
+    }
 }
 
 /// The 3D ball on a plain card. Drag spins it, or draws when drawing is on.

@@ -23,6 +23,8 @@ struct BallDesign: Codable, Equatable {
     var pattern: Pattern
     /// What the player drew on the ball: a PNG the size of the ball's texture (transparent where nothing is drawn).
     var paint: Data? = nil
+    /// The side of the ball the drawing is on (a direction), turned toward you on the tee and in swatches.
+    var front: [Float]? = nil
 
     static let classic = BallDesign(body: "#ffffff", accent: "#ff4f6e", pattern: .plain)
 
@@ -79,6 +81,11 @@ struct DesignSwatch: View {
             let step: CGFloat = max(0.5, r / 90)
             let body = Color(hex: design.body), accent = Color(hex: design.accent)
             let paint = BallPaint.decode(design.paint)
+            // Turn the drawn side toward you.
+            var turn = simd_quatf(angle: 0, axis: [0, 1, 0])
+            if paint != nil, let f = design.front, f.count == 3 {
+                turn = simd_quatf(from: simd_normalize(SIMD3<Float>(0, -0.34, 0.94)), to: simd_normalize(SIMD3<Float>(f[0], f[1], f[2])))
+            }
             let bodyRGB = BallTexture.rgb(design.body), accentRGB = BallTexture.rgb(design.accent)
             var y: CGFloat = -r
             while y < r {
@@ -89,7 +96,8 @@ struct DesignSwatch: View {
                     if d < 1 {
                         let nz = (1 - d).squareRoot()
                         // Tilt a little so the pattern reads like a ball, not a flat disc.
-                        let tx = nx, ty = ny * 0.94 - nz * 0.34, tz = ny * 0.34 + nz * 0.94
+                        let t0 = turn.act(SIMD3<Float>(nx, ny * 0.94 - nz * 0.34, ny * 0.34 + nz * 0.94))
+                        let tx = t0.x, ty = t0.y, tz = t0.z
                         let isAccent = design.isAccent(tx, ty, tz)
                         var c = isAccent ? accent : body
                         if let paint {
@@ -143,9 +151,9 @@ struct BallMakerView: View {
     var body: some View {
         VStack(spacing: 0) {
             // The ball stays on screen while you pick colours below it.
-            ZStack(alignment: .bottom) {
+            VStack(spacing: 10) {
                 BallStudioView(painter: painter, drawing: drawing, brushColor: brushColor, brushSize: thick ? 0.13 : 0.055)
-                    .frame(height: 270)
+                    .frame(height: 250)
                 Picker("Mode", selection: $drawing) {
                     Label("Spin", systemImage: "rotate.3d").tag(false)
                     Label("Draw", systemImage: "pencil.tip").tag(true)
@@ -210,6 +218,7 @@ struct BallMakerView: View {
                 Button("Use this ball") {
                     var d = design
                     d.paint = painter.encoded()
+                    d.front = d.paint == nil ? nil : painter.drawingFront()
                     game.useCustomDesign(d)
                     Haptics.tick()
                     dismiss()

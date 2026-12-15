@@ -36,5 +36,7 @@ targets:
         INFOPLIST_KEY_UIStatusBarHidden: YES
         TARGETED_DEVICE_FAMILY: "1"
         CODE_SIGN_STYLE: Automatic
+        # Ball textures are built pixel by pixel; unoptimised builds make the ball maker lag.
+        SWIFT_OPTIMIZATION_LEVEL: "-O"
         ENABLE_PREVIEWS: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: ""

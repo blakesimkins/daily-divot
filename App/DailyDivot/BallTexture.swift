@@ -150,20 +150,33 @@ enum BallTexture {
     /// Base colours, with the drawing on top and the dimples over both, as an image for a texture.
     static func compose(base: [UInt8], paint: [UInt8]?) -> CGImage? {
         var bytes = [UInt8](repeating: 255, count: w * h * 4)
-        for k in 0..<(w * h) {
-            var r = Float(base[k * 3]), g = Float(base[k * 3 + 1]), b = Float(base[k * 3 + 2])
-            if let paint {
-                let a = Float(paint[k * 4 + 3]) / 255
-                if a > 0 {
-                    r += (Float(paint[k * 4]) - r) * a
-                    g += (Float(paint[k * 4 + 1]) - g) * a
-                    b += (Float(paint[k * 4 + 2]) - b) * a
+        compose(base: base, paint: paint, into: &bytes, rows: 0..<h)
+        return cgImage(bytes, alpha: false)
+    }
+
+    /// Recolour only some rows of an RGBA buffer (fast enough to run while drawing).
+    static func compose(base: [UInt8], paint: [UInt8]?, into bytes: inout [UInt8], rows: Range<Int>) {
+        let n0 = rows.lowerBound * w, n1 = rows.upperBound * w
+        shade.withUnsafeBufferPointer { sh in
+        base.withUnsafeBufferPointer { bs in
+        bytes.withUnsafeMutableBufferPointer { out in
+            func put(_ pa: UnsafeBufferPointer<UInt8>?) {
+                for k in n0..<n1 {
+                    var r = Float(bs[k * 3]), g = Float(bs[k * 3 + 1]), b = Float(bs[k * 3 + 2])
+                    if let pa {
+                        let a = Float(pa[k * 4 + 3]) * (1 / 255)
+                        if a > 0 {
+                            r += (Float(pa[k * 4]) - r) * a
+                            g += (Float(pa[k * 4 + 1]) - g) * a
+                            b += (Float(pa[k * 4 + 2]) - b) * a
+                        }
+                    }
+                    let s = sh[k], o = k * 4
+                    out[o] = UInt8(max(0, min(255, r * s))); out[o + 1] = UInt8(max(0, min(255, g * s))); out[o + 2] = UInt8(max(0, min(255, b * s)))
                 }
             }
-            let s = shade[k], o = k * 4
-            bytes[o] = UInt8(max(0, min(255, r * s))); bytes[o + 1] = UInt8(max(0, min(255, g * s))); bytes[o + 2] = UInt8(max(0, min(255, b * s)))
-        }
-        return cgImage(bytes, alpha: false)
+            if let paint { paint.withUnsafeBufferPointer { put($0) } } else { put(nil) }
+        }}}
     }
 
     // MARK: materials

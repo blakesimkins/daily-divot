@@ -178,6 +178,12 @@ final class SceneRig {
             ball.orientation = simd_quatf(angle: Float(d / 0.45), axis: axis) * ball.orientation
         }
         lastBall = [b.x, b.z]
+        // While you line up, the ball turns so your drawing faces you (like setting the logo on the tee).
+        if g.phase == .aiming, d < 1e-4, let f = g.ballDesign.front, f.count == 3, g.ballDesign.paint != nil {
+            let face = simd_normalize(SIMD3<Float>(Float(-sin(g.aimYaw)), 0.35, Float(-cos(g.aimYaw))))
+            let want = simd_quatf(from: simd_normalize(SIMD3<Float>(f[0], f[1], f[2])), to: face)
+            ball.orientation = simd_slerp(ball.orientation, want, min(1, Float(dt) * 6))
+        }
 
         updateCamera(g, H, dt: dt)
 
