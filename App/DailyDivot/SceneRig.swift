@@ -422,7 +422,12 @@ final class SceneRig {
         let y0 = Float(p.kind == .sand ? groundY(g, p.x, p.z) : surfaceY(g, p.x, p.z))
         if puffID != p.id {
             puffID = p.id
-            let mats = puffMats[p.kind] ?? []
+            var mats = puffMats[p.kind] ?? []
+            if p.kind == .sand, let sand = g.hole.theme.bunker {
+                // Ash on lava, dust on the moon, snow on the glacier: the bunker's own colour.
+                let base = UIColor(hex: SurfaceColor.of(sand))
+                mats = [base, base.mixed(with: .white, 0.3), base.mixed(with: .black, 0.12)].map { WorldBuilder.bright($0) }
+            }
             for (i, e) in puffBits.enumerated() where !mats.isEmpty { e.model?.materials = [mats[i % mats.count]] }
         }
         let water = p.kind != .sand
@@ -431,9 +436,9 @@ final class SceneRig {
         if water {
             let k = t / 1.2
             splashRing.position = SIMD3(Float(p.x), y0 + 0.08, Float(p.z))
-            splashRing.scale = SIMD3(repeating: 1 + 5 * k * (2 - k))
+            splashRing.scale = SIMD3(repeating: 1 + 3.2 * k * (2 - k))
             splashRing.scale.y = 1
-            splashRing.isEnabled = k < 0.95
+            splashRing.isEnabled = k < 0.7
         }
         for (i, e) in puffBits.enumerated() {
             // Fixed spread per blob, so every splash looks lively but the same each time.
@@ -474,7 +479,21 @@ final class SceneRig {
         }
     }
 
+    /// Aim marks are white, except on snow and ice where white vanishes: there they're ink.
+    private var aimTint = UIColor.white
+    private func applyAimTint(_ g: Game) {
+        let c = g.hole.theme.id == "glacier" ? UIColor(hex: "#2b2541") : UIColor.white
+        guard c != aimTint else { return }
+        aimTint = c
+        for e in [landRing, arcTube] + dots {
+            guard var mats = e.model?.materials else { continue }
+            for i in mats.indices { if var m = mats[i] as? UnlitMaterial { m.color = .init(tint: c); mats[i] = m } }
+            e.model?.materials = mats
+        }
+    }
+
     private func rebuild(_ g: Game) {
+        applyAimTint(g)
         world?.removeFromParent()
         let built = WorldBuilder.build(g.hole)
         world = built.world

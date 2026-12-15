@@ -436,7 +436,7 @@ struct ComicPop: View {
     var body: some View {
         ZStack {
             Starburst(points: 14)
-                .fill(Ink.yellow)
+                .fill(Color(hex: comic.color))
                 .overlay(Starburst(points: 14).stroke(Ink.ink, lineWidth: 4))
                 .frame(width: 230, height: 150)
                 .background(Starburst(points: 14).fill(Ink.ink).frame(width: 230, height: 150).offset(x: 5, y: 7))
@@ -447,9 +447,10 @@ struct ComicPop: View {
                 .lineLimit(comic.word.contains(" ") ? 2 : 1)
                 .minimumScaleFactor(0.4)
                 .frame(maxWidth: 175)
-                .foregroundStyle(Color(hex: comic.color))
-                .shadow(color: Ink.ink, radius: 0, x: 3, y: 4)
-                .shadow(color: Ink.ink, radius: 0, x: -1.5, y: -1.5)
+                // White letters with a solid ink drop shadow read on every burst colour.
+                .foregroundStyle(.white)
+                .shadow(color: Ink.ink, radius: 0, x: 2.5, y: 3)
+                .shadow(color: Ink.ink, radius: 0, x: -1.2, y: -1.2)
         }
         .rotationEffect(.degrees(comic.tilt))
         .scaleEffect(gone ? 1.25 : (shown ? 1 : 0.2))

@@ -381,8 +381,10 @@ enum WorldBuilder {
                 let s = H.surface(cx, cz)
                 var key = SurfaceColor.of(s)
                 // First cut of rough next to the fairway, and a fringe round the green.
-                if s == th.rough && H.closestPath(cx, cz).distance < H.fairwayHalfWidth + 5 { key = SurfaceColor.firstCut }
-                if s != th.green && hypot(cx - H.cup.x, cz - H.cup.z) < H.greenRadius + 3 && s != (th.bunker ?? th.green) { key = SurfaceColor.fringe }
+                // (Grass worlds only: on ice, ash or moon dust a green band looks wrong.)
+                let grassy = th.rough == .rough
+                if grassy && s == th.rough && H.closestPath(cx, cz).distance < H.fairwayHalfWidth + 5 { key = SurfaceColor.firstCut }
+                if grassy && s != th.green && hypot(cx - H.cup.x, cz - H.cup.z) < H.greenRadius + 3 && s != (th.bunker ?? th.green) { key = SurfaceColor.fringe }
                 if h < -20 { key = "#1b1530" }
                 else if let sea = th.sea, h < sea - 0.2 { key = "#e8c98a" }
                 for bd in H.bands where bd.kind != .void && abs((cx - bd.x) * bd.tx + (cz - bd.z) * bd.tz) < bd.halfWidth && h < bd.base - 1 {

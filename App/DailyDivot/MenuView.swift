@@ -11,6 +11,22 @@ struct MenuView: View {
     var body: some View {
         NavigationStack {
             List {
+                // The main thing: today's course, one big button.
+                Section {
+                    Button { game.playWorld("daily"); dismiss() } label: {
+                        VStack(spacing: 2) {
+                            Text("Play today's course").font(.system(size: 22, weight: .black, design: .rounded))
+                            Text(Themes.forDate(CourseDate.today()).name).font(.system(size: 14, weight: .heavy, design: .rounded)).opacity(0.75)
+                        }
+                        .foregroundStyle(Ink.ink)
+                        .frame(maxWidth: .infinity, minHeight: 64)
+                        .background(Ink.yellow, in: RoundedRectangle(cornerRadius: 16))
+                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Ink.ink, lineWidth: 3))
+                    }
+                    .buttonStyle(.plain)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+                }
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(game.course.theme.name).font(.system(size: 24, weight: .black, design: .rounded))
@@ -77,6 +93,7 @@ struct MenuView: View {
                 }
                 Section("Daily reminder") {
                     Toggle("Remind me when the new course is ready", isOn: Bindable(Reminders.shared).enabled)
+                        .font(.system(size: 16, weight: .semibold, design: .rounded))
                     if Reminders.shared.enabled {
                         DatePicker("Time", selection: Bindable(Reminders.shared).time, displayedComponents: .hourAndMinute)
                     }
@@ -85,7 +102,6 @@ struct MenuView: View {
                             .font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(.secondary)
                     }
                 }
-                .font(.system(size: 16, weight: .heavy, design: .rounded))
                 Section("Your clubs") {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 14) {
                         ForEach(ClubStyle.allCases) { style in
@@ -115,6 +131,7 @@ struct MenuView: View {
                     }
                     .padding(.vertical, 6)
                 }
+                #if DEBUG
                 Section {
                     Button {
                         check = .running
@@ -143,6 +160,8 @@ struct MenuView: View {
                 } footer: {
                     Text("Replays the same test shots as the web game and checks every ball lands in the same spot.")
                 }
+                #endif
+
             }
             .navigationTitle("Dimple")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.bold).tint(Ink.ink) } }
