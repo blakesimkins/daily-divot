@@ -210,6 +210,20 @@ struct ScoreCardView: View {
                     .font(.system(size: 30, weight: .black, design: .rounded))
                 Text("\(n) \(n == 1 ? "stroke" : "strokes") · total \(game.toParText)").font(.system(size: 16, weight: .black, design: .rounded))
             }
+            if let u = game.newlyUnlocked {
+                HStack(spacing: 10) {
+                    HStack(spacing: -4) {
+                        ForEach([ClubChoice.driver, .iron, .putter], id: \.self) { c in
+                            ClubArt(club: c, style: u).frame(width: 26, height: 70)
+                        }
+                    }
+                    .frame(height: 42, alignment: .top).clipped()
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("New clubs: \(u.name)").font(.system(size: 17, weight: .black, design: .rounded))
+                        Text("Now in your bag. Change them in the menu.").font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(Ink.muted)
+                    }
+                }
+            }
             ScoreGrid(cards: game.cards, pars: game.course.pars)
             Button {
                 if finished { game.newRound() } else { game.nextHole() }
@@ -351,14 +365,6 @@ struct ClubPick: View {
     let choice: ClubChoice
     let game: Game
 
-    private var asset: String {
-        switch choice {
-        case .driver: return "ClubDriver"
-        case .iron: return "ClubIron"
-        case .putter: return "ClubPutter"
-        }
-    }
-
     private var distance: String {
         switch choice {
         case .driver: return "180 yds"
@@ -378,9 +384,7 @@ struct ClubPick: View {
             game.selectClub(choice)
         } label: {
             ZStack(alignment: .top) {
-                // Plain PNGs in the bundle (not an asset catalog), drawn from the design's SVGs.
-                Image(uiImage: UIImage(named: asset) ?? UIImage())
-                    .resizable()
+                ClubArt(club: choice, style: game.clubStyle)
                     .frame(width: 86, height: 230)
                     .shadow(color: Color(hex: "#231e3c").opacity(on ? 0.35 : 0.25), radius: on ? 8 : 3, x: 0, y: on ? 6 : 3)
                     .offset(y: drop)

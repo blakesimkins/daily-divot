@@ -63,7 +63,7 @@ final class SceneRig {
         sun.shadow = DirectionalLightComponent.Shadow(maximumDistance: 90, depthBias: 2)
         root.addChild(sun)
 
-        ball = ModelEntity(mesh: .generateSphere(radius: 0.45), materials: [SimpleMaterial(color: .white, roughness: 0.6, isMetallic: false)])
+        ball = ModelEntity(mesh: BallTexture.mesh(radius: 0.45), materials: [SimpleMaterial(color: .white, roughness: 0.6, isMetallic: false)])
         stripe = ModelEntity(mesh: .generateCylinder(height: 0.07, radius: 0.452), materials: [WorldBuilder.matte("#ff4d4d")])
         stripe.orientation = simd_quatf(angle: .pi / 2, axis: [1, 0, 0])
         ball.addChild(stripe)

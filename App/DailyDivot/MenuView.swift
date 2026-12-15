@@ -75,14 +75,35 @@ struct MenuView: View {
                             .font(.system(size: 16, weight: .heavy, design: .rounded))
                     }
                 }
-                Section("How to play") {
-                    Text("Put your finger anywhere and pull down. Let go to swing. Pull further for more power.")
-                    Text("Pull a little left to aim right, and a little right to aim left. Swipe sideways to turn.")
-                    Text("The faint line shows the flight and the white mark shows where it lands, before wind and bounces. The meter on the right shows your power.")
-                    Text("Slide back to where you started and let go to cancel.")
-                    Text("Driver goes far. The iron flies high, and close to the pin it lofts even higher so it stops fast. The putter rolls.")
+                Section("Your clubs") {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 14) {
+                        ForEach(ClubStyle.allCases) { style in
+                            let open = style.unlocked(game.stats)
+                            Button { if open { game.clubStyle = style; Haptics.tick() } } label: {
+                                VStack(spacing: 4) {
+                                    HStack(spacing: -4) {
+                                        ForEach([ClubChoice.driver, .iron, .putter], id: \.self) { c in
+                                            ClubArt(club: c, style: style).frame(width: 34, height: 91)
+                                        }
+                                    }
+                                    .frame(height: 58, alignment: .top).clipped()
+                                    .padding(.horizontal, 6)
+                                    .opacity(open ? 1 : 0.3)
+                                    .overlay { if !open { Image(systemName: "lock.fill").font(.system(size: 16, weight: .bold)).foregroundStyle(Ink.ink) } }
+                                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(game.clubStyle == style ? Ink.yellow : .clear, lineWidth: 4).padding(-4))
+                                    Text(style.name).font(.system(size: 13, weight: .heavy, design: .rounded))
+                                    if !open {
+                                        Text(style.unlockHint).font(.system(size: 11, weight: .medium, design: .rounded)).foregroundStyle(.secondary)
+                                            .multilineTextAlignment(.center).lineLimit(2)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.vertical, 6)
                 }
-                .font(.system(size: 15, weight: .medium, design: .rounded))
                 Section {
                     Button {
                         check = .running

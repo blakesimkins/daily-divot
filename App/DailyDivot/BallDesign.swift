@@ -21,6 +21,8 @@ struct BallDesign: Codable, Equatable {
     var body: String
     var accent: String
     var pattern: Pattern
+    /// What the player drew on the ball: a PNG the size of the ball's texture (transparent where nothing is drawn).
+    var paint: Data? = nil
 
     static let classic = BallDesign(body: "#ffffff", accent: "#ff4f6e", pattern: .plain)
 
@@ -76,6 +78,8 @@ struct DesignSwatch: View {
             // Draw the front half of the ball: each pixel's direction on the sphere, coloured by pattern.
             let step: CGFloat = max(0.5, r / 90)
             let body = Color(hex: design.body), accent = Color(hex: design.accent)
+            let paint = BallPaint.decode(design.paint)
+            let bodyRGB = BallTexture.rgb(design.body), accentRGB = BallTexture.rgb(design.accent)
             var y: CGFloat = -r
             while y < r {
                 var x: CGFloat = -r
@@ -86,7 +90,19 @@ struct DesignSwatch: View {
                         let nz = (1 - d).squareRoot()
                         // Tilt a little so the pattern reads like a ball, not a flat disc.
                         let tx = nx, ty = ny * 0.94 - nz * 0.34, tz = ny * 0.34 + nz * 0.94
-                        let c = design.isAccent(tx, ty, tz) ? accent : body
+                        let isAccent = design.isAccent(tx, ty, tz)
+                        var c = isAccent ? accent : body
+                        if let paint {
+                            // The player's drawing, from the same texture the 3D ball uses.
+                            let (fi, fj) = BallTexture.texel([tx, ty, tz])
+                            let o = (min(BallTexture.h - 1, Int(fj)) * BallTexture.w + min(BallTexture.w - 1, Int(fi))) * 4
+                            let a = Float(paint[o + 3]) / 255
+                            if a > 0 {
+                                let b = isAccent ? accentRGB : bodyRGB
+                                let m = b + (SIMD3<Float>(Float(paint[o]), Float(paint[o + 1]), Float(paint[o + 2])) / 255 - b) * a
+                                c = Color(red: Double(m.x), green: Double(m.y), blue: Double(m.z))
+                            }
+                        }
                         ctx.fill(Path(CGRect(x: cx + x, y: cy + y, width: step + 0.6, height: step + 0.6)), with: .color(c))
                     }
                     x += step
@@ -112,55 +128,89 @@ struct DesignSwatch: View {
 struct BallMakerView: View {
     let game: Game
     @State private var design: BallDesign
+    @State private var painter: BallPainter
+    @State private var drawing = false
+    @State private var brushColor = "#22163a"
+    @State private var thick = false
     @Environment(\.dismiss) private var dismiss
 
     init(game: Game) {
         self.game = game
         _design = State(initialValue: game.customDesign)
+        _painter = State(initialValue: BallPainter(design: game.customDesign))
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 22) {
-                DesignSwatch(design: design)
-                    .frame(width: 150, height: 150)
-                    .shadow(color: .black.opacity(0.18), radius: 10, y: 8)
-                    .padding(.top, 12)
-                    .animation(.spring(response: 0.3), value: design)
+        VStack(spacing: 0) {
+            // The ball stays on screen while you pick colours below it.
+            ZStack(alignment: .bottom) {
+                BallStudioView(painter: painter, drawing: drawing, brushColor: brushColor, brushSize: thick ? 0.13 : 0.055)
+                    .frame(height: 270)
+                Picker("Mode", selection: $drawing) {
+                    Label("Spin", systemImage: "rotate.3d").tag(false)
+                    Label("Draw", systemImage: "pencil.tip").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 220)
+                .padding(.bottom, 12)
+            }
+            .background(Color(hex: "#f3ede2"))
+            .onChange(of: drawing) { Haptics.tick() }
 
-                section("Colour") { colorRow($design.body) }
-                section("Pattern") {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 12) {
-                        ForEach(BallDesign.Pattern.allCases) { p in
-                            Button {
-                                design.pattern = p
-                                Haptics.tick()
-                            } label: {
-                                VStack(spacing: 6) {
-                                    DesignSwatch(design: BallDesign(body: design.body, accent: design.accent, pattern: p))
-                                        .frame(width: 48, height: 48)
-                                        .overlay(Circle().stroke(design.pattern == p ? Ink.yellow : .clear, lineWidth: 4).padding(-5))
-                                    Text(p.name).font(.system(size: 13, weight: .heavy, design: .rounded))
-                                }
-                                .frame(maxWidth: .infinity)
+            ScrollView {
+                VStack(spacing: 22) {
+                    if drawing {
+                        section("Pen colour") { colorRow($brushColor) }
+                        HStack(spacing: 10) {
+                            Picker("Pen size", selection: $thick) {
+                                Text("Thin").tag(false)
+                                Text("Thick").tag(true)
                             }
-                            .buttonStyle(.plain)
+                            .pickerStyle(.segmented)
+                            Button { painter.undo(); Haptics.tick() } label: { Image(systemName: "arrow.uturn.backward") }
+                                .buttonStyle(.bordered).disabled(!painter.canUndo)
+                            Button("Clear") { painter.clear(); Haptics.tick() }
+                                .buttonStyle(.bordered).disabled(!painter.hasPaint)
+                        }
+                    } else {
+                        section("Colour") { colorRow($design.body) }
+                        section("Pattern") {
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 12) {
+                                ForEach(BallDesign.Pattern.allCases) { p in
+                                    Button {
+                                        design.pattern = p
+                                        Haptics.tick()
+                                    } label: {
+                                        VStack(spacing: 6) {
+                                            DesignSwatch(design: BallDesign(body: design.body, accent: design.accent, pattern: p))
+                                                .frame(width: 48, height: 48)
+                                                .overlay(Circle().stroke(design.pattern == p ? Ink.yellow : .clear, lineWidth: 4).padding(-5))
+                                            Text(p.name).font(.system(size: 13, weight: .heavy, design: .rounded))
+                                        }
+                                        .frame(maxWidth: .infinity)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                        if design.pattern != .plain {
+                            section("Pattern colour") { colorRow($design.accent) }
                         }
                     }
                 }
-                if design.pattern != .plain {
-                    section("Pattern colour") { colorRow($design.accent) }
-                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 18)
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 30)
         }
+        .onChange(of: design) { painter.setDesign(design) }
         .navigationTitle("Make your ball")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Use this ball") {
-                    game.useCustomDesign(design)
+                    var d = design
+                    d.paint = painter.encoded()
+                    game.useCustomDesign(d)
                     Haptics.tick()
                     dismiss()
                 }

@@ -48,6 +48,15 @@ final class Game {
         usingCustom = true
         UserDefaults.standard.set("custom", forKey: "dd.ball")
     }
+    /// The player's club look (cosmetic only), remembered between launches.
+    var clubStyle: ClubStyle = ClubStyle(rawValue: UserDefaults.standard.string(forKey: "dd.clubStyle") ?? "") ?? .classic {
+        didSet { UserDefaults.standard.set(clubStyle.rawValue, forKey: "dd.clubStyle") }
+    }
+    /// Holes, rounds, birdies and eagles so far, for unlocking club looks.
+    private(set) var stats = PlayerStats.load()
+    /// A club look unlocked by the hole just finished, to announce on the hole card.
+    private(set) var newlyUnlocked: ClubStyle?
+
     /// A celebration to show (confetti), replaced by each new one.
     private(set) var celebration: Celebration?
     private(set) var aimYaw = 0.0
@@ -116,6 +125,7 @@ final class Game {
     // MARK: flow
 
     private func startHole() {
+        newlyUnlocked = nil
         play = HolePlay(hole: course.hole(holeIndex))
         trail = []
         ballDraw = play.ball.position
@@ -166,6 +176,17 @@ final class Game {
 
     private func finishHole(_ n: Int) {
         cards.append(n)
+        if !autoplay {
+            let before = Set(ClubStyle.allCases.filter { $0.unlocked(stats) })
+            stats.holes += 1
+            let d = n - hole.par
+            if d == -1 { stats.birdies += 1 }
+            if n == 1 || d <= -2 { stats.eagles += 1 }
+            if cards.count == 9 { stats.rounds += 1 }
+            stats.save()
+            newlyUnlocked = ClubStyle.allCases.first { $0.unlocked(stats) && !before.contains($0) }
+            if let u = newlyUnlocked { clubStyle = u }
+        }
         phase = cards.count >= 9 ? .finished : .holeCard
     }
 
