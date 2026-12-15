@@ -117,6 +117,86 @@ enum WorldBuilder {
         return (try? MeshResource.generate(from: [desc])) ?? .generateSphere(radius: outer)
     }
 
+    // MARK: cup
+
+    /// Ground squares whose centre is this close to the cup are left out of the terrain.
+    static let cupGap = 2.2
+    /// The cup's opening and depth (in the drawn world; the ball is drawn at about 0.28 radius).
+    static let cupRadius: Float = 0.7, cupDepth: Float = 1.0
+
+    /// A round patch of green around the cup with the hole cut out, covering the terrain's gap.
+    /// A slightly darker ring sits right at the lip, like a freshly cut cup.
+    static func cupApron(_ H: Hole) -> Entity {
+        let e = Entity()
+        let green = UIColor(hex: SurfaceColor.of(H.theme.green))
+        func band(_ r0: Float, _ r1: Float, _ rings: Int, _ c: UIColor) {
+            let seg = 48
+            var pos: [SIMD3<Float>] = [], nrm: [SIMD3<Float>] = [], idx: [UInt32] = []
+            for k in 0...rings {
+                let r = r0 + (r1 - r0) * Float(k) / Float(rings)
+                for i in 0...seg {
+                    let a = Float(i) / Float(seg) * 2 * .pi
+                    let x = H.cup.x + Double(sin(a) * r), z = H.cup.z + Double(cos(a) * r)
+                    pos.append([Float(x), Float(H.height(x, z)) + 0.015, Float(z)])
+                    nrm.append([0, 1, 0])
+                }
+            }
+            for k in 0..<rings {
+                for i in 0..<seg {
+                    let a = UInt32(k * (seg + 1) + i), b = a + 1, c = a + UInt32(seg + 1), d = c + 1
+                    let n = simd_cross(pos[Int(b)] - pos[Int(a)], pos[Int(c)] - pos[Int(a)])
+                    if n.y >= 0 { idx += [a, b, c, b, d, c] } else { idx += [a, c, b, b, c, d] }
+                }
+            }
+            var desc = MeshDescriptor(name: "apron")
+            desc.positions = MeshBuffers.Positions(pos)
+            desc.normals = MeshBuffers.Normals(nrm)
+            desc.primitives = .triangles(idx)
+            if let m = try? MeshResource.generate(from: [desc]) { e.addChild(ModelEntity(mesh: m, materials: [matte(c)])) }
+        }
+        band(cupRadius, cupRadius + 0.22, 1, green.mixed(with: UIColor(hex: "#2b2541"), 0.18))
+        band(cupRadius + 0.22, Float(cupGap + 1.6), 6, green)
+        return e
+    }
+
+    /// The inside of the cup: a white liner at the top, walls that darken as they go down, and a floor.
+    static func cupWell(_ H: Hole) -> Entity {
+        let e = Entity()
+        let top = Float(H.cup.y) + 0.015, r = cupRadius, seg = 40
+        func tube(_ y0: Float, _ y1: Float, _ c0: UIColor, _ c1: UIColor, steps: Int) {
+            for s in 0..<steps {
+                let a0 = y0 + (y1 - y0) * Float(s) / Float(steps), a1 = y0 + (y1 - y0) * Float(s + 1) / Float(steps)
+                var pos: [SIMD3<Float>] = [], nrm: [SIMD3<Float>] = [], idx: [UInt32] = []
+                for i in 0...seg {
+                    let a = Float(i) / Float(seg) * 2 * .pi, sx = sin(a), cz = cos(a)
+                    pos.append([sx * r, a0, cz * r]); pos.append([sx * r, a1, cz * r])
+                    nrm += [[-sx, 0, -cz], [-sx, 0, -cz]]   // facing in, toward the middle
+                }
+                for i in 0..<seg {
+                    let p = UInt32(i * 2), q = p + 1, n = p + 2, m = p + 3
+                    idx += [p, n, q, q, n, m, p, q, n, q, m, n]   // both sides, so it shows whichever way it's wound
+                }
+                var desc = MeshDescriptor(name: "cupwall")
+                desc.positions = MeshBuffers.Positions(pos)
+                desc.normals = MeshBuffers.Normals(nrm)
+                desc.primitives = .triangles(idx)
+                let k = CGFloat(s) / CGFloat(max(1, steps - 1))
+                if let mesh = try? MeshResource.generate(from: [desc]) {
+                    let w = ModelEntity(mesh: mesh, materials: [matte(c0.mixed(with: c1, k))])
+                    w.position = [Float(H.cup.x), 0, Float(H.cup.z)]
+                    e.addChild(w)
+                }
+            }
+        }
+        // White plastic liner for the top part, then soil-dark walls getting darker toward the bottom.
+        tube(top, top - 0.28, UIColor(hex: "#f4f1e6"), UIColor(hex: "#d9d4c6"), steps: 2)
+        tube(top - 0.28, top - cupDepth, UIColor(hex: "#6b5d55"), UIColor(hex: "#2f2830"), steps: 4)
+        let floor = ModelEntity(mesh: ringMesh(inner: 0, outer: r, segments: seg), materials: [matte("#2a2430")])
+        floor.position = [Float(H.cup.x), top - cupDepth, Float(H.cup.z)]
+        e.addChild(floor)
+        return e
+    }
+
     // MARK: world
 
     /// Builds everything that belongs to one hole: ground, water, props, cup and flag.
@@ -210,10 +290,16 @@ enum WorldBuilder {
         backdrop(H, world: world, D: D)
 
         // Cup, pin and flag.
-        let cup = ModelEntity(mesh: .generateCylinder(height: 0.06, radius: 0.85), materials: [matte("#f4f1e6")])
-        world.addChild(at(cup, H.cup.x, H.cup.y + 0.1, H.cup.z))
-        let hole = ModelEntity(mesh: .generateCylinder(height: 0.08, radius: 0.7), materials: [bright(UIColor(hex: "#3a3150"))])   // real-golf ratio to the drawn ball
-        world.addChild(at(hole, H.cup.x, H.cup.y + 0.12, H.cup.z))
+        if th.kind == .terrain {
+            world.addChild(cupApron(H))
+            world.addChild(cupWell(H))
+        } else {
+            // Raised greens are solid blocks, so their cup stays a flat disc.
+            let cup = ModelEntity(mesh: .generateCylinder(height: 0.06, radius: 0.85), materials: [matte("#f4f1e6")])
+            world.addChild(at(cup, H.cup.x, H.cup.y + 0.1, H.cup.z))
+            let hole = ModelEntity(mesh: .generateCylinder(height: 0.08, radius: 0.7), materials: [bright(UIColor(hex: "#3a3150"))])
+            world.addChild(at(hole, H.cup.x, H.cup.y + 0.12, H.cup.z))
+        }
         let pole = at(cylinder(0.12, 9, "#ffffff"), H.cup.x, H.cup.y + 4.5, H.cup.z)
         world.addChild(pole)
         let flag = Entity()
@@ -288,6 +374,8 @@ enum WorldBuilder {
                 let a = UInt32(j * stride + i), b = a + 1, c = a + UInt32(stride), d = c + 1
                 let pa = pos[Int(a)], pb = pos[Int(b)], pc = pos[Int(c)], pd = pos[Int(d)]
                 let cx = Double(pa.x + pb.x + pc.x + pd.x) / 4, cz = Double(pa.z + pb.z + pc.z + pd.z) / 4
+                // Leave a gap round the cup; cupApron() fills it with a finer, round-edged patch that has a real hole in it.
+                if hypot(cx - H.cup.x, cz - H.cup.z) < cupGap { continue }
                 let h = Double(pa.y + pb.y + pc.y + pd.y) / 4
                 let v = v0 + (v1 - v0) * (Double(j) + 0.5) / Double(nv)
                 let s = H.surface(cx, cz)

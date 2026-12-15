@@ -190,7 +190,7 @@ final class SceneRig {
         let aiming = g.phase == .aiming && !g.overview && g.introT <= 0
         ballRing.isEnabled = false   // kept simple: just the ball
         let sy = groundY(g, b.x, b.z)
-        ballShadow.isEnabled = g.ballVisible && b.y - sy < 12
+        ballShadow.isEnabled = g.ballVisible && b.y - sy < 12 && g.phase != .holing
         ballShadow.position = f3(b.x, sy + 0.05, b.z)
         ballShadow.scale = SIMD3(repeating: Float(max(0.4, 1 - (b.y - sy) / 14)))
         ballRing.position = f3(b.x, b.y - Ball.radius + 0.08, b.z)
