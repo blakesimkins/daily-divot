@@ -29,7 +29,7 @@ async function route(req, env) {
   const m = req.method;
   const db = env.DB;
 
-  if (m === 'GET' && p.length === 0) return json({ ok: true, game: 'Daily Divot' });
+  if (m === 'GET' && p.length === 0) return json({ ok: true, game: 'Dimple' });
   if (m === 'GET' && p[0] === 'f' && p.length === 2) return invitePage(db, p[1]);
   if (p[0] !== 'v1') fail(404, 'not found');
 
@@ -238,14 +238,14 @@ async function invitePage(db, rawCode) {
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const who = f ? esc(f.name) : 'A friend';
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${who} invited you to Daily Divot</title>
+<title>${who} invited you to Dimple</title>
 <style>body{font-family:-apple-system,system-ui,sans-serif;background:#bfe8ff;color:#22163a;margin:0;display:grid;place-items:center;min-height:100vh;text-align:center}
 main{background:#fff;border-radius:24px;padding:32px 24px;margin:16px;max-width:360px;box-shadow:0 6px 0 #22163a}
 h1{font-size:24px;margin:0 0 8px}.code{font-size:40px;font-weight:800;letter-spacing:6px;margin:16px 0}
 a.btn{display:block;background:#ff4d6d;color:#fff;font-weight:800;text-decoration:none;padding:16px;border-radius:16px;margin-top:16px}</style></head>
-<body><main><h1>${who} wants you on their Daily Divot leaderboard</h1>
+<body><main><h1>${who} wants you on their Dimple leaderboard</h1>
 <p>A new nine-hole course every day. Same course for everyone.</p>
-${f ? `<div class="code">${esc(code)}</div><a class="btn" href="dailydivot://friend/${esc(code)}">Open in Daily Divot</a><p>Or open the app, tap the leaderboard, then Add friend and type the code.</p>` : '<p>That invite code was not found.</p>'}
+${f ? `<div class="code">${esc(code)}</div><a class="btn" href="dailydivot://friend/${esc(code)}">Open in Dimple</a><p>Or open the app, tap the leaderboard, then Add friend and type the code.</p>` : '<p>That invite code was not found.</p>'}
 </main></body></html>`;
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', ...cors() } });
 }

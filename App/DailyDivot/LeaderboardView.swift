@@ -171,7 +171,7 @@ struct LeaderboardView: View {
         VStack(spacing: 8) {
             HStack(spacing: 10) {
                 if let url = lb.inviteURL {
-                    ShareLink(item: url, message: Text("Play today's Daily Divot course with me. My friend code is \(lb.player?.code ?? "")")) {
+                    ShareLink(item: url, message: Text("Play today's Dimple course with me. My friend code is \(lb.player?.code ?? "")")) {
                         chunky("Invite friends", fill: Ink.yellow, text: Ink.ink)
                     }
                     .buttonStyle(.plain)
