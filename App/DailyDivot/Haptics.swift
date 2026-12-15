@@ -1,11 +1,20 @@
 import UIKit
 
+/// Light touches only. Turn them off in the menu.
+@MainActor
 enum Haptics {
-    @MainActor static func holed() {
+    static var enabled: Bool {
+        get { UserDefaults.standard.object(forKey: "dd.haptics") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "dd.haptics") }
+    }
+
+    static func holed() {
+        guard enabled else { return }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
     }
 
-    @MainActor static func celebrate(big: Bool) {
+    static func celebrate(big: Bool) {
+        guard enabled else { return }
         let g = UIImpactFeedbackGenerator(style: big ? .heavy : .medium)
         g.impactOccurred()
         if big {
@@ -14,7 +23,29 @@ enum Haptics {
         }
     }
 
-    @MainActor static func tick() {
+    static func tick() {
+        guard enabled else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
+    /// A faint notch as the pull passes each quarter of full power, a firmer one at full.
+    static func powerNotch(full: Bool) {
+        guard enabled else { return }
+        UIImpactFeedbackGenerator(style: full ? .medium : .light).impactOccurred(intensity: full ? 0.8 : 0.35)
+    }
+
+    static func strike(power: Double, putt: Bool) {
+        guard enabled else { return }
+        UIImpactFeedbackGenerator(style: putt ? .soft : .rigid).impactOccurred(intensity: putt ? 0.45 : 0.45 + 0.5 * power)
+    }
+
+    static func land() {
+        guard enabled else { return }
+        UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.4)
+    }
+
+    static func penalty() {
+        guard enabled else { return }
+        UINotificationFeedbackGenerator().notificationOccurred(.warning)
     }
 }

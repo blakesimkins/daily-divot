@@ -5,6 +5,8 @@ struct MenuView: View {
     let game: Game
     @Environment(\.dismiss) private var dismiss
     @State private var check = EngineCheck.Result.idle
+    @State private var soundOn = Sound.enabled
+    @State private var hapticsOn = Haptics.enabled
 
     var body: some View {
         NavigationStack {
@@ -21,6 +23,13 @@ struct MenuView: View {
                     .padding(.vertical, 4)
                     Button("Start the round again") { game.newRound(); dismiss() }
                 }
+                Section {
+                    Toggle("Sound", isOn: Binding(get: { soundOn }, set: { soundOn = $0; Sound.enabled = $0 }))
+                    Toggle("Vibration", isOn: Binding(get: { hapticsOn }, set: { hapticsOn = $0; Haptics.enabled = $0 }))
+                } footer: {
+                    Text("Sounds are quiet and also follow your phone's silent switch.")
+                }
+                .font(.system(size: 16, weight: .semibold, design: .rounded))
                 Section("Your ball") {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 12) {
                         ForEach(BallStyle.allCases) { style in
@@ -41,7 +50,7 @@ struct MenuView: View {
                 Section("How to play") {
                     Text("Put your finger anywhere and pull down. Let go to swing. Pull further for more power.")
                     Text("Pull a little left to aim right, and a little right to aim left. Swipe sideways to turn.")
-                    Text("The yellow arc and ring show where the ball will land, before wind and bounces.")
+                    Text("The white arc shows the flight, the ring where it lands and the dots how far it rolls, before wind and bounces.")
                     Text("Slide back to where you started and let go to cancel.")
                     Text("Driver goes far. The iron flies high, and close to the pin it lofts even higher so it stops fast. The putter rolls.")
                 }

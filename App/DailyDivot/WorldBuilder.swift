@@ -120,7 +120,7 @@ enum WorldBuilder {
     // MARK: world
 
     /// Builds everything that belongs to one hole: ground, water, props, cup and flag.
-    static func build(_ H: Hole) -> (world: Entity, pole: Entity, flag: Entity) {
+    static func build(_ H: Hole) -> (world: Entity, pole: Entity, flag: Entity, props: [Entity]) {
         let th = H.theme
         let world = Entity()
         world.name = "world"
@@ -176,11 +176,13 @@ enum WorldBuilder {
             let h = o.y1 - o.y0
             world.addChild(at(cylinder(o.r, h, o.color.isEmpty ? "#c4874e" : o.color), o.x, o.y0 + h / 2, o.z))
         }
+        var props: [Entity] = []
         for d in H.decor {
             let g = decor(d.kind)
             g.position = SIMD3(Float(d.x), Float(d.y), Float(d.z))
             g.scale = SIMD3(repeating: Float(d.scale))
             world.addChild(g)
+            props.append(g)
         }
 
         world.addChild(outlines(H))
@@ -189,7 +191,7 @@ enum WorldBuilder {
         // Cup, pin and flag.
         let cup = ModelEntity(mesh: .generateCylinder(height: 0.06, radius: 1.35), materials: [matte("#f4f1e6")])
         world.addChild(at(cup, H.cup.x, H.cup.y + 0.03, H.cup.z))
-        let hole = ModelEntity(mesh: .generateCylinder(height: 0.08, radius: 1.1), materials: [bright(UIColor(hex: "#120c14"))])
+        let hole = ModelEntity(mesh: .generateCylinder(height: 0.08, radius: 1.1), materials: [bright(UIColor(hex: "#3a3150"))])
         world.addChild(at(hole, H.cup.x, H.cup.y + 0.04, H.cup.z))
         let pole = at(cylinder(0.12, 9, "#ffffff"), H.cup.x, H.cup.y + 4.5, H.cup.z)
         world.addChild(pole)
@@ -205,7 +207,7 @@ enum WorldBuilder {
         for s in [-1.0, 1.0] {
             world.addChild(at(sphere(0.3, "#ff5a5f"), H.tee.x + Rt.x * 4 * s, H.tee.y + 0.2, H.tee.z + Rt.z * 4 * s))
         }
-        return (world, pole, flag)
+        return (world, pole, flag, props)
     }
 
     static func dir(_ a: Vec3, _ b: Vec3) -> (x: Double, z: Double) {

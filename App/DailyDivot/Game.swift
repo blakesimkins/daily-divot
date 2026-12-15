@@ -49,6 +49,7 @@ final class Game {
     @ObservationIgnored private var holeAnim: (x0: Double, z0: Double, y0: Double, t: Double)?
     @ObservationIgnored private var pickUpT = 0.0
     @ObservationIgnored private(set) var trail: [Vec3] = []
+    @ObservationIgnored private var landed = true
     /// Where to draw the ball. Same as the physics ball except while dropping into the cup.
     @ObservationIgnored private(set) var ballDraw = Vec3.zero
     @ObservationIgnored private(set) var ballVisible = true
@@ -200,6 +201,8 @@ final class Game {
 
     private func updateAim() {
         let a = aimCalc()
+        let notch = Int(a.power * 4), oldNotch = Int(power * 4)
+        if notch > oldNotch && a.power > 0 { Haptics.powerNotch(full: notch >= 4) }
         power = a.power
         if a.power > 0 {
             let e = Shots.estimate(hole, ball, club: club, power: a.power)
@@ -215,6 +218,9 @@ final class Game {
         lastSwing = club
         shotStart = play.ball.position
         play.strike(club: club, power: p, yaw: aimYaw)
+        Haptics.strike(power: p, putt: club == .putter)
+        Sound.play(club == .putter ? .putt : .drive, volume: club == .putter ? 0.5 + 0.4 * p : 0.55 + 0.45 * p)
+        landed = club == .putter
         trail = []
         tAcc = 0
         phase = .flying
@@ -236,6 +242,7 @@ final class Game {
         switch phase {
         case .flying:
             tAcc += dt
+            let wasAir = play.ball.airborne
             let h = Physics.dt
             var n = 0
             var outcome: ShotOutcome?
@@ -245,6 +252,11 @@ final class Game {
                 n += 1
             }
             ballDraw = play.ball.position
+            if wasAir && !play.ball.airborne && !landed {
+                landed = true
+                Haptics.land()
+                Sound.play(.land, volume: 0.6)
+            }
             if let outcome {
                 tAcc = 0
                 shotEnded(outcome)
@@ -267,7 +279,7 @@ final class Game {
                 let k = min(A.t / 0.2, 1), e = k * (2 - k)
                 let cup = hole.cup
                 let x = A.x0 + (cup.x - A.x0) * e, z = A.z0 + (cup.z - A.z0) * e
-                let fall = max(0, A.t - 0.08), bottom = cup.y - 0.85
+                let fall = max(0, A.t - 0.08), bottom = cup.y - 0.2   // rests in the cup with its top showing
                 var y = A.y0 - 9 * fall * fall
                 if y < bottom {
                     let tb = A.t - 0.08 - ((A.y0 - bottom) / 9).squareRoot()
@@ -277,7 +289,6 @@ final class Game {
                 holeAnim = A
             }
             if holedT <= 0 {
-                ballVisible = false
                 holeAnim = nil
                 finishHole(play.strokes)
             }
@@ -290,6 +301,7 @@ final class Game {
         let ev = play.finish(outcome, trail: trail)
         ballDraw = play.ball.position
         if ev.penalty {
+            Haptics.penalty()
             switch outcome {
             case .water: showToast("Splash!", "+1 stroke · drop")
             case .lava: showToast("Toasted!", "+1 stroke · drop")
@@ -309,6 +321,7 @@ final class Game {
             let p = play.ball.position
             holeAnim = (p.x, p.z, max(p.y, hole.cup.y + Ball.radius), 0)
             Haptics.holed()
+            Sound.play(.cup)
             return
         }
         phase = .aiming

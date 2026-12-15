@@ -21,8 +21,14 @@ final class SceneRig {
     private let landRing: ModelEntity
     private var dots: [ModelEntity] = []
     private let arrow: ModelEntity
-    private var arcBeads: [ModelEntity] = []
+    private let arcTube = ModelEntity()
+    private let arcEdge = ModelEntity()
+    private var rollDots: [ModelEntity] = []
+    private let stopDot: ModelEntity
     private var trailBeads: [ModelEntity] = []
+    private var props: [(entity: Entity, x: Double, z: Double, r: Double, fade: Double)] = []
+    private var arcPoints: [Vec3] = []
+    private var arcLand: Vec3?
 
     private var camPos = SIMD3<Double>(0, 60, -80)
     private var camLook = SIMD3<Double>(0, 0, 0)
@@ -33,7 +39,6 @@ final class SceneRig {
     private var arcKey = ""
     private var arcDist = 0.0
 
-    private static let beadCount = 36
     private static let trailCount = 60
 
     init() {
@@ -75,14 +80,34 @@ final class SceneRig {
         arrow.isEnabled = false
         root.addChild(arrow)
 
-        let beadMesh = MeshResource.generateSphere(radius: 0.28)
-        let beadMat = WorldBuilder.bright(UIColor(hex: "#ffd23f"))
-        for _ in 0..<Self.beadCount {
-            let b = ModelEntity(mesh: beadMesh, materials: [beadMat])
-            b.isEnabled = false
-            root.addChild(b)
-            arcBeads.append(b)
+        // The flight arc: one see-through white tube with a faint ink edge, rebuilt when the aim changes.
+        var tubeMat = UnlitMaterial(applyPostProcessToneMap: false)
+        tubeMat.color = .init(tint: .white)
+        tubeMat.blending = .transparent(opacity: .init(floatLiteral: 0.55))
+        arcTube.model = ModelComponent(mesh: .generateSphere(radius: 0.01), materials: [tubeMat])
+        var edgeMat = UnlitMaterial(applyPostProcessToneMap: false)
+        edgeMat.color = .init(tint: UIColor(hex: SurfaceColor.ink))
+        edgeMat.blending = .transparent(opacity: .init(floatLiteral: 0.35))
+        edgeMat.faceCulling = .front
+        arcEdge.model = ModelComponent(mesh: .generateSphere(radius: 0.01), materials: [edgeMat])
+        arcTube.isEnabled = false
+        arcEdge.isEnabled = false
+        root.addChild(arcEdge)
+        root.addChild(arcTube)
+        // Roll-out: small dots on the grass from the landing ring to where the ball should stop.
+        let rollMesh = MeshResource.generateSphere(radius: 0.22)
+        for _ in 0..<6 {
+            let d = ModelEntity(mesh: rollMesh, materials: [WorldBuilder.bright(.white)])
+            d.scale = [1, 0.5, 1]
+            d.isEnabled = false
+            root.addChild(d)
+            rollDots.append(d)
         }
+        stopDot = ModelEntity(mesh: .generateSphere(radius: 0.5), materials: [WorldBuilder.bright(.white)])
+        stopDot.addChild(WorldBuilder.hull(.generateSphere(radius: 0.5), scale: 1.35))
+        stopDot.scale = [1, 0.6, 1]
+        stopDot.isEnabled = false
+        root.addChild(stopDot)
         let trailMesh = MeshResource.generateSphere(radius: 0.18)
         let trailMat = WorldBuilder.bright(.white)
         for _ in 0..<Self.trailCount {
@@ -126,7 +151,8 @@ final class SceneRig {
 
         // Shot trail.
         let tr = g.trail
-        let showTrail = tr.count > 3 && !g.isDragging && !g.overview && g.phase != .holing
+        // Only while the ball is moving, so the last shot's dots never mix with the aim.
+        let showTrail = tr.count > 3 && g.phase == .flying && !g.overview
         let step = max(1, Int((Double(tr.count) / Double(Self.trailCount)).rounded(.up)))
         for (i, bead) in trailBeads.enumerated() {
             let k = i * step
@@ -136,53 +162,73 @@ final class SceneRig {
             if bead.isEnabled { bead.position = f3(tr[k].x, tr[k].y, tr[k].z) }
         }
 
-        // Predicted arc and landing ring (full swings only).
+        // Predicted flight (full swings only): shown at full power while you line up, and at your
+        // pull while you swing. A solid arc, a landing ring, then dots for the roll-out.
         let p = aiming ? g.aimPower : 0
         let pulling = p > 0
-        if pulling && g.club != .putter {
-            let key = "\(Int((p * 400).rounded())):\(Int((g.aimYaw * 500).rounded())):\(g.club.rawValue)"
+        let showArc = aiming && g.club != .putter
+        if showArc {
+            let power = pulling ? p : 1
+            let key = "\(Int((power * 400).rounded())):\(Int((g.aimYaw * 500).rounded())):\(g.club.rawValue)"
             if key != arcKey {
                 arcKey = key
-                let arc = predictArc(g, power: p)
-                let pts = arc.points
-                for (i, bead) in arcBeads.enumerated() {
-                    let k = pts.isEmpty ? 0 : min(pts.count - 1, Int(Double(i) / Double(Self.beadCount - 1) * Double(pts.count - 1)))
-                    bead.isEnabled = !pts.isEmpty
-                    if !pts.isEmpty { bead.position = f3(pts[k].x, pts[k].y, pts[k].z) }
-                }
-                if let land = arc.land {
-                    landRing.isEnabled = true
-                    landRing.position = f3(land.x, land.y + 0.2, land.z)
-                    arcDist = hypot(land.x - b.x, land.z - b.z)
-                } else {
-                    landRing.isEnabled = false
-                    arcDist = 0
-                }
+                let arc = predictArc(g, power: power)
+                arcPoints = arc.points
+                arcLand = arc.land
+                arcDist = arc.land.map { hypot($0.x - b.x, $0.z - b.z) } ?? 0
+                // Start a little ahead of the ball so the tube doesn't sit on top of it.
+                let pts = Array(arcPoints.dropFirst(2))
+                let radii = pts.map { q in min(0.6, 0.16 + simd_distance(SIMD3<Double>(q.x, q.y, q.z), camPos) * 0.0038) }
+                if let m = Self.tubeMesh(pts, radii: radii, grow: 1) { arcTube.model?.mesh = m }
+                if let m = Self.tubeMesh(pts, radii: radii, grow: 1.4) { arcEdge.model?.mesh = m }
             }
-            landRing.scale = SIMD3(repeating: Float((1.2 + arcDist / 35) * (1 + 0.12 * sin(g.time * 6))))
+            arcTube.isEnabled = arcPoints.count > 3
+            arcEdge.isEnabled = arcTube.isEnabled
+            if let land = arcLand {
+                landRing.isEnabled = true
+                landRing.position = f3(land.x, land.y + 0.2, land.z)
+                landRing.scale = SIMD3(repeating: Float((1.2 + arcDist / 35) * (1 + 0.08 * sin(g.time * 6))))
+                // Roll-out estimate: the driver runs out most, the high iron shot hardly at all.
+                let roll = arcDist * [0.3, 0.18, 0.06, 0][g.club.rawValue]
+                let fx = sin(g.aimYaw), fz = cos(g.aimYaw)
+                for (i, dot) in rollDots.enumerated() {
+                    let s = 2.5 + (roll - 2.5) * Double(i + 1) / Double(rollDots.count + 1)
+                    let x = land.x + fx * s, z = land.z + fz * s
+                    dot.isEnabled = roll > 4
+                    dot.position = f3(x, groundY(g, x, z) + 0.15, z)
+                    dot.scale = SIMD3(Float(1 + arcDist / 90), Float(0.5), Float(1 + arcDist / 90))
+                }
+                let sx = land.x + fx * roll, sz = land.z + fz * roll
+                stopDot.isEnabled = roll > 4
+                stopDot.position = f3(sx, groundY(g, sx, sz) + 0.2, sz)
+                let ss = Float(1 + arcDist / 70)
+                stopDot.scale = [ss, ss * 0.6, ss]
+            } else {
+                landRing.isEnabled = false
+                rollDots.forEach { $0.isEnabled = false }
+                stopDot.isEnabled = false
+            }
         } else {
             arcKey = ""
             arcDist = 0
             landRing.isEnabled = false
-            arcBeads.forEach { $0.isEnabled = false }
+            arcTube.isEnabled = false
+            arcEdge.isEnabled = false
+            rollDots.forEach { $0.isEnabled = false }
+            stopDot.isEnabled = false
         }
 
-        // Aim dots and arrow.
-        if aiming {
+        // Aim dots and arrow: putting only. Full swings use the arc above.
+        if aiming && g.club == .putter {
             let fx = sin(g.aimYaw), fz = cos(g.aimYaw)
-            let st: Double
-            if g.club == .putter {
-                st = pulling ? max(0.6, Double(g.powerYards) / Double(dots.count + 1)) : 1.1
-            } else {
-                st = pulling && arcDist > 0 ? arcDist / Double(dots.count + 1) : 2.6
-            }
+            let st = pulling ? max(0.6, Double(g.powerYards) / Double(dots.count + 1)) : 1.1
             for (i, dot) in dots.enumerated() {
                 let s = 1.8 + Double(i) * st, x = b.x + fx * s, z = b.z + fz * s
                 dot.isEnabled = true
                 dot.position = f3(x, groundY(g, x, z) + 0.15, z)
             }
             let s = 1.8 + Double(dots.count) * st, ax = b.x + fx * s, az = b.z + fz * s
-            arrow.isEnabled = !(pulling && g.club != .putter)
+            arrow.isEnabled = true
             arrow.position = f3(ax, groundY(g, ax, az) + 0.25, az)
             // Cone points up (+y); tip it forward along the aim direction and flatten it.
             arrow.orientation = simd_quatf(angle: Float(g.aimYaw), axis: [0, 1, 0]) * simd_quatf(angle: .pi / 2, axis: [1, 0, 0])
@@ -191,6 +237,8 @@ final class SceneRig {
             dots.forEach { $0.isEnabled = false }
             arrow.isEnabled = false
         }
+
+        fadeProps(g, ball: b, dt: dt)
 
         // Flag pops up when the ball is close, like a caddie pulling the pin.
         if let pole, let flag {
@@ -213,6 +261,10 @@ final class SceneRig {
         pole = built.pole
         flag = built.flag
         root.addChild(built.world)
+        props = built.props.map { e in
+            let s = Double(e.scale.x)
+            return (e, Double(e.position.x), Double(e.position.z), 3.2 * s, 1.0)
+        }
         builtVersion = g.holeVersion
         pinUp = 0
         let o = overviewPose(g.hole)
@@ -220,6 +272,28 @@ final class SceneRig {
         camLook = o.look
         lastBall = [g.ballDraw.x, g.ballDraw.z]
         clubDistKey = ""
+    }
+
+    /// Trees and other props between the camera and the ball (or close to the camera) fade out,
+    /// so they never hide the ball or the shot.
+    private func fadeProps(_ g: Game, ball b: Vec3, dt: Double) {
+        let ax = camPos.x, az = camPos.z
+        let ex = b.x + sin(g.aimYaw) * 6, ez = b.z + cos(g.aimYaw) * 6
+        let vx = ex - ax, vz = ez - az, len2 = max(1e-6, vx * vx + vz * vz)
+        for i in props.indices {
+            let pr = props[i]
+            let t = ((pr.x - ax) * vx + (pr.z - az) * vz) / len2
+            let tc = min(max(t, 0), 1)
+            let d = hypot(pr.x - (ax + vx * tc), pr.z - (az + vz * tc))
+            let near = hypot(pr.x - ax, pr.z - az) < pr.r + 6
+            let blocks = (t > -0.05 && t < 1.05 && d < pr.r + 2.5) || near
+            let target = (blocks && !g.overview) ? 0.18 : 1.0
+            let f = pr.fade + (target - pr.fade) * min(1, dt * 6)
+            if abs(f - pr.fade) > 0.002 || (f < 1 && target == 1) {
+                props[i].fade = abs(f - target) < 0.01 ? target : f
+                pr.entity.components.set(OpacityComponent(opacity: Float(props[i].fade)))
+            }
+        }
     }
 
     // MARK: camera (same rules as the web game)
@@ -254,8 +328,10 @@ final class SceneRig {
                 // A little further back and looking a little nearer than the web game, so the ball sits
                 // higher on screen, clear of the club rack.
                 let D = clubDistance(g), back = 15 + D * 0.04, h = 8.5 + D * 0.03, L = max(8, (h / 0.231 - back) * 0.55)
-                V = [b.x - fx * back, b.y + h, b.z - fz * back]
-                VL = [b.x + fx * L, b.y, b.z + fz * L]
+                // Eased a little to the side so the flight arc reads as a curve instead of a pole.
+                let side = back * 0.42
+                V = [b.x - fx * back - fz * side, b.y + h, b.z - fz * back + fx * side]
+                VL = [b.x + fx * L, b.y + 1.5, b.z + fz * L]
             }
             k = 1 - pow(0.003, dt)
         }
@@ -317,6 +393,38 @@ final class SceneRig {
             pts.append(Vec3(x, y, z))
         }
         return (pts, nil)
+    }
+
+    /// A round tube along a path, 8 sides, closed at neither end.
+    private static func tubeMesh(_ pts: [Vec3], radii: [Double], grow: Double) -> MeshResource? {
+        guard pts.count > 2 else { return nil }
+        let sides = 8
+        var pos: [SIMD3<Float>] = [], idx: [UInt32] = []
+        for i in 0..<pts.count {
+            let a = pts[max(0, i - 1)], c = pts[min(pts.count - 1, i + 1)]
+            var t = SIMD3<Float>(Float(c.x - a.x), Float(c.y - a.y), Float(c.z - a.z))
+            t = simd_length(t) > 1e-5 ? simd_normalize(t) : [0, 0, 1]
+            var n = simd_cross(t, [0, 1, 0])
+            n = simd_length(n) > 1e-5 ? simd_normalize(n) : [1, 0, 0]
+            let bn = simd_normalize(simd_cross(n, t))
+            let r = Float(radii[i] * grow)
+            let o = SIMD3<Float>(Float(pts[i].x), Float(pts[i].y), Float(pts[i].z))
+            for k in 0..<sides {
+                let ang = Float(k) / Float(sides) * 2 * .pi
+                pos.append(o + (n * cos(ang) + bn * sin(ang)) * r)
+            }
+        }
+        for i in 0..<(pts.count - 1) {
+            for k in 0..<sides {
+                let a = UInt32(i * sides + k), b = UInt32(i * sides + (k + 1) % sides)
+                let c = a + UInt32(sides), d = b + UInt32(sides)
+                idx += [a, c, b, b, c, d]   // counter-clockwise from outside
+            }
+        }
+        var desc = MeshDescriptor(name: "arc")
+        desc.positions = MeshBuffers.Positions(pos)
+        desc.primitives = .triangles(idx)
+        return try? MeshResource.generate(from: [desc])
     }
 
     private func f3(_ x: Double, _ y: Double, _ z: Double) -> SIMD3<Float> { SIMD3(Float(x), Float(y), Float(z)) }

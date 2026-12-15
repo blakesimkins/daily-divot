@@ -362,15 +362,16 @@ struct ClubPick: View {
     private var distance: String {
         switch choice {
         case .driver: return "180 yds"
-        case .iron: return game.club == .wedge ? "75 yds · high" : "130 yds"
+        case .iron: return game.club == .wedge ? "75 yds" : "130 yds"
         case .putter: return "roll"
         }
     }
 
     var body: some View {
         let on = game.choice == choice
-        let ready = game.phase == .aiming
-        // Picked: raised. Others: lower. While the ball flies: all tucked down.
+        // Tucked away while you pull back, so nothing covers the shot.
+        let ready = game.phase == .aiming && !game.isPulling
+        // Picked: raised. Others: lower. While the ball flies or you swing: all tucked down.
         let drop: CGFloat = !ready ? 130 : (on ? 46 : 88)
         Button {
             if game.choice != choice { Haptics.tick() }
@@ -391,7 +392,7 @@ struct ClubPick: View {
                         .background(Capsule().fill(Ink.yellow).shadow(color: Ink.ink, radius: 0, x: 0, y: 3))
                         .overlay(Capsule().stroke(Ink.ink, lineWidth: 2))
                         .fixedSize()
-                        .offset(x: 10, y: drop + 62)
+                        .offset(y: drop - 22)
                         .transition(.opacity)
                 }
             }
