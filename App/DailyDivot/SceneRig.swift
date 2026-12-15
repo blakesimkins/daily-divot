@@ -326,11 +326,11 @@ final class SceneRig {
             // Pin pulled when the ball is close: it shrinks away into the cup rather than floating.
             let e = 1 - pinUp * pinUp * (3 - 2 * pinUp)
             pole.isEnabled = e > 0.02
-            flag.isEnabled = e > 0.02
+            // The flag cloth just disappears early (squashing it made a strange bar over the hole).
+            flag.isEnabled = e > 0.75
             pole.scale.y = Float(max(0.01, e))
             pole.position.y = Float(H.cup.y + 4.5 * e)
             flag.position.y = Float(H.cup.y + 9 * e)
-            flag.scale.y = Float(max(0.01, e))
             flag.scale.x = Float(1 + 0.08 * sin(g.time * 7))
             // A quick shake after the ball clanks off the pole.
             g.pinWobble = max(0, g.pinWobble - dt * 1.4)

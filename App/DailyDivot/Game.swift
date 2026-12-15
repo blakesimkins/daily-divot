@@ -357,7 +357,7 @@ final class Game {
                 let x = A.x0 + (cup.x - A.x0) * e, z = A.z0 + (cup.z - A.z0) * e
                 // Terrain greens have a real cup to drop into; raised (block) greens only a flat disc.
                 let deep = hole.theme.kind == .terrain
-                let fall = max(0, A.t - 0.08), bottom = deep ? cup.y - 0.65 : cup.y - 0.05
+                let fall = max(0, A.t - 0.08), bottom = deep ? cup.y - 0.45 : cup.y - 0.05
                 var y = A.y0 - 9 * fall * fall
                 if y < bottom {
                     let tb = A.t - 0.08 - ((A.y0 - bottom) / 9).squareRoot()

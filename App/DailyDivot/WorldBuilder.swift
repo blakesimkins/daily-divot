@@ -122,7 +122,7 @@ enum WorldBuilder {
     /// Ground squares whose centre is this close to the cup are left out of the terrain.
     static let cupGap = 2.2
     /// The cup's opening and depth (in the drawn world; the ball is drawn at about 0.28 radius).
-    static let cupRadius: Float = 0.7, cupDepth: Float = 1.0
+    static let cupRadius: Float = 0.7, cupDepth: Float = 0.8
 
     /// A round patch of green around the cup with the hole cut out, covering the terrain's gap.
     /// A slightly darker ring sits right at the lip, like a freshly cut cup.
@@ -189,8 +189,8 @@ enum WorldBuilder {
             }
         }
         // White plastic liner for the top part, then soil-dark walls getting darker toward the bottom.
-        tube(top, top - 0.28, UIColor(hex: "#f4f1e6"), UIColor(hex: "#d9d4c6"), steps: 2)
-        tube(top - 0.28, top - cupDepth, UIColor(hex: "#6b5d55"), UIColor(hex: "#2f2830"), steps: 4)
+        tube(top, top - 0.28, UIColor(hex: "#f4f1e6"), UIColor(hex: "#d9d4c6"), steps: 3)
+        tube(top - 0.28, top - cupDepth, UIColor(hex: "#6b5d55"), UIColor(hex: "#2f2830"), steps: 10)
         let floor = ModelEntity(mesh: ringMesh(inner: 0, outer: r, segments: seg), materials: [matte("#2a2430")])
         floor.position = [Float(H.cup.x), top - cupDepth, Float(H.cup.z)]
         e.addChild(floor)
