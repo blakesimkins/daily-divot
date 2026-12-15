@@ -36,7 +36,7 @@ struct StandingLine: View {
         guard let s = lb.standing else { return "Today's leaderboard" }
         if lb.friends.isEmpty { return "Add friends to see how you stack up" }
         var t = "You're \(Self.ordinal(s.rank)) of \(s.of) friends"
-        if let a = s.ahead { t += " · \(a.by) behind \(a.name)" }
+        if let a = s.ahead { t += a.by <= 0 ? " · tied with \(a.name)" : " · \(a.by) behind \(a.name)" }
         return t
     }
 
