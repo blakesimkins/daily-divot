@@ -33,6 +33,10 @@ final class SceneRig {
     private let beamCore: ModelEntity
     private let beamGlow: ModelEntity
     private var sparks: [(e: ModelEntity, v: SIMD3<Float>)] = []
+    /// Splash / sand spray: a pool of little blobs thrown up from where the ball went in.
+    private var puffBits: [ModelEntity] = []
+    private var puffMats: [Game.Puff.Kind: [RealityKit.Material]] = [:]
+    private var puffID: UUID?
     private var trailBeads: [ModelEntity] = []
     private var shells: [Entity] = []
     private var props: [(entity: Entity, x: Double, z: Double, r: Double, fade: Double)] = []
@@ -86,10 +90,13 @@ final class SceneRig {
         landRing.isEnabled = false
         root.addChild(landRing)
 
-        let dotMesh = MeshResource.generateSphere(radius: 0.3)
-        for _ in 0..<10 {
-            let d = ModelEntity(mesh: dotMesh, materials: [WorldBuilder.bright(.white)])
-            d.scale = [1, 0.5, 1]
+        // Putting line: short flat dashes laid on the green (each is a thin box along +z).
+        var dashMat = UnlitMaterial(applyPostProcessToneMap: false)
+        dashMat.color = .init(tint: .white)
+        dashMat.blending = .transparent(opacity: .init(floatLiteral: 0.7))
+        let dashMesh = MeshResource.generateBox(width: 0.16, height: 0.02, depth: 0.55)
+        for _ in 0..<40 {
+            let d = ModelEntity(mesh: dashMesh, materials: [dashMat])
             d.isEnabled = false
             root.addChild(d)
             dots.append(d)
@@ -169,6 +176,18 @@ final class SceneRig {
         }
         beam.isEnabled = false
         root.addChild(beam)
+
+        let colors: [Game.Puff.Kind: [String]] = [.water: ["#ffffff", "#cfefff", "#8fd3ff"],
+                                                  .sand: ["#ffe399", "#f1cf7e", "#fff1c4"],
+                                                  .lava: ["#ff7a1a", "#ffd23f", "#ff4f2e"]]
+        for (k, hexes) in colors { puffMats[k] = hexes.map { WorldBuilder.bright(UIColor(hex: $0)) } }
+        let bitMesh = MeshResource.generateSphere(radius: 0.28)
+        for _ in 0..<30 {
+            let e = ModelEntity(mesh: bitMesh, materials: [WorldBuilder.bright(.white)])
+            e.isEnabled = false
+            root.addChild(e)
+            puffBits.append(e)
+        }
         let trailMesh = MeshResource.generateSphere(radius: 0.18)
         let trailMat = WorldBuilder.bright(.white)
         for _ in 0..<Self.trailCount {
@@ -314,24 +333,41 @@ final class SceneRig {
             stopDot.isEnabled = false
         }
 
-        // Aim dots and arrow: putting only. Full swings use the arc above.
+        // Putting: a faint dashed line on the green, like the full-shot arc but laid on the ground.
+        // While you pull it follows the real roll, bending with the slope, and fades out before the end
+        // so the last few feet are still yours to judge.
+        arrow.isEnabled = false
         if aiming && g.club == .putter {
-            let fx = sin(g.aimYaw), fz = cos(g.aimYaw)
-            let st = pulling ? max(0.6, Double(g.powerYards) / Double(dots.count + 1)) : 1.1
-            for (i, dot) in dots.enumerated() {
-                let s = 1.8 + Double(i) * st, x = b.x + fx * s, z = b.z + fz * s
-                dot.isEnabled = true
-                dot.position = f3(x, groundY(g, x, z) + 0.15, z)
+            let path = puttPath(g)
+            var used = 0
+            if path.count > 1 {
+                // Walk the path and drop a dash every 0.95 units.
+                var total = 0.0
+                for i in 1..<path.count { total += hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z) }
+                let shown = pulling ? total * 0.7 : total
+                var next = 1.0, run = 0.0
+                for i in 1..<path.count where used < dots.count {
+                    let p0 = path[i - 1], p1 = path[i]
+                    let seg = hypot(p1.x - p0.x, p1.z - p0.z)
+                    while next <= run + seg && next <= shown && used < dots.count {
+                        let t = seg > 0 ? (next - run) / seg : 0
+                        let x = p0.x + (p1.x - p0.x) * t, z = p0.z + (p1.z - p0.z) * t
+                        let d = dots[used]
+                        d.isEnabled = true
+                        d.position = f3(x, groundY(g, x, z) + 0.06, z)
+                        d.orientation = simd_quatf(angle: Float(atan2(p1.x - p0.x, p1.z - p0.z)), axis: [0, 1, 0])
+                        // Thins out over the last third of what's shown.
+                        let fade = min(1, max(0.15, (shown - next) / max(1, shown * 0.35)))
+                        d.scale = [Float(fade), 1, Float(0.5 + 0.5 * fade)]
+                        used += 1
+                        next += 0.95
+                    }
+                    run += seg
+                }
             }
-            let s = 1.8 + Double(dots.count) * st, ax = b.x + fx * s, az = b.z + fz * s
-            arrow.isEnabled = true
-            arrow.position = f3(ax, groundY(g, ax, az) + 0.25, az)
-            // Cone points up (+y); tip it forward along the aim direction and flatten it.
-            arrow.orientation = simd_quatf(angle: Float(g.aimYaw), axis: [0, 1, 0]) * simd_quatf(angle: .pi / 2, axis: [1, 0, 0])
-            arrow.scale = [1, 1, 0.35]
+            for d in dots[used...] { d.isEnabled = false }
         } else {
             dots.forEach { $0.isEnabled = false }
-            arrow.isEnabled = false
         }
 
         fadeProps(g, ball: b, dt: dt)
@@ -365,9 +401,34 @@ final class SceneRig {
         }
 
         updateBeam(g, H)
+        updatePuff(g)
 
         // Keep the sun's shadow area centred on the ball.
         sun.look(at: f3(b.x, b.y, b.z), from: f3(b.x + 40, b.y + 90, b.z + 25), relativeTo: nil)
+    }
+
+    /// Water: a tall narrow column that falls back. Sand: a low, wide spray. Gone in about a second.
+    private func updatePuff(_ g: Game) {
+        guard let p = g.puff else { puffBits.forEach { $0.isEnabled = false }; return }
+        let t = Float(g.time - p.t0)
+        guard t >= 0 && t < 1.2 else { puffBits.forEach { $0.isEnabled = false }; return }
+        let y0 = Float(p.kind == .sand ? groundY(g, p.x, p.z) : surfaceY(g, p.x, p.z))
+        if puffID != p.id {
+            puffID = p.id
+            let mats = puffMats[p.kind] ?? []
+            for (i, e) in puffBits.enumerated() where !mats.isEmpty { e.model?.materials = [mats[i % mats.count]] }
+        }
+        let water = p.kind != .sand
+        for (i, e) in puffBits.enumerated() {
+            // Fixed spread per blob, so every splash looks lively but the same each time.
+            let a = Float(i) * 2.39996, r = Float((i * 37) % 11) / 11
+            let out: Float = water ? 1.2 + 2.2 * r : 3 + 4 * r
+            let up: Float = water ? 9 + 7 * Float((i * 53) % 13) / 13 : 4 + 4 * Float((i * 53) % 13) / 13
+            let pos = SIMD3<Float>(Float(p.x) + cos(a) * out * t, y0 + up * t - 9 * t * t, Float(p.z) + sin(a) * out * t)
+            e.isEnabled = pos.y > y0 - 0.3
+            e.position = pos
+            e.scale = SIMD3(repeating: max(0.01, (water ? 1.1 : 0.8) * (1 - t / 1.2)))
+        }
     }
 
     /// Beam timing (seconds after the ball drops): shoots up 0.3-0.55, bursts at 0.55, gone by 1.5.
@@ -511,6 +572,34 @@ final class SceneRig {
     }
 
     // MARK: aim helpers
+
+    private var puttKey = ""
+    private var puttCache: [Vec3] = []
+
+    /// Where a putt goes. While pulling: the real roll (same physics as the shot), sampled along the way.
+    /// Before pulling: a short straight line showing the aim.
+    private func puttPath(_ g: Game) -> [Vec3] {
+        let b = g.ball.position, power = g.aimPower
+        let key = "\(Int((power * 300).rounded())):\(Int((g.aimYaw * 600).rounded())):\(Int(b.x * 10)):\(Int(b.z * 10))"
+        if key == puttKey { return puttCache }
+        puttKey = key
+        if power <= 0 {
+            let fx = sin(g.aimYaw), fz = cos(g.aimYaw)
+            puttCache = [Vec3(b.x + fx * 0.8, b.y, b.z + fz * 0.8), Vec3(b.x + fx * 6.5, b.y, b.z + fz * 6.5)]
+            return puttCache
+        }
+        var ball = g.ball
+        Shots.strike(g.hole, &ball, club: .putter, power: power, yaw: g.aimYaw)
+        var pts = [ball.position]
+        for i in 0..<(240 * 12) {
+            if Physics.step(g.hole, &ball) != nil { break }
+            if i % 12 == 0 { pts.append(ball.position) }
+            if hypot(ball.velocity.x, ball.velocity.z) < 0.05 && !ball.airborne { break }
+        }
+        pts.append(ball.position)
+        puttCache = pts
+        return pts
+    }
 
     private func landY(_ H: Hole, _ x: Double, _ z: Double) -> Double {
         let th = H.theme

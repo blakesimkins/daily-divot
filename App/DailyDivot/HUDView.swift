@@ -46,11 +46,14 @@ struct HUDView: View {
             }
 
             if let c = game.comic {
+                // Off to the side, low, so the flight up the middle of the screen stays clear.
                 ComicPop(comic: c)
+                    .scaleEffect(0.7)
                     .id(c.id)
                     .allowsHitTesting(false)
-                    .frame(maxHeight: .infinity, alignment: .top)
-                    .padding(.top, 150)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: c.tilt < 0 ? .bottomLeading : .bottomTrailing)
+                    .padding(.horizontal, -20)
+                    .padding(.bottom, 300)
             }
 
             if game.showHint && game.phase == .aiming && !game.inIntro {
@@ -217,6 +220,9 @@ struct ScoreCardView: View {
                 Text(n == 1 ? "Hole in one!" : n >= HolePlay.maxStrokes ? "Picked up" : Game.scoreName(n - par))
                     .font(.system(size: 30, weight: .black, design: .rounded))
                 Text("\(n) \(n == 1 ? "stroke" : "strokes") · total \(game.toParText)").font(.system(size: 16, weight: .black, design: .rounded))
+                if n < HolePlay.maxStrokes, let q = Quips.card(n - par, hole: game.cards.count) {
+                    Text(q).font(.system(size: 15, weight: .heavy, design: .rounded).italic()).foregroundStyle(Ink.muted)
+                }
             }
             if let u = game.newlyUnlocked {
                 HStack(spacing: 10) {
@@ -432,7 +438,12 @@ struct ComicPop: View {
                 .frame(width: 230, height: 150)
                 .background(Starburst(points: 14).fill(Ink.ink).frame(width: 230, height: 150).offset(x: 5, y: 7))
             Text(comic.word)
-                .font(.system(size: 44, weight: .black, design: .rounded).italic())
+                .font(.system(size: comic.word.count > 12 ? 24 : comic.word.count > 8 ? 34 : 44, weight: .black, design: .rounded).italic())
+                .multilineTextAlignment(.center)
+                // A single word always stays on one line (shrinks to fit); phrases may wrap.
+                .lineLimit(comic.word.contains(" ") ? 2 : 1)
+                .minimumScaleFactor(0.4)
+                .frame(maxWidth: 175)
                 .foregroundStyle(Color(hex: comic.color))
                 .shadow(color: Ink.ink, radius: 0, x: 3, y: 4)
                 .shadow(color: Ink.ink, radius: 0, x: -1.5, y: -1.5)

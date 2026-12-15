@@ -60,8 +60,16 @@ final class Game {
     private(set) var comic: Comic?
     @ObservationIgnored private var comicT = 0.0
     @ObservationIgnored private var comicN = 0
+    /// A splash or a spray of sand to show: where, what, and when (game clock).
+    struct Puff { var x: Double, z: Double, kind: Kind, t0: Double, id = UUID(); enum Kind { case water, sand, lava } }
+    @ObservationIgnored private(set) var puff: Puff?
+
     /// Game clock when the ball dropped, for the light beam out of the cup.
     @ObservationIgnored private(set) var holedClock = -100.0
+
+    private func pop(_ list: [String]) {
+        pop(Quips.pick(list), Quips.colors[comicN % Quips.colors.count])
+    }
 
     private func pop(_ word: String, _ color: String) {
         comic = Comic(word: word, color: color, tilt: comicN % 2 == 0 ? -9 : 7)
@@ -104,6 +112,9 @@ final class Game {
     @ObservationIgnored private var toastT = 0.0
     @ObservationIgnored private var drag: Drag?
     @ObservationIgnored private var lastSwing: Club = .driver
+    @ObservationIgnored private var puttsThisHole = 0
+    @ObservationIgnored private var shotStartToCup = 0.0
+    @ObservationIgnored private var closestToCup = 1e9
     @ObservationIgnored private var shotStart = Vec3.zero
     private var shotLength: Double { hypot(play.ball.position.x - shotStart.x, play.ball.position.z - shotStart.z) }
     @ObservationIgnored var screenSize = CGSize(width: 390, height: 844)
@@ -141,6 +152,7 @@ final class Game {
 
     private func startHole() {
         newlyUnlocked = nil
+        puttsThisHole = 0
         play = HolePlay(hole: course.hole(holeIndex))
         trail = []
         ballDraw = play.ball.position
@@ -276,6 +288,18 @@ final class Game {
         return (min((len - 20) / maxD, 1), atan2(-px, max(py, 1)) * 0.5)
     }
 
+    /// How far a putt at this power really rolls, in yards, using the same physics as the shot.
+    private func simulatedRoll(_ power: Double) -> Int {
+        var b = ball
+        let start = b.position
+        Shots.strike(hole, &b, club: .putter, power: power, yaw: aimYaw)
+        for _ in 0..<(240 * 12) {
+            if Physics.step(hole, &b) != nil { break }
+            if hypot(b.velocity.x, b.velocity.z) < 0.05 && !b.airborne { break }
+        }
+        return Int(hypot(b.position.x - start.x, b.position.z - start.z).rounded())
+    }
+
     private func updateAim() {
         let a = aimCalc()
         // A light tick every tenth of power while pulling back, a firmer one at full.
@@ -284,7 +308,8 @@ final class Game {
         power = a.power
         if a.power > 0 {
             let e = Shots.estimate(hole, ball, club: club, power: a.power)
-            powerYards = e.yards
+            // Putts: run the real roll (slope, fringe and all), so the yards shown are where it actually stops.
+            powerYards = club == .putter ? simulatedRoll(a.power) : e.yards
             powerIsRoll = e.isRoll
             let v = Shots.launchVelocity(hole, ball, club: club, power: a.power, yaw: 0)
             powerApex = e.isRoll ? 0 : Int((v.y * v.y / (2 * hole.gravity)).rounded())
@@ -299,11 +324,16 @@ final class Game {
         shotStart = play.ball.position
         play.strike(club: club, power: p, yaw: aimYaw)
         Haptics.strike(power: p, putt: club == .putter)
-        if club != .putter {
-            let words = p > 0.9 ? ["KA-POW!", "BOOM!", "KRAKK!"] : p > 0.6 ? ["WHACK!", "THWACK!", "SMACK!"] : ["THWOCK!", "TOK!", "WHAP!"]
-            let colors = ["#ff4f6e", "#ff9f1c", "#3a86ff", "#c39bff"]
-            pop(words[comicN % words.count], colors[comicN % colors.count])
+        if let sand = hole.theme.bunker, play.ball.lie == sand, club != .putter {
+            puff = Puff(x: play.ball.position.x, z: play.ball.position.z, kind: .sand, t0: time)
         }
+        if club != .putter {
+            pop(p > 0.9 && club == .driver ? Quips.bigDrive : p > 0.6 ? Quips.solid : Quips.soft)
+        } else {
+            puttsThisHole += 1
+        }
+        shotStartToCup = hypot(play.ball.position.x - hole.cup.x, play.ball.position.z - hole.cup.z)
+        closestToCup = 1e9
         Sound.play(club == .putter ? .putt : .drive, volume: club == .putter ? 0.5 + 0.4 * p : 0.55 + 0.45 * p)
         landed = club == .putter
         trail = []
@@ -341,14 +371,20 @@ final class Game {
                 n += 1
             }
             ballDraw = play.ball.position
+            if !play.ball.airborne {
+                closestToCup = min(closestToCup, hypot(play.ball.position.x - hole.cup.x, play.ball.position.z - hole.cup.z))
+            }
             if play.ball.pinHits > pinHitsBefore {
                 Haptics.strike(power: 0.7, putt: false)
                 Sound.play(.pin)
                 pinWobble = 1
-                pop("CLANK!", "#4fc3f7")
+                pop(Quips.pin)
             }
             if wasAir && !play.ball.airborne && !landed {
                 landed = true
+                if let sand = hole.theme.bunker, play.ball.lie == sand {
+                    puff = Puff(x: play.ball.position.x, z: play.ball.position.z, kind: .sand, t0: time)
+                }
                 Haptics.land()
                 Sound.play(.land, volume: 0.6)
             }
@@ -427,14 +463,18 @@ final class Game {
     }
 
     private func shotEnded(_ outcome: ShotOutcome) {
+        if outcome == .water || outcome == .lava {
+            let p = play.ball.position
+            puff = Puff(x: p.x, z: p.z, kind: outcome == .lava ? .lava : .water, t0: time)
+        }
         let ev = play.finish(outcome, trail: trail)
         ballDraw = play.ball.position
         if ev.penalty {
             Haptics.penalty()
             switch outcome {
-            case .water: showToast("Splash!", "+1 stroke · drop")
-            case .lava: showToast("Toasted!", "+1 stroke · drop")
-            default: showToast("Out of bounds", "+1 stroke · drop")
+            case .water: showToast("+1 stroke", "Drop and play on"); pop(Quips.water)
+            case .lava: showToast("+1 stroke", "Drop and play on"); pop(Quips.lava)
+            default: showToast("+1 stroke", "Drop and play on"); pop(Quips.out)
             }
         }
         if ev.outcome == .holed {
@@ -445,6 +485,9 @@ final class Game {
             else if d <= -2 { celebrate(.eagle) }
             else if d == -1 { celebrate(.birdie) }
             else if !ev.tapIn && lastSwing != .putter && shotLength >= 15 { celebrate(.great) }   // chip-in
+            if n == 1 { pop(Quips.ace) }
+            else if lastSwing != .putter && !ev.tapIn { pop(Quips.chipIn) }
+            else if puttsThisHole >= 3 { pop(Quips.threePutt) }
             phase = .holing
             holedT = 1.6
             let p = play.ball.position
@@ -457,6 +500,7 @@ final class Game {
         phase = .aiming
         if ev.pickedUp {
             showToast("Pick up", "10 is the max")
+            pop(Quips.pickUp)
             pickUpT = 0.9
             return
         }
@@ -464,8 +508,13 @@ final class Game {
             if !ev.penalty && lastSwing != .putter && ev.yards >= 40 && ev.yardsToPin <= 8 {
                 showToast("Great shot!", "\(ev.yards) yds · \(ev.yardsToPin) to the pin")
                 celebrate(.great)
-            } else {
-                // Routine shots get no pop-up: the pill already shows yards to the pin.
+                pop(Quips.nearPin)
+            } else if !ev.penalty {
+                // Routine shots get no pop-up; the cheeky ones only for something worth teasing.
+                if lastSwing == .putter && closestToCup < 1.9 { pop(Quips.lipOut) }
+                else if lastSwing == .putter && shotStartToCup < 4 { pop(Quips.shortMiss) }
+                else if lastSwing != .putter && ev.yards < 15 { pop(Quips.weak) }
+                else if let sand = hole.theme.bunker, play.ball.lie == sand, lastSwing != .putter { pop(Quips.bunker) }
             }
         }
         pendingAim = 0.5
