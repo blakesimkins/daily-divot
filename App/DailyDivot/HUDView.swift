@@ -239,6 +239,9 @@ struct ScoreCardView: View {
                 }
             }
             ScoreGrid(cards: game.cards, pars: game.course.pars)
+            if game.worldID == "daily" {
+                StandingLine(date: game.course.date, counted: game.holeCounts)
+            }
             Button {
                 if finished { game.newRound() } else { game.nextHole() }
             } label: {

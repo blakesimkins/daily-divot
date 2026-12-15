@@ -24,6 +24,16 @@ targets:
         buildPhase: resources
     dependencies:
       - package: DivotCore
+    info:
+      path: DailyDivot/Info.plist
+      properties:
+        # dailydivot://friend/CODE links from the leaderboard's invite page.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.blakesimkins.dailydivot
+            CFBundleURLSchemes: [dailydivot]
+        # Lets a test build talk to a leaderboard server running on the Mac (http://localhost).
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.blakesimkins.dailydivot

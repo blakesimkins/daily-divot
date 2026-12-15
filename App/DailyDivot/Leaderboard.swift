@@ -1,0 +1,250 @@
+import Foundation
+import Security
+import DivotCore
+
+/// Talks to the Daily Divot leaderboard server (server/ in this repo).
+///
+/// Only today's official course counts, and only the first time through it: each finished hole is
+/// queued with its shots and posted in order. The server replays the shots and keeps the score the
+/// replay gives. Posting survives being offline: the queue is saved and retried.
+@MainActor @Observable
+final class Leaderboard {
+    static let shared = Leaderboard()
+
+    /// The deployed Worker (set once it's online). Nil turns the leaderboard off: nothing is shown or sent.
+    /// For testing, launch with `-leaderboard http://<mac>:8787` to use a local `npm run dev` server.
+    static let server: URL? = {
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "-leaderboard"), i + 1 < args.count { return URL(string: args[i + 1]) }
+        return nil
+    }()
+
+    struct Player: Codable, Equatable { var id: String; var name: String; var code: String }
+    struct Friend: Codable, Identifiable, Hashable { var id: String; var name: String }
+    struct Standing: Codable, Equatable {
+        struct Ahead: Codable, Equatable { var name: String; var by: Int }
+        var rank: Int
+        var of: Int
+        var ahead: Ahead?
+    }
+    struct Row: Codable, Identifiable, Equatable {
+        var id: String
+        var name: String
+        var thru: Int
+        var strokes: Int
+        var toPar: Int
+        var done: Bool
+        var me: Bool
+        var friend: Bool
+        var rank: Int
+    }
+    struct Board: Codable, Equatable {
+        var date: String
+        var scope: String
+        var par: Int
+        var total: Int
+        var standing: Standing?
+        var rows: [Row]
+    }
+
+    private(set) var player: Player?
+    private(set) var friends: [Friend] = []
+    /// Today's friends standing, for the line on the hole card.
+    private(set) var standing: Standing?
+    private(set) var lastError: String?
+
+    var enabled: Bool { Leaderboard.server != nil }
+    var inviteURL: URL? { player.flatMap { p in Leaderboard.server?.appendingPathComponent("f/\(p.code)") } }
+
+    // Shots of the hole being played, and finished holes waiting to be posted.
+    private struct Pending: Codable { var date: String; var hole: Int; var strokes: Int; var shots: [[Double]] }
+    @ObservationIgnored private var shots: [[Double]] = []
+    @ObservationIgnored private var queue: [Pending] = []
+    /// Per day: holes already accepted (or queued). A replayed day course is practice.
+    @ObservationIgnored private var counted: [String: Int] = [:]
+    @ObservationIgnored private var flushing = false
+    @ObservationIgnored private let defaults = UserDefaults.standard
+
+    private init() {
+        player = load("dd.lb.player")
+        friends = load("dd.lb.friends") ?? []
+        queue = load("dd.lb.queue") ?? []
+        counted = load("dd.lb.counted") ?? [:]
+        if player != nil, Keychain.token == nil { player = nil }   // reinstalled: start fresh
+    }
+
+    // MARK: game hooks
+
+    /// Is this hole of today's course the player's first time through it (so it counts)?
+    func counts(date: String, hole: Int) -> Bool { enabled && (counted[date] ?? 0) == hole }
+
+    func startHole() { shots = [] }
+
+    func recordShot(club: Club, power: Double, yaw: Double) {
+        shots.append([Double(club.rawValue), min(max(power, 0), 1), yaw])
+    }
+
+    /// Call when a hole of today's course ends. `hole` is 0-based.
+    func holeFinished(date: String, hole: Int, strokes: Int) {
+        defer { shots = [] }
+        guard counts(date: date, hole: hole), !shots.isEmpty else { return }
+        counted[date] = hole + 1
+        counted = counted.filter { $0.key >= CourseDate.today(Date().addingTimeInterval(-3 * 86400)) }
+        queue.append(Pending(date: date, hole: hole + 1, strokes: strokes, shots: shots))
+        save()
+        Task { await flush(); await refreshStanding(date: date) }
+    }
+
+    // MARK: player and friends
+
+    func createPlayer(name: String) async -> Bool {
+        struct Created: Decodable { var id: String; var token: String; var name: String; var code: String }
+        guard let c: Created = await call("POST", "v1/players", body: ["name": name], auth: false) else { return false }
+        Keychain.token = c.token
+        player = Player(id: c.id, name: c.name, code: c.code)
+        save()
+        await flush()
+        await refreshStanding(date: CourseDate.today())
+        return true
+    }
+
+    func rename(_ name: String) async {
+        struct Me: Decodable { var id: String; var name: String; var code: String; var friends: [Friend] }
+        if let me: Me = await call("PATCH", "v1/me", body: ["name": name]) { apply(me.name, me.code, me.friends) }
+    }
+
+    func refreshFriends() async {
+        struct Me: Decodable { var id: String; var name: String; var code: String; var friends: [Friend] }
+        if let me: Me = await call("GET", "v1/me") { apply(me.name, me.code, me.friends) }
+    }
+
+    private func apply(_ name: String, _ code: String, _ list: [Friend]) {
+        player?.name = name
+        player?.code = code
+        friends = list
+        save()
+    }
+
+    /// Adds a friend by their 6-letter code. Returns their name, or nil (see `lastError`).
+    func addFriend(code: String) async -> String? {
+        struct Added: Decodable { var friend: Friend }
+        guard let a: Added = await call("POST", "v1/friends", body: ["code": code]) else { return nil }
+        if !friends.contains(a.friend) { friends.append(a.friend); friends.sort { $0.name < $1.name } }
+        save()
+        await refreshStanding(date: CourseDate.today())
+        return a.friend.name
+    }
+
+    func removeFriend(_ f: Friend) async {
+        struct OK: Decodable { var ok: Bool }
+        let _: OK? = await call("DELETE", "v1/friends/\(f.id)")
+        friends.removeAll { $0.id == f.id }
+        save()
+    }
+
+    /// Handles dailydivot://friend/CODE links from the invite page.
+    func handle(url: URL) {
+        guard url.scheme == "dailydivot", url.host == "friend", let code = url.pathComponents.last, code.count >= 6 else { return }
+        if player == nil { pendingFriendCode = code; return }
+        Task { _ = await addFriend(code: code) }
+    }
+    /// A friend code from an invite link that arrived before the player picked a nickname.
+    var pendingFriendCode: String?
+
+    // MARK: boards
+
+    func board(date: String, everyone: Bool) async -> Board? {
+        await call("GET", "v1/leaderboard/\(date)?scope=\(everyone ? "all" : "friends")")
+    }
+
+    func refreshStanding(date: String) async {
+        guard player != nil else { return }
+        if let b = await board(date: date, everyone: false) { standing = b.standing }
+    }
+
+    // MARK: posting
+
+    func flush() async {
+        guard player != nil, !flushing else { return }
+        flushing = true
+        defer { flushing = false }
+        struct Posted: Decodable { var hole: Int; var strokes: Int }
+        while let p = queue.first {
+            let body: [String: Any] = ["shots": p.shots, "strokes": p.strokes]
+            let (status, _): (Int, Posted?) = await send("PUT", "v1/rounds/\(p.date)/\(p.hole)", body: body)
+            if status == 0 || status >= 500 { return }        // offline or server trouble: try later
+            queue.removeFirst()                                 // accepted, or refused for good (logged)
+            save()
+        }
+    }
+
+    // MARK: plumbing
+
+    private func call<T: Decodable>(_ method: String, _ path: String, body: [String: Any]? = nil, auth: Bool = true) async -> T? {
+        let (status, value): (Int, T?) = await send(method, path, body: body, auth: auth)
+        return (200..<300).contains(status) ? value : nil
+    }
+
+    private func send<T: Decodable>(_ method: String, _ path: String, body: [String: Any]? = nil, auth: Bool = true) async -> (Int, T?) {
+        guard let base = Leaderboard.server, let url = URL(string: path, relativeTo: base) else { return (0, nil) }
+        var req = URLRequest(url: url, timeoutInterval: 15)
+        req.httpMethod = method
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if auth {
+            guard let t = Keychain.token else { return (0, nil) }
+            req.setValue("Bearer \(t)", forHTTPHeaderField: "Authorization")
+        }
+        if let body { req.httpBody = try? JSONSerialization.data(withJSONObject: body) }
+        do {
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            if !(200..<300).contains(status) {
+                struct Err: Decodable { var error: String }
+                lastError = (try? JSONDecoder().decode(Err.self, from: data))?.error ?? "Something went wrong (\(status))"
+                print("Leaderboard \(method) \(path): \(status) \(lastError ?? "")")
+                return (status, nil)
+            }
+            lastError = nil
+            return (status, try? JSONDecoder().decode(T.self, from: data))
+        } catch {
+            lastError = "Can't reach the leaderboard right now."
+            return (0, nil)
+        }
+    }
+
+    private func load<T: Decodable>(_ key: String) -> T? {
+        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) }
+    }
+
+    private func save() {
+        let e = JSONEncoder()
+        defaults.set(try? e.encode(player), forKey: "dd.lb.player")
+        defaults.set(try? e.encode(friends), forKey: "dd.lb.friends")
+        defaults.set(try? e.encode(queue), forKey: "dd.lb.queue")
+        defaults.set(try? e.encode(counted), forKey: "dd.lb.counted")
+    }
+}
+
+/// The player's secret token lives in the Keychain, not in UserDefaults.
+enum Keychain {
+    private static let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                               kSecAttrService as String: "com.blakesimkins.dailydivot.leaderboard",
+                                               kSecAttrAccount as String: "token"]
+    static var token: String? {
+        get {
+            var q = query
+            q[kSecReturnData as String] = true
+            var out: CFTypeRef?
+            guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
+            return String(data: d, encoding: .utf8)
+        }
+        set {
+            SecItemDelete(query as CFDictionary)
+            guard let v = newValue else { return }
+            var q = query
+            q[kSecValueData as String] = Data(v.utf8)
+            q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+            SecItemAdd(q as CFDictionary, nil)
+        }
+    }
+}

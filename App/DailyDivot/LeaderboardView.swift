@@ -1,0 +1,280 @@
+import SwiftUI
+import DivotCore
+
+/// The one tappable line on the hole card: "You're 3rd of 12 friends · 1 behind Sam".
+struct StandingLine: View {
+    let date: String
+    let counted: Bool
+    @State private var showBoard = false
+    private var lb: Leaderboard { .shared }
+
+    var body: some View {
+        if lb.enabled {
+            Button { showBoard = true } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "chart.bar.fill").font(.system(size: 17, weight: .bold))
+                    Text(text)
+                        .font(.system(size: 16, weight: .heavy, design: .rounded))
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.right").font(.system(size: 14, weight: .black))
+                }
+                .padding(.horizontal, 12)
+                .frame(minHeight: 46)
+                .background(Color(hex: "#e9f7ff"), in: RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.ink, lineWidth: 2))
+            }
+            .buttonStyle(.plain)
+            .sheet(isPresented: $showBoard) { LeaderboardView(date: date) }
+        }
+    }
+
+    private var text: String {
+        if lb.player == nil { return "Put your name on today's leaderboard" }
+        if !counted { return "Practice round · your first round today counts" }
+        guard let s = lb.standing else { return "Today's leaderboard" }
+        if lb.friends.isEmpty { return "Add friends to see how you stack up" }
+        var t = "You're \(Self.ordinal(s.rank)) of \(s.of) friends"
+        if let a = s.ahead { t += " · \(a.by) behind \(a.name)" }
+        return t
+    }
+
+    static func ordinal(_ n: Int) -> String {
+        let suffix = (11...13).contains(n % 100) ? "th" : ["th", "st", "nd", "rd", "th", "th", "th", "th", "th", "th"][n % 10]
+        return "\(n)\(suffix)"
+    }
+}
+
+/// End-of-round board (design A): Friends / Everyone list for today's course.
+struct LeaderboardView: View {
+    let date: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var everyone = false
+    @State private var board: Leaderboard.Board?
+    @State private var loading = false
+    @State private var addingFriend = false
+    @State private var code = ""
+    @State private var note: String?
+    private var lb: Leaderboard { .shared }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(Self.niceDate(date)) · \(Themes.forDate(date).name)".uppercased())
+                    .font(.system(size: 13, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted)
+                Text("Today's leaderboard").font(.system(size: 32, weight: .black, design: .rounded))
+            }
+            if lb.player == nil {
+                NicknameForm()
+                Spacer()
+            } else {
+                tabs
+                list
+                if let note { Text(note).font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted) }
+                buttons
+            }
+        }
+        .foregroundStyle(Ink.ink)
+        .padding(.horizontal, 18)
+        .padding(.top, 28)
+        .padding(.bottom, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Color(hex: "#bfe8ff").ignoresSafeArea())
+        .task(id: everyone) { await load() }
+        .onChange(of: lb.player) { _, _ in Task { await load() } }
+        .alert("Add a friend", isPresented: $addingFriend) {
+            TextField("6-letter code", text: $code).textInputAutocapitalization(.characters).autocorrectionDisabled()
+            Button("Add") { Task { await add() } }
+            Button("Cancel", role: .cancel) { code = "" }
+        } message: {
+            Text("Ask them for the code on their leaderboard screen.")
+        }
+    }
+
+    private var tabs: some View {
+        HStack(spacing: 4) {
+            tab("Friends", on: !everyone) { everyone = false }
+            tab("Everyone", on: everyone) { everyone = true }
+        }
+        .padding(4)
+        .background(.white, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Ink.ink, lineWidth: 3))
+    }
+
+    private func tab(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 16, weight: .black, design: .rounded))
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .foregroundStyle(on ? .white : Ink.ink)
+                .background(on ? Ink.ink : .clear, in: RoundedRectangle(cornerRadius: 13))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private var list: some View {
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                if let rows = board?.rows, !rows.isEmpty {
+                    ForEach(rows) { row($0) }
+                } else {
+                    Text(loading ? "Loading…" : board == nil ? (lb.lastError ?? "Loading…") : everyone ? "Nobody has teed off yet today. Be first." : "No friends have played today yet.")
+                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .foregroundStyle(Ink.muted)
+                        .padding(.vertical, 30)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+        }
+        .frame(maxHeight: .infinity)
+        .background(Ink.card, in: RoundedRectangle(cornerRadius: 24))
+        .overlay(RoundedRectangle(cornerRadius: 24).stroke(Ink.ink, lineWidth: 3))
+        .background(RoundedRectangle(cornerRadius: 24).fill(Ink.ink).offset(y: 6))
+        .refreshable { await load() }
+    }
+
+    private func row(_ r: Leaderboard.Row) -> some View {
+        HStack(spacing: 10) {
+            Text("\(r.rank)").font(.system(size: 15, weight: .black, design: .rounded)).foregroundStyle(Ink.muted).frame(width: 30, alignment: .trailing)
+            Circle()
+                .fill(RadialGradient(colors: [.white, Self.color(for: r.id)], center: UnitPoint(x: 0.35, y: 0.3), startRadius: 1, endRadius: 12))
+                .frame(width: 22, height: 22)
+                .overlay(Circle().stroke(Ink.ink, lineWidth: 2))
+            VStack(alignment: .leading, spacing: 0) {
+                Text(r.me ? "You" : r.name).font(.system(size: 17, weight: .heavy, design: .rounded)).lineLimit(1)
+                Text(sub(r)).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(Game.fmtPar(r.toPar))
+                .font(.system(size: 22, weight: .black, design: .rounded))
+                .foregroundStyle(r.toPar < 0 ? Color(hex: "#d1243f") : Ink.ink)
+                .frame(minWidth: 40, alignment: .trailing)
+        }
+        .padding(.vertical, 9)
+        .padding(.horizontal, 8)
+        .background(r.me ? Color(hex: "#fff1b8") : .clear, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Color(hex: "#e3d8c4")).frame(height: 2).padding(.horizontal, 4)
+        }
+    }
+
+    private func sub(_ r: Leaderboard.Row) -> String {
+        var s = r.done ? "F · \(r.strokes) strokes" : "thru \(r.thru)"
+        if everyone && r.friend { s += " · friend" }
+        return s
+    }
+
+    private var buttons: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 10) {
+                if let url = lb.inviteURL {
+                    ShareLink(item: url, message: Text("Play today's Daily Divot course with me. My friend code is \(lb.player?.code ?? "")")) {
+                        chunky("Invite friends", fill: Ink.yellow, text: Ink.ink)
+                    }
+                    .buttonStyle(.plain)
+                }
+                Button { dismiss() } label: { chunky("Done", fill: Color(hex: "#ff4d6d"), text: .white) }
+                    .buttonStyle(.plain)
+            }
+            HStack {
+                Text("Your code: \(lb.player?.code ?? "")").font(.system(size: 14, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted)
+                Spacer()
+                Button("Add friend by code") { addingFriend = true }
+                    .font(.system(size: 14, weight: .heavy, design: .rounded))
+            }
+        }
+    }
+
+    private func chunky(_ title: String, fill: Color, text: Color) -> some View {
+        Text(title)
+            .font(.system(size: 17, weight: .black, design: .rounded))
+            .foregroundStyle(text)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .background(fill, in: RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Ink.ink, lineWidth: 3))
+            .background(RoundedRectangle(cornerRadius: 18).fill(Ink.ink).offset(y: 4))
+    }
+
+    private func load() async {
+        guard lb.player != nil else { return }
+        loading = true
+        await lb.flush()
+        if let code = lb.pendingFriendCode {
+            lb.pendingFriendCode = nil
+            if let name = await lb.addFriend(code: code) { note = "\(name) is now your friend." }
+        }
+        board = await lb.board(date: date, everyone: everyone)
+        loading = false
+    }
+
+    private func add() async {
+        let c = code
+        code = ""
+        if let name = await lb.addFriend(code: c) {
+            note = "\(name) is now your friend."
+            if !everyone { board = await lb.board(date: date, everyone: false) }
+        } else {
+            note = lb.lastError ?? "Couldn't add that code."
+        }
+    }
+
+    static func color(for id: String) -> Color {
+        let colors = ["#3a86ff", "#c39bff", "#ff4d6d", "#ff9f1c", "#2ec4b6", "#ffd23f", "#7ad86a", "#ff8fa3"]
+        let h = id.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xffff }
+        return Color(hex: colors[h % colors.count])
+    }
+
+    static func niceDate(_ s: String) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        guard let d = f.date(from: s) else { return s }
+        f.dateFormat = "EEE MMM d"
+        return f.string(from: d)
+    }
+}
+
+/// First time only: pick the name friends will see.
+struct NicknameForm: View {
+    @State private var name = ""
+    @State private var busy = false
+    @FocusState private var focused: Bool
+    private var lb: Leaderboard { .shared }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Pick a nickname").font(.system(size: 22, weight: .black, design: .rounded))
+            Text("It's the name your friends and everyone else see. No sign-up needed.")
+                .font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+            TextField("e.g. Sandtrap Sam", text: $name)
+                .font(.system(size: 20, weight: .bold, design: .rounded))
+                .textInputAutocapitalization(.words)
+                .autocorrectionDisabled()
+                .focused($focused)
+                .padding(14)
+                .background(.white, in: RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.ink, lineWidth: 2))
+                .onChange(of: name) { _, v in if v.count > 16 { name = String(v.prefix(16)) } }
+            if let e = lb.lastError, !busy { Text(e).font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(Color(hex: "#d1243f")) }
+            Button {
+                busy = true
+                Task { _ = await lb.createPlayer(name: name); busy = false }
+            } label: {
+                Text(busy ? "Joining…" : "Join the leaderboard")
+                    .font(.system(size: 18, weight: .black, design: .rounded))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .background(Color(hex: "#ff4d6d"), in: RoundedRectangle(cornerRadius: 18))
+                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(Ink.ink, lineWidth: 3))
+            }
+            .buttonStyle(.plain)
+            .disabled(busy || name.trimmingCharacters(in: .whitespaces).isEmpty)
+        }
+        .padding(18)
+        .background(Ink.card, in: RoundedRectangle(cornerRadius: 24))
+        .overlay(RoundedRectangle(cornerRadius: 24).stroke(Ink.ink, lineWidth: 3))
+        .onAppear { focused = true }
+    }
+}

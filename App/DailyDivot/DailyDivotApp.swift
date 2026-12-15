@@ -7,6 +7,7 @@ struct DailyDivotApp: App {
             RootView()
                 .statusBarHidden()
                 .persistentSystemOverlays(.hidden)
+                .onOpenURL { Leaderboard.shared.handle(url: $0) }
                 .task { Reminders.shared.schedule() }
         }
     }
