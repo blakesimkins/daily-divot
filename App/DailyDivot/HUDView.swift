@@ -303,5 +303,7 @@ extension Text {
             base.foregroundStyle(Ink.ink).offset(y: stroke + 2)
             base.foregroundStyle(.white)
         }
+        // Fade as one image, so the outline copies don't show through each other.
+        .compositingGroup()
     }
 }
