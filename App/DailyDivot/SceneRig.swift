@@ -51,7 +51,7 @@ final class SceneRig {
     private static let trailCount = 60
 
     init() {
-        camera.camera.fieldOfViewInDegrees = 55
+        camera.camera.fieldOfViewInDegrees = 60
         camera.camera.near = 0.3
         camera.camera.far = 6000
         root.addChild(camera)
@@ -379,9 +379,9 @@ final class SceneRig {
                 // A little further back and looking a little nearer than the web game, so the ball sits
                 // higher on screen, clear of the club rack.
                 let D = clubDistance(g), back = 16 + D * 0.05, h = 9 + D * 0.05
-                // Look far enough ahead that the ball sits about 15 degrees below the screen centre,
+                // Look far enough ahead that the ball sits about 12 degrees below the screen centre,
                 // clear of the club rack, whatever the camera height.
-                let L = max(8, h / tan(atan(h / back) - 0.26) - back)
+                let L = max(8, h / tan(atan(h / back) - 0.21) - back)
                 V = [b.x - fx * back, b.y + h, b.z - fz * back]
                 VL = [b.x + fx * L, b.y + 1.5, b.z + fz * L]
             }
