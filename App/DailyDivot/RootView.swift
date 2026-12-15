@@ -8,6 +8,7 @@ struct RootView: View {
     @State private var updates: EventSubscription?
     @State private var touching = false
     @State private var showMenu = false
+    @State private var splash = !ProcessInfo.processInfo.arguments.contains("-autoplay")
 
     var body: some View {
         GeometryReader { geo in
@@ -39,6 +40,20 @@ struct RootView: View {
                 )
 
                 HUDView(game: game, showMenu: $showMenu)
+
+                // The launch picture stays a moment longer, then fades into the course.
+                if splash {
+                    Image("LaunchFull")
+                        .resizable()
+                        .scaledToFill()
+                        .ignoresSafeArea()
+                        .transition(.opacity)
+                        .allowsHitTesting(false)
+                        .task {
+                            try? await Task.sleep(for: .seconds(1.1))
+                            withAnimation(.easeOut(duration: 0.45)) { splash = false }
+                        }
+                }
             }
             .onAppear { game.screenSize = geo.size }
             .onChange(of: geo.size) { _, s in game.screenSize = s }

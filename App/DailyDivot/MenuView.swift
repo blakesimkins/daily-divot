@@ -81,7 +81,7 @@ struct MenuView: View {
                         DatePicker("Time", selection: Bindable(Reminders.shared).time, displayedComponents: .hourAndMinute)
                     }
                     if Reminders.shared.denied {
-                        Text("Notifications are off for Daily Divot. Turn them on in the iPhone's Settings app.")
+                        Text("Notifications are off for Dimple. Turn them on in the iPhone's Settings app.")
                             .font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(.secondary)
                     }
                 }
@@ -144,7 +144,7 @@ struct MenuView: View {
                     Text("Replays the same test shots as the web game and checks every ball lands in the same spot.")
                 }
             }
-            .navigationTitle("Daily Divot")
+            .navigationTitle("Dimple")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.bold).tint(Ink.ink) } }
         }
     }
