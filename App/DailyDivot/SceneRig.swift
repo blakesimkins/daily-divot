@@ -22,6 +22,7 @@ final class SceneRig {
     private var dots: [ModelEntity] = []
     private let arrow: ModelEntity
     private let arcTube = ModelEntity()
+    private let arcDown = ModelEntity()
     private let arcEdge = ModelEntity()
     private var rollDots: [ModelEntity] = []
     private let stopDot: ModelEntity
@@ -63,8 +64,8 @@ final class SceneRig {
         ballRing = ModelEntity(mesh: WorldBuilder.ringMesh(inner: 0.8, outer: 1.1, segments: 28), materials: [WorldBuilder.bright(UIColor(hex: "#ffd23f"))])
         root.addChild(ballRing)
 
-        landRing = ModelEntity(mesh: WorldBuilder.ringMesh(inner: 1.3, outer: 2.0), materials: [WorldBuilder.bright(UIColor(hex: "#ffd23f"))])
-        let landOutline = ModelEntity(mesh: WorldBuilder.ringMesh(inner: 2.0, outer: 2.6), materials: [WorldBuilder.bright(UIColor(hex: "#22163a"))])
+        landRing = ModelEntity(mesh: WorldBuilder.ringMesh(inner: 0.9, outer: 2.1), materials: [WorldBuilder.bright(UIColor(hex: "#ffd23f"))])
+        let landOutline = ModelEntity(mesh: WorldBuilder.ringMesh(inner: 2.1, outer: 2.8), materials: [WorldBuilder.bright(UIColor(hex: "#22163a"))])
         landRing.addChild(landOutline)
         landRing.isEnabled = false
         root.addChild(landRing)
@@ -97,6 +98,14 @@ final class SceneRig {
         arcEdge.isEnabled = false
         root.addChild(arcEdge)
         root.addChild(arcTube)
+        // The way down is tinted yellow so it doesn't blur into the way up when seen straight on.
+        var downMat = UnlitMaterial(applyPostProcessToneMap: false)
+        downMat.color = .init(tint: UIColor(hex: "#ffd23f"))
+        downMat.blending = .transparent(opacity: .init(floatLiteral: 0.7))
+        downMat.faceCulling = .none
+        arcDown.model = ModelComponent(mesh: .generateSphere(radius: 0.01), materials: [downMat])
+        arcDown.isEnabled = false
+        root.addChild(arcDown)
         // Roll-out: small dots on the grass from the landing ring to where the ball should stop.
         let rollMesh = MeshResource.generateSphere(radius: 0.22)
         for _ in 0..<6 {
@@ -185,13 +194,17 @@ final class SceneRig {
             // Face the ribbon at the camera; only rebuild when the camera has actually moved.
             if simd_distance(ribbonCam, camPos) > 0.05 {
                 ribbonCam = camPos
-                let pts = Array(arcPoints.dropFirst(1))
-                let half = pts.map { q in min(0.5, 0.12 + simd_distance(SIMD3<Double>(q.x, q.y, q.z), camPos) * 0.0032) }
-                if let m = Self.ribbonMesh(pts, half: half, cam: camPos, from: 0, to: 0.72) { arcTube.model?.mesh = m }
-                if let m = Self.ribbonMesh(pts, half: half, cam: camPos, from: 0.72, to: 1, edges: true) { arcEdge.model?.mesh = m }
+                let pts = arcPoints
+                let half = pts.map { q in min(0.6, 0.14 + simd_distance(SIMD3<Double>(q.x, q.y, q.z), camPos) * 0.0038) }
+                let apex = pts.indices.max(by: { pts[$0].y < pts[$1].y }) ?? 0
+                let up = Array(0...min(apex + 1, pts.count - 1)), down = Array(apex..<pts.count)
+                if let m = Self.ribbonMesh(up.map { pts[$0] }, half: up.map { half[$0] }, cam: camPos, from: 0, to: 0.62) { arcTube.model?.mesh = m }
+                if let m = Self.ribbonMesh(down.map { pts[$0] }, half: down.map { half[$0] }, cam: camPos, from: 0, to: 0.62) { arcDown.model?.mesh = m }
+                if let m = Self.ribbonMesh(pts, half: half, cam: camPos, from: 0.62, to: 1, edges: true) { arcEdge.model?.mesh = m }
             }
             arcTube.isEnabled = arcPoints.count > 3
             arcEdge.isEnabled = arcTube.isEnabled
+            arcDown.isEnabled = arcTube.isEnabled
             if let land = arcLand {
                 landRing.isEnabled = true
                 landRing.position = f3(land.x, land.y + 0.2, land.z)
@@ -222,6 +235,7 @@ final class SceneRig {
             landRing.isEnabled = false
             arcTube.isEnabled = false
             arcEdge.isEnabled = false
+            arcDown.isEnabled = false
             rollDots.forEach { $0.isEnabled = false }
             stopDot.isEnabled = false
         }
