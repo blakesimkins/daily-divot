@@ -60,6 +60,10 @@ final class Game {
     private(set) var comic: Comic?
     @ObservationIgnored private var comicT = 0.0
     @ObservationIgnored private var comicN = 0
+    /// A splash or a spray of sand to show: where, what, and when (game clock).
+    struct Puff { var x: Double, z: Double, kind: Kind, t0: Double, id = UUID(); enum Kind { case water, sand, lava } }
+    @ObservationIgnored private(set) var puff: Puff?
+
     /// Game clock when the ball dropped, for the light beam out of the cup.
     @ObservationIgnored private(set) var holedClock = -100.0
 
@@ -320,6 +324,9 @@ final class Game {
         shotStart = play.ball.position
         play.strike(club: club, power: p, yaw: aimYaw)
         Haptics.strike(power: p, putt: club == .putter)
+        if let sand = hole.theme.bunker, play.ball.lie == sand, club != .putter {
+            puff = Puff(x: play.ball.position.x, z: play.ball.position.z, kind: .sand, t0: time)
+        }
         if club != .putter {
             pop(p > 0.9 && club == .driver ? Quips.bigDrive : p > 0.6 ? Quips.solid : Quips.soft)
         } else {
@@ -375,6 +382,9 @@ final class Game {
             }
             if wasAir && !play.ball.airborne && !landed {
                 landed = true
+                if let sand = hole.theme.bunker, play.ball.lie == sand {
+                    puff = Puff(x: play.ball.position.x, z: play.ball.position.z, kind: .sand, t0: time)
+                }
                 Haptics.land()
                 Sound.play(.land, volume: 0.6)
             }
@@ -453,6 +463,10 @@ final class Game {
     }
 
     private func shotEnded(_ outcome: ShotOutcome) {
+        if outcome == .water || outcome == .lava {
+            let p = play.ball.position
+            puff = Puff(x: p.x, z: p.z, kind: outcome == .lava ? .lava : .water, t0: time)
+        }
         let ev = play.finish(outcome, trail: trail)
         ballDraw = play.ball.position
         if ev.penalty {
