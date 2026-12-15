@@ -29,6 +29,7 @@ final class SceneRig {
     private var props: [(entity: Entity, x: Double, z: Double, r: Double, fade: Double)] = []
     private var arcPoints: [Vec3] = []
     private var arcLand: Vec3?
+    private var ribbonCam = SIMD3<Double>.zero
 
     private var camPos = SIMD3<Double>(0, 60, -80)
     private var camLook = SIMD3<Double>(0, 0, 0)
@@ -80,15 +81,17 @@ final class SceneRig {
         arrow.isEnabled = false
         root.addChild(arrow)
 
-        // The flight arc: one see-through white tube with a faint ink edge, rebuilt when the aim changes.
+        // The flight arc: a flat, see-through white ribbon that always faces the camera, with thin
+        // ink edges. Rebuilt when the aim or the camera moves.
         var tubeMat = UnlitMaterial(applyPostProcessToneMap: false)
         tubeMat.color = .init(tint: .white)
-        tubeMat.blending = .transparent(opacity: .init(floatLiteral: 0.55))
-        arcTube.model = ModelComponent(mesh: .generateSphere(radius: 0.01), materials: [tubeMat])
+        tubeMat.blending = .transparent(opacity: .init(floatLiteral: 0.6))
         var edgeMat = UnlitMaterial(applyPostProcessToneMap: false)
         edgeMat.color = .init(tint: UIColor(hex: SurfaceColor.ink))
-        edgeMat.blending = .transparent(opacity: .init(floatLiteral: 0.35))
-        edgeMat.faceCulling = .front
+        edgeMat.blending = .transparent(opacity: .init(floatLiteral: 0.45))
+        edgeMat.faceCulling = .none
+        tubeMat.faceCulling = .none
+        arcTube.model = ModelComponent(mesh: .generateSphere(radius: 0.01), materials: [tubeMat])
         arcEdge.model = ModelComponent(mesh: .generateSphere(radius: 0.01), materials: [edgeMat])
         arcTube.isEnabled = false
         arcEdge.isEnabled = false
@@ -177,11 +180,15 @@ final class SceneRig {
                 arcPoints = arc.points
                 arcLand = arc.land
                 arcDist = arc.land.map { hypot($0.x - b.x, $0.z - b.z) } ?? 0
-                // Start just off the ball so the tube joins it.
+                ribbonCam = .zero
+            }
+            // Face the ribbon at the camera; only rebuild when the camera has actually moved.
+            if simd_distance(ribbonCam, camPos) > 0.05 {
+                ribbonCam = camPos
                 let pts = Array(arcPoints.dropFirst(1))
-                let radii = pts.map { q in min(0.6, 0.16 + simd_distance(SIMD3<Double>(q.x, q.y, q.z), camPos) * 0.0038) }
-                if let m = Self.tubeMesh(pts, radii: radii, grow: 1) { arcTube.model?.mesh = m }
-                if let m = Self.tubeMesh(pts, radii: radii, grow: 1.4) { arcEdge.model?.mesh = m }
+                let half = pts.map { q in min(0.5, 0.12 + simd_distance(SIMD3<Double>(q.x, q.y, q.z), camPos) * 0.0032) }
+                if let m = Self.ribbonMesh(pts, half: half, cam: camPos, from: 0, to: 0.72) { arcTube.model?.mesh = m }
+                if let m = Self.ribbonMesh(pts, half: half, cam: camPos, from: 0.72, to: 1, edges: true) { arcEdge.model?.mesh = m }
             }
             arcTube.isEnabled = arcPoints.count > 3
             arcEdge.isEnabled = arcTube.isEnabled
@@ -329,9 +336,7 @@ final class SceneRig {
                 // A little further back and looking a little nearer than the web game, so the ball sits
                 // higher on screen, clear of the club rack.
                 let D = clubDistance(g), back = 15 + D * 0.04, h = 8.5 + D * 0.03, L = max(8, (h / 0.231 - back) * 0.55)
-                // Eased a little to the side so the flight arc reads as a curve instead of a pole.
-                let side = back * 0.42
-                V = [b.x - fx * back - fz * side, b.y + h, b.z - fz * back + fx * side]
+                V = [b.x - fx * back, b.y + h, b.z - fz * back]
                 VL = [b.x + fx * L, b.y + 1.5, b.z + fz * L]
             }
             k = 1 - pow(0.003, dt)
@@ -396,30 +401,33 @@ final class SceneRig {
         return (pts, nil)
     }
 
-    /// A round tube along a path, 8 sides, closed at neither end.
-    private static func tubeMesh(_ pts: [Vec3], radii: [Double], grow: Double) -> MeshResource? {
+    /// A flat strip along a path, turned to face the camera. `from`/`to` pick a band across the
+    /// width (0 = centre line, 1 = outer edge): the white body is 0...0.72, the ink edges 0.72...1
+    /// on both sides.
+    private static func ribbonMesh(_ pts: [Vec3], half: [Double], cam: SIMD3<Double>, from: Double, to: Double, edges: Bool = false) -> MeshResource? {
         guard pts.count > 2 else { return nil }
-        let sides = 8
         var pos: [SIMD3<Float>] = [], idx: [UInt32] = []
+        var sides: [SIMD3<Double>] = []
         for i in 0..<pts.count {
             let a = pts[max(0, i - 1)], c = pts[min(pts.count - 1, i + 1)]
-            var t = SIMD3<Float>(Float(c.x - a.x), Float(c.y - a.y), Float(c.z - a.z))
-            t = simd_length(t) > 1e-5 ? simd_normalize(t) : [0, 0, 1]
-            var n = simd_cross(t, [0, 1, 0])
-            n = simd_length(n) > 1e-5 ? simd_normalize(n) : [1, 0, 0]
-            let bn = simd_normalize(simd_cross(n, t))
-            let r = Float(radii[i] * grow)
-            let o = SIMD3<Float>(Float(pts[i].x), Float(pts[i].y), Float(pts[i].z))
-            for k in 0..<sides {
-                let ang = Float(k) / Float(sides) * 2 * .pi
-                pos.append(o + (n * cos(ang) + bn * sin(ang)) * r)
-            }
+            let t = SIMD3<Double>(c.x - a.x, c.y - a.y, c.z - a.z)
+            let p = SIMD3<Double>(pts[i].x, pts[i].y, pts[i].z)
+            var sd = simd_cross(t, cam - p)
+            if simd_length(sd) < 1e-6 { sd = sides.last ?? [1, 0, 0] }
+            sides.append(simd_normalize(sd))
         }
-        for i in 0..<(pts.count - 1) {
-            for k in 0..<sides {
-                let a = UInt32(i * sides + k), b = UInt32(i * sides + (k + 1) % sides)
-                let c = a + UInt32(sides), d = b + UInt32(sides)
-                idx += [a, c, b, b, c, d]   // counter-clockwise from outside
+        let bands: [(Double, Double)] = edges ? [(from, to), (-to, -from)] : [(-to, to)]
+        for (b0, b1) in bands {
+            let base = UInt32(pos.count)
+            for i in 0..<pts.count {
+                let p = SIMD3<Double>(pts[i].x, pts[i].y, pts[i].z)
+                let s0 = p + sides[i] * half[i] * b0, s1 = p + sides[i] * half[i] * b1
+                pos.append(SIMD3<Float>(Float(s0.x), Float(s0.y), Float(s0.z)))
+                pos.append(SIMD3<Float>(Float(s1.x), Float(s1.y), Float(s1.z)))
+            }
+            for i in 0..<UInt32(pts.count - 1) {
+                let a = base + i * 2
+                idx += [a, a + 1, a + 2, a + 1, a + 3, a + 2]
             }
         }
         var desc = MeshDescriptor(name: "arc")

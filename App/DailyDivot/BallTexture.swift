@@ -84,7 +84,7 @@ enum BallTexture {
         }
         if let normal { m.normal = .init(texture: .init(normal)) }
         m.roughness = 0.55
-        m.metallic = 0
+        m.metallic = 0.0
         return m
     }
 }
