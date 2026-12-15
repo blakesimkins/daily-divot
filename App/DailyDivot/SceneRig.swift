@@ -130,7 +130,7 @@ final class SceneRig {
         for (i, bead) in trailBeads.enumerated() {
             let k = i * step
             // Skip beads right next to the camera: up close they look huge and cover the HUD.
-            let nearCamera = k < tr.count && simd_distance(SIMD3<Double>(tr[k].x, tr[k].y, tr[k].z), camPos) < 4
+            let nearCamera = k < tr.count && simd_distance(SIMD3<Double>(tr[k].x, tr[k].y, tr[k].z), camPos) < 10
             bead.isEnabled = showTrail && k < tr.count && !nearCamera
             if bead.isEnabled { bead.position = f3(tr[k].x, tr[k].y, tr[k].z) }
         }

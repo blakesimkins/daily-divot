@@ -340,9 +340,9 @@ extension Text {
         return ZStack {
             ForEach(0..<8, id: \.self) { i in
                 let a = Double(i) / 8 * 2 * .pi
-                base.foregroundStyle(Ink.ink).offset(x: cos(a) * stroke, y: sin(a) * stroke)
+                base.foregroundStyle(Ink.ink).offset(x: cos(a) * stroke, y: sin(a) * stroke).accessibilityHidden(true)
             }
-            base.foregroundStyle(Ink.ink).offset(y: stroke + 2)
+            base.foregroundStyle(Ink.ink).offset(y: stroke + 2).accessibilityHidden(true)
             base.foregroundStyle(.white)
         }
         // Fade as one image, so the outline copies don't show through each other.

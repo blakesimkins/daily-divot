@@ -76,7 +76,7 @@ struct MenuView: View {
                 }
             }
             .navigationTitle("Daily Divot")
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.bold).tint(Ink.ink) } }
         }
     }
 }

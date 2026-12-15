@@ -46,7 +46,7 @@ struct RootView: View {
         .background(Color(hex: "#7fd0ff"))
         .sheet(isPresented: $showMenu) {
             MenuView(game: game)
-                .presentationDetents([.medium, .large])
+                .presentationDetents([.large])
         }
     }
 }
