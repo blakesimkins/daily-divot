@@ -31,8 +31,12 @@ final class SceneRig {
     private var arcPoints: [Vec3] = []
     private var arcLand: Vec3?
     private var ribbonCam = SIMD3<Double>.zero
+    private var arcShown = false
+    private var arcReveal = 1.0
+    /// The ball is drawn at this fraction of its physics size.
+    private static let ballLook = 0.72
     /// How far the drawn arc leans over to the side, so its height shows from straight behind.
-    private static let arcLean = 30.0 * Double.pi / 180
+
 
     private var camPos = SIMD3<Double>(0, 60, -80)
     private var camLook = SIMD3<Double>(0, 0, 0)
@@ -65,8 +69,8 @@ final class SceneRig {
         ballRing = ModelEntity(mesh: WorldBuilder.ringMesh(inner: 0.8, outer: 1.1, segments: 28), materials: [WorldBuilder.bright(UIColor(hex: "#ffd23f"))])
         root.addChild(ballRing)
 
-        landRing = ModelEntity(mesh: WorldBuilder.ringMesh(inner: 0.9, outer: 2.1), materials: [WorldBuilder.bright(UIColor(hex: "#ffd23f"))])
-        let landOutline = ModelEntity(mesh: WorldBuilder.ringMesh(inner: 2.1, outer: 2.8), materials: [WorldBuilder.bright(UIColor(hex: "#22163a"))])
+        landRing = ModelEntity(mesh: WorldBuilder.ringMesh(inner: 1.5, outer: 2.1), materials: [WorldBuilder.bright(.white)])
+        let landOutline = ModelEntity(mesh: WorldBuilder.ringMesh(inner: 2.1, outer: 2.45), materials: [WorldBuilder.bright(UIColor(hex: "#22163a"))])
         landRing.addChild(landOutline)
         landRing.isEnabled = false
         root.addChild(landRing)
@@ -87,10 +91,10 @@ final class SceneRig {
         // ink edges. Rebuilt when the aim or the camera moves.
         var tubeMat = UnlitMaterial(applyPostProcessToneMap: false)
         tubeMat.color = .init(tint: .white)
-        tubeMat.blending = .transparent(opacity: .init(floatLiteral: 0.6))
+        tubeMat.blending = .transparent(opacity: .init(floatLiteral: 0.32))
         var edgeMat = UnlitMaterial(applyPostProcessToneMap: false)
         edgeMat.color = .init(tint: UIColor(hex: SurfaceColor.ink))
-        edgeMat.blending = .transparent(opacity: .init(floatLiteral: 0.45))
+        edgeMat.blending = .transparent(opacity: .init(floatLiteral: 0.18))
         edgeMat.faceCulling = .none
         tubeMat.faceCulling = .none
         arcTube.model = ModelComponent(mesh: .generateSphere(radius: 0.01), materials: [tubeMat])
@@ -148,7 +152,9 @@ final class SceneRig {
         // Ball.
         let b = g.ballDraw
         ball.isEnabled = g.ballVisible
-        ball.position = f3(b.x, b.y + 0.1, b.z)
+        // Drawn a bit smaller than the physics ball, resting on the same ground point.
+        ball.scale = SIMD3(repeating: Float(Self.ballLook))
+        ball.position = f3(b.x, b.y - Ball.radius * (1 - Self.ballLook) + 0.06, b.z)
         let dx = b.x - lastBall.x, dz = b.z - lastBall.y, d = hypot(dx, dz)
         if d > 1e-4 && d < 20 {
             let axis = simd_normalize(SIMD3<Float>(Float(dz / d), 0, Float(-dx / d)))
@@ -161,7 +167,7 @@ final class SceneRig {
         let aiming = g.phase == .aiming && !g.overview && g.introT <= 0
         ballRing.isEnabled = g.phase == .aiming && !g.isDragging
         ballRing.position = f3(b.x, b.y - Ball.radius + 0.08, b.z)
-        ballRing.scale = SIMD3(repeating: Float(1 + 0.15 * sin(g.time * 5)))
+        ballRing.scale = SIMD3(repeating: Float((1 + 0.15 * sin(g.time * 5)) * Self.ballLook))
 
         // Shot trail.
         let tr = g.trail
@@ -184,6 +190,12 @@ final class SceneRig {
         if showArc {
             let power = pulling ? p : 1
             let key = "\(Int((power * 400).rounded())):\(Int((g.aimYaw * 500).rounded())):\(g.club.rawValue)"
+            if !arcShown { arcShown = true; arcReveal = 0 }
+            if arcReveal < 1 {
+                // Draw the arc out from the ball over a moment, so you see it rise and fall.
+                arcReveal = min(1, arcReveal + dt / 0.7)
+                ribbonCam = .zero
+            }
             if key != arcKey {
                 arcKey = key
                 let arc = predictArc(g, power: power)
@@ -195,41 +207,22 @@ final class SceneRig {
             // Face the ribbon at the camera; only rebuild when the camera has actually moved.
             if simd_distance(ribbonCam, camPos) > 0.05 {
                 ribbonCam = camPos
-                let pts = arcPoints
-                let first = pts.first ?? .zero, last = pts.last ?? .zero
-                // Seen from straight behind, a true arc is a vertical line. So the arc is leaned over to
-                // the right around the line from ball to landing spot: its bulge shows how high the shot
-                // goes, while the shadow on the grass shows the true direction.
-                let fx = sin(g.aimYaw), fz = cos(g.aimYaw), rx = -fz, rz = fx
-                let total = max(1e-3, hypot(last.x - first.x, last.z - first.z))
-                let lean = Self.arcLean
-                let leaned: [Vec3] = pts.map { q in
-                    let t = min(1, hypot(q.x - first.x, q.z - first.z) / total)
-                    let base = first.y + (last.y - first.y) * t
-                    let h = max(0, q.y - base)
-                    // Cap the sideways bow so high iron shots stay on screen and don't read as a slice.
-                    let side = min(h * sin(lean), total * 0.07)
-                    return Vec3(q.x + rx * side, base + h * cos(lean), q.z + rz * side)
-                }
-                let half = leaned.map { q in min(0.6, 0.15 + simd_distance(SIMD3<Double>(q.x, q.y, q.z), camPos) * 0.004) }
-                if let m = Self.ribbonMesh(leaned, half: half, cam: camPos, from: 0, to: 0.62) { arcTube.model?.mesh = m }
-                if let m = Self.ribbonMesh(leaned, half: half, cam: camPos, from: 0.62, to: 1, edges: true) { arcEdge.model?.mesh = m }
-                let ground = pts.map { q in Vec3(q.x, surfaceY(g, q.x, q.z) + 0.15, q.z) }
-                let gh = ground.map { q in min(0.4, 0.1 + simd_distance(SIMD3<Double>(q.x, q.y, q.z), camPos) * 0.0025) }
-                if let m = Self.ribbonMesh(ground, half: gh, cam: camPos, from: 0, to: 1, flat: true) { arcDown.model?.mesh = m }
+                // A faint, true arc seen straight down the line, drawn out from the ball as it appears.
+                let n = max(2, Int((Double(arcPoints.count) * arcReveal).rounded()))
+                let pts = Array(arcPoints.prefix(n))
+                let half = pts.map { q in min(0.6, 0.15 + simd_distance(SIMD3<Double>(q.x, q.y, q.z), camPos) * 0.004) }
+                if let m = Self.ribbonMesh(pts, half: half, cam: camPos, from: 0, to: 0.62) { arcTube.model?.mesh = m }
+                if let m = Self.ribbonMesh(pts, half: half, cam: camPos, from: 0.62, to: 1, edges: true) { arcEdge.model?.mesh = m }
             }
             arcTube.isEnabled = arcPoints.count > 3
             arcEdge.isEnabled = arcTube.isEnabled
-            arcDown.isEnabled = arcTube.isEnabled
+            arcDown.isEnabled = false
             if let land = arcLand {
                 landRing.isEnabled = true
-                // Stands up and faces you like a target, so slopes and rises can't cut it off.
-                let sc = (0.45 + arcDist * 0.011) * (1 + 0.05 * sin(g.time * 6))
-                let lp = SIMD3<Double>(land.x, land.y + 2.8 * sc * 0.85, land.z)
-                landRing.position = f3(lp.x, lp.y, lp.z)
-                landRing.scale = SIMD3(repeating: Float(sc))
-                let toCam = simd_normalize(SIMD3<Float>(Float(camPos.x - lp.x), Float(camPos.y - lp.y), Float(camPos.z - lp.z)))
-                landRing.orientation = simd_quatf(from: [0, 1, 0], to: toCam)
+                // A white ring flat on the grass, lifted a touch so small rises don't cut into it.
+                landRing.position = f3(land.x, surfaceY(g, land.x, land.z) + 0.35, land.z)
+                landRing.orientation = simd_quatf(angle: 0, axis: [0, 1, 0])
+                landRing.scale = SIMD3(repeating: Float((1.4 + arcDist / 30) * (1 + 0.05 * sin(g.time * 5))))
                 // Roll-out estimate: the driver runs out most, the high iron shot hardly at all.
                 let roll = arcDist * [0.3, 0.18, 0.06, 0][g.club.rawValue]
                 let fx = sin(g.aimYaw), fz = cos(g.aimYaw)
@@ -251,6 +244,7 @@ final class SceneRig {
                 stopDot.isEnabled = false
             }
         } else {
+            arcShown = false
             arcKey = ""
             arcDist = 0
             landRing.isEnabled = false
