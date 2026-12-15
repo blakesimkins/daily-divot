@@ -72,6 +72,16 @@ final class Leaderboard {
         queue = load("dd.lb.queue") ?? []
         counted = load("dd.lb.counted") ?? [:]
         if player != nil, Keychain.token == nil { player = nil }   // reinstalled: start fresh
+        if Leaderboard.testServer { Task { await testSetup() } }
+    }
+
+    /// Test builds only: `-lbname Tester -lbfriends CODE1,CODE2` joins and adds friends without typing.
+    private func testSetup() async {
+        let args = ProcessInfo.processInfo.arguments
+        func arg(_ k: String) -> String? { args.firstIndex(of: k).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
+        if player == nil, let name = arg("-lbname") { _ = await createPlayer(name: name) }
+        for code in (arg("-lbfriends") ?? "").split(separator: ",") { _ = await addFriend(code: String(code)) }
+        print("Leaderboard test player:", player?.name ?? "none", player?.code ?? "")
     }
 
     // MARK: game hooks
