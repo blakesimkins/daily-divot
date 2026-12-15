@@ -113,6 +113,8 @@ final class Game {
     @ObservationIgnored private var drag: Drag?
     @ObservationIgnored private var lastSwing: Club = .driver
     @ObservationIgnored private var puttsThisHole = 0
+    @ObservationIgnored private var heldOutcome: ShotOutcome?
+    @ObservationIgnored private var heldT = 0.0
     @ObservationIgnored private var shotStartToCup = 0.0
     @ObservationIgnored private var closestToCup = 1e9
     @ObservationIgnored private var shotStart = Vec3.zero
@@ -359,6 +361,12 @@ final class Game {
 
         switch phase {
         case .flying:
+            // After a splash or going out of bounds, hold the view for a moment before the drop.
+            if let held = heldOutcome {
+                heldT -= dt
+                if heldT <= 0 { heldOutcome = nil; shotEnded(held) }
+                break
+            }
             tAcc += dt
             let wasAir = play.ball.airborne
             let pinHitsBefore = play.ball.pinHits
@@ -388,7 +396,17 @@ final class Game {
                 Haptics.land()
                 Sound.play(.land, volume: 0.6)
             }
-            if let outcome {
+            if let outcome, outcome == .water || outcome == .lava || outcome == .out {
+                tAcc = 0
+                let p = play.ball.position
+                switch outcome {
+                case .water: puff = Puff(x: p.x, z: p.z, kind: .water, t0: time); pop(Quips.water); ballVisible = false
+                case .lava: puff = Puff(x: p.x, z: p.z, kind: .lava, t0: time); pop(Quips.lava); ballVisible = false
+                default: pop(Quips.out)
+                }
+                heldOutcome = outcome
+                heldT = 1.4
+            } else if let outcome {
                 tAcc = 0
                 shotEnded(outcome)
             } else if play.ball.airborne || trail.count < 400 {
@@ -463,18 +481,15 @@ final class Game {
     }
 
     private func shotEnded(_ outcome: ShotOutcome) {
-        if outcome == .water || outcome == .lava {
-            let p = play.ball.position
-            puff = Puff(x: p.x, z: p.z, kind: outcome == .lava ? .lava : .water, t0: time)
-        }
+        ballVisible = true
         let ev = play.finish(outcome, trail: trail)
         ballDraw = play.ball.position
         if ev.penalty {
             Haptics.penalty()
             switch outcome {
-            case .water: showToast("+1 stroke", "Drop and play on"); pop(Quips.water)
-            case .lava: showToast("+1 stroke", "Drop and play on"); pop(Quips.lava)
-            default: showToast("+1 stroke", "Drop and play on"); pop(Quips.out)
+            case .water: showToast("+1 stroke", "Drop and play on")
+            case .lava: showToast("+1 stroke", "Drop and play on")
+            default: showToast("+1 stroke", "Drop and play on")
             }
         }
         if ev.outcome == .holed {
