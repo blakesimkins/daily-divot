@@ -122,6 +122,8 @@ final class Game {
     @ObservationIgnored var screenSize = CGSize(width: 390, height: 844)
     /// Bumped when a new hole needs its world built.
     private(set) var holeVersion = 0
+    /// This hole is part of the player's first round on today's course, so it goes on the leaderboard.
+    private(set) var holeCounts = false
 
     private struct Drag {
         var start: CGPoint
@@ -155,6 +157,9 @@ final class Game {
 
     private func startHole() {
         newlyUnlocked = nil
+        // Autoplay only posts when pointed at a test server (-leaderboard URL).
+        holeCounts = worldID == "daily" && (!autoplay || Leaderboard.testServer) && Leaderboard.shared.counts(date: course.date, hole: holeIndex)
+        Leaderboard.shared.startHole()
         puttsThisHole = 0
         play = HolePlay(hole: course.hole(holeIndex))
         trail = []
@@ -218,6 +223,7 @@ final class Game {
             if let u = newlyUnlocked { clubStyle = u }
         }
         phase = cards.count >= 9 ? .finished : .holeCard
+        if holeCounts { Leaderboard.shared.holeFinished(date: course.date, hole: cards.count - 1, strokes: n) }
     }
 
     // MARK: input
@@ -326,6 +332,7 @@ final class Game {
         lastSwing = club
         shotStart = play.ball.position
         play.strike(club: club, power: p, yaw: aimYaw)
+        if holeCounts { Leaderboard.shared.recordShot(club: club, power: p, yaw: aimYaw) }
         Haptics.strike(power: p, putt: club == .putter)
         if let sand = hole.theme.bunker, play.ball.lie == sand, club != .putter {
             puff = Puff(x: play.ball.position.x, z: play.ball.position.z, kind: .sand, t0: time)

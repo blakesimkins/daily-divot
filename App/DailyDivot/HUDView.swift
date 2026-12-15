@@ -209,7 +209,7 @@ struct ScoreCardView: View {
         let total = game.cards.reduce(0, +)
         VStack(alignment: .leading, spacing: 10) {
             if finished {
-                Text("Pinecrest Links · practice").font(.system(size: 14, weight: .black, design: .rounded)).foregroundStyle(Ink.muted)
+                Text("\(game.course.theme.name) · \(game.holeCounts ? "today's round" : "practice")").font(.system(size: 14, weight: .black, design: .rounded)).foregroundStyle(Ink.muted)
                 Text("Round complete").font(.system(size: 30, weight: .black, design: .rounded))
                 HStack(alignment: .lastTextBaseline, spacing: 14) {
                     Text(game.toParText).font(.system(size: 56, weight: .black, design: .rounded))
@@ -239,6 +239,9 @@ struct ScoreCardView: View {
                 }
             }
             ScoreGrid(cards: game.cards, pars: game.course.pars)
+            if game.worldID == "daily" {
+                StandingLine(date: game.course.date, counted: game.holeCounts)
+            }
             Button {
                 if finished { game.newRound() } else { game.nextHole() }
             } label: {

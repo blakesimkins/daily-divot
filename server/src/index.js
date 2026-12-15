@@ -1,0 +1,265 @@
+// Daily Divot leaderboard server: a Cloudflare Worker with a D1 database.
+// Players have a nickname and a secret token (no sign-up). Each hole is posted as the list of
+// shots, replayed here with the game's own physics, and only the replayed score is stored.
+import { replayHole, holeFor, dailyCourse, validShots } from './replay.js';
+
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+export default {
+  async fetch(req, env) {
+    if (req.method === 'OPTIONS') return new Response(null, { headers: cors() });
+    try {
+      return await route(req, env);
+    } catch (e) {
+      if (e instanceof HttpError) return json({ error: e.message }, e.status);
+      console.error(e);
+      return json({ error: 'server error' }, 500);
+    }
+  },
+};
+
+class HttpError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+const fail = (status, message) => { throw new HttpError(status, message); };
+
+async function route(req, env) {
+  const url = new URL(req.url);
+  const p = url.pathname.split('/').filter(Boolean);
+  const m = req.method;
+  const db = env.DB;
+
+  if (m === 'GET' && p.length === 0) return json({ ok: true, game: 'Dimple' });
+  if (m === 'GET' && p[0] === 'f' && p.length === 2) return invitePage(db, p[1]);
+  if (p[0] !== 'v1') fail(404, 'not found');
+
+  if (m === 'POST' && p[1] === 'players' && p.length === 2) {
+    const body = await readJson(req);
+    return json(await createPlayer(db, cleanName(body.name)), 201);
+  }
+
+  const me = await auth(req, db);
+  if (p[1] === 'me' && p.length === 2) {
+    if (m === 'PATCH') {
+      const body = await readJson(req);
+      me.name = cleanName(body.name);
+      await db.prepare('UPDATE players SET name = ? WHERE id = ?').bind(me.name, me.id).run();
+    } else if (m !== 'GET') fail(405, 'method not allowed');
+    const friends = await friendList(db, me.id);
+    return json({ id: me.id, name: me.name, code: me.code, friends });
+  }
+
+  if (p[1] === 'friends') {
+    if (m === 'POST' && p.length === 2) {
+      const body = await readJson(req);
+      const code = String(body.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const f = await db.prepare('SELECT id, name FROM players WHERE code = ?').bind(code).first();
+      if (!f) fail(404, 'no player with that code');
+      if (f.id === me.id) fail(400, "that's your own code");
+      const now = Date.now();
+      await db.batch([
+        db.prepare('INSERT OR IGNORE INTO friends (a, b, created) VALUES (?, ?, ?)').bind(me.id, f.id, now),
+        db.prepare('INSERT OR IGNORE INTO friends (a, b, created) VALUES (?, ?, ?)').bind(f.id, me.id, now),
+      ]);
+      return json({ friend: { id: f.id, name: f.name } }, 201);
+    }
+    if (m === 'DELETE' && p.length === 3) {
+      await db.prepare('DELETE FROM friends WHERE (a = ? AND b = ?) OR (a = ? AND b = ?)').bind(me.id, p[2], p[2], me.id).run();
+      return json({ ok: true });
+    }
+  }
+
+  if (m === 'PUT' && p[1] === 'rounds' && p.length === 4) {
+    const date = checkDate(p[2], false, env.OPEN_ALL_DAYS === '1');
+    const hole = Number(p[3]);
+    if (!Number.isInteger(hole) || hole < 1 || hole > 9) fail(400, 'hole must be 1-9');
+    const body = await readJson(req);
+    return json(await postHole(db, me, date, hole, body));
+  }
+
+  if (m === 'GET' && p[1] === 'leaderboard' && p.length === 3) {
+    const date = checkDate(p[2], true, env.OPEN_ALL_DAYS === '1');
+    const scope = url.searchParams.get('scope') === 'all' ? 'all' : 'friends';
+    return json(await leaderboard(db, me, date, scope));
+  }
+
+  fail(404, 'not found');
+}
+
+// ---------- players ----------
+
+function cleanName(raw) {
+  const name = String(raw ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e]/g, '').replace(/\s+/g, ' ').trim();
+  if (name.length < 1 || [...name].length > 16) fail(400, 'nickname must be 1-16 characters');
+  return name;
+}
+
+function randomString(n, chars) {
+  const bytes = crypto.getRandomValues(new Uint8Array(n));
+  return Array.from(bytes, b => chars[b % chars.length]).join('');
+}
+
+async function sha256(s) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  return Array.from(new Uint8Array(d), b => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function createPlayer(db, name) {
+  const token = randomString(40, 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789');
+  const hash = await sha256(token);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const id = randomString(12, 'abcdefghijkmnopqrstuvwxyz23456789');
+    const code = randomString(6, CODE_CHARS);
+    try {
+      await db.prepare('INSERT INTO players (id, token_hash, name, code, created) VALUES (?, ?, ?, ?, ?)').bind(id, hash, name, code, Date.now()).run();
+      return { id, token, name, code };
+    } catch (e) {
+      if (!String(e.message).includes('UNIQUE')) throw e;
+    }
+  }
+  fail(500, 'could not create player');
+}
+
+async function auth(req, db) {
+  const h = req.headers.get('Authorization') || '';
+  const token = h.startsWith('Bearer ') ? h.slice(7).trim() : '';
+  if (!token) fail(401, 'missing token');
+  const me = await db.prepare('SELECT id, name, code FROM players WHERE token_hash = ?').bind(await sha256(token)).first();
+  if (!me) fail(401, 'unknown token');
+  return me;
+}
+
+async function friendList(db, id) {
+  const { results } = await db.prepare('SELECT p.id, p.name FROM friends f JOIN players p ON p.id = f.b WHERE f.a = ? ORDER BY p.name').bind(id).all();
+  return results;
+}
+
+// ---------- rounds ----------
+
+/** Course days are the player's local date, so accept yesterday..tomorrow in UTC (every time zone). */
+function checkDate(s, anyPast = false, anyDay = false) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s || '')) fail(400, 'date must be YYYY-MM-DD');
+  const day = Date.parse(s + 'T00:00:00Z');
+  if (Number.isNaN(day)) fail(400, 'bad date');
+  if (anyDay) return s; // local tests only
+  const now = Date.now(), DAY = 864e5;
+  const todayUTC = Math.floor(now / DAY) * DAY;
+  if (day > todayUTC + DAY || (!anyPast && day < todayUTC - DAY)) fail(400, "that course isn't open");
+  return s;
+}
+
+async function postHole(db, me, date, hole, body) {
+  const shots = body.shots;
+  if (!validShots(shots)) fail(400, 'shots must be 1-10 [club, power, yaw] entries');
+  const shotsText = JSON.stringify(shots);
+  const existing = await db.prepare('SELECT strokes, shots FROM holes WHERE player = ? AND date = ? AND hole = ?').bind(me.id, date, hole).first();
+  if (existing) {
+    if (existing.shots !== shotsText) fail(409, 'that hole is already on the leaderboard');
+    return { hole, strokes: existing.strokes, round: await roundRow(db, me.id, date) };
+  }
+  const round = await roundRow(db, me.id, date);
+  if (hole !== round.thru + 1) fail(409, `next hole to post is ${round.thru + 1}`);
+
+  const res = replayHole(holeFor(date, hole - 1), shots);
+  if (res.error) fail(422, res.error);
+  if (body.strokes != null && body.strokes !== res.strokes) fail(422, `replay scored ${res.strokes}, not ${body.strokes}`);
+
+  const pars = dailyCourse(date).pars;
+  const thru = hole, strokes = round.strokes + res.strokes;
+  const toPar = strokes - pars.slice(0, thru).reduce((a, b) => a + b, 0);
+  const now = Date.now();
+  await db.batch([
+    db.prepare('INSERT INTO holes (player, date, hole, strokes, shots, created) VALUES (?, ?, ?, ?, ?, ?)').bind(me.id, date, hole, res.strokes, shotsText, now),
+    db.prepare('INSERT INTO rounds (player, date, thru, strokes, to_par, updated) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (player, date) DO UPDATE SET thru = excluded.thru, strokes = excluded.strokes, to_par = excluded.to_par, updated = excluded.updated')
+      .bind(me.id, date, thru, strokes, toPar, now),
+  ]);
+  return { hole, strokes: res.strokes, round: { thru, strokes, toPar } };
+}
+
+async function roundRow(db, id, date) {
+  const r = await db.prepare('SELECT thru, strokes, to_par FROM rounds WHERE player = ? AND date = ?').bind(id, date).first();
+  return r ? { thru: r.thru, strokes: r.strokes, toPar: r.to_par } : { thru: 0, strokes: 0, toPar: 0 };
+}
+
+// ---------- leaderboard ----------
+
+const byScore = (a, b) => a.toPar - b.toPar || b.thru - a.thru || a.updated - b.updated;
+
+function rank(rows) {
+  let prev = null, place = 0;
+  return rows.map((r, i) => {
+    if (!prev || r.toPar !== prev.toPar || r.thru !== prev.thru) place = i + 1;
+    prev = r;
+    return { ...r, rank: place };
+  });
+}
+
+async function leaderboard(db, me, date, scope) {
+  const pars = dailyCourse(date).pars;
+  const friendIds = new Set((await db.prepare('SELECT b FROM friends WHERE a = ?').bind(me.id).all()).results.map(r => r.b));
+  const shape = r => ({ id: r.player, name: r.name, thru: r.thru, strokes: r.strokes, toPar: r.to_par, done: r.thru === 9, me: r.player === me.id, friend: friendIds.has(r.player), updated: r.updated });
+
+  let rows, total;
+  if (scope === 'friends') {
+    const ids = [me.id, ...friendIds];
+    const q = `SELECT r.*, p.name FROM rounds r JOIN players p ON p.id = r.player WHERE r.date = ? AND r.player IN (${ids.map(() => '?').join(',')})`;
+    rows = rank((await db.prepare(q).bind(date, ...ids).all()).results.map(shape).sort(byScore));
+    total = rows.length;
+  } else {
+    const top = (await db.prepare('SELECT r.*, p.name FROM rounds r JOIN players p ON p.id = r.player WHERE r.date = ? ORDER BY r.to_par, r.thru DESC, r.updated LIMIT 100').bind(date).all()).results.map(shape);
+    rows = rank(top);
+    total = (await db.prepare('SELECT COUNT(*) AS n FROM rounds WHERE date = ?').bind(date).first()).n;
+    if (!rows.some(r => r.me)) {
+      const mine = await db.prepare('SELECT r.*, p.name FROM rounds r JOIN players p ON p.id = r.player WHERE r.date = ? AND r.player = ?').bind(date, me.id).first();
+      if (mine) {
+        const better = (await db.prepare('SELECT COUNT(*) AS n FROM rounds WHERE date = ? AND (to_par < ? OR (to_par = ? AND thru > ?))')
+          .bind(date, mine.to_par, mine.to_par, mine.thru).first()).n;
+        rows.push({ ...shape(mine), rank: better + 1 });
+      }
+    }
+  }
+
+  // "You're 3rd of 12 friends, 1 behind Sam": the next player above me.
+  const i = rows.findIndex(r => r.me);
+  let standing = null;
+  if (i >= 0) {
+    const mine = rows[i];
+    const ahead = rows.slice(0, i).reverse().find(r => r.rank < mine.rank);
+    standing = { rank: mine.rank, of: total, ahead: ahead ? { name: ahead.name, by: mine.toPar - ahead.toPar } : null };
+  }
+  return { date, scope, par: pars.reduce((a, b) => a + b, 0), pars, total, standing, rows: rows.map(({ updated, ...r }) => r) };
+}
+
+// ---------- invite page ----------
+
+async function invitePage(db, rawCode) {
+  const code = String(rawCode).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+  const f = await db.prepare('SELECT name FROM players WHERE code = ?').bind(code).first();
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const who = f ? esc(f.name) : 'A friend';
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${who} invited you to Dimple</title>
+<style>body{font-family:-apple-system,system-ui,sans-serif;background:#bfe8ff;color:#22163a;margin:0;display:grid;place-items:center;min-height:100vh;text-align:center}
+main{background:#fff;border-radius:24px;padding:32px 24px;margin:16px;max-width:360px;box-shadow:0 6px 0 #22163a}
+h1{font-size:24px;margin:0 0 8px}.code{font-size:40px;font-weight:800;letter-spacing:6px;margin:16px 0}
+a.btn{display:block;background:#ff4d6d;color:#fff;font-weight:800;text-decoration:none;padding:16px;border-radius:16px;margin-top:16px}</style></head>
+<body><main><h1>${who} wants you on their Dimple leaderboard</h1>
+<p>A new nine-hole course every day. Same course for everyone.</p>
+${f ? `<div class="code">${esc(code)}</div><a class="btn" href="dailydivot://friend/${esc(code)}">Open in Dimple</a><p>Or open the app, tap the leaderboard, then Add friend and type the code.</p>` : '<p>That invite code was not found.</p>'}
+</main></body></html>`;
+  return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', ...cors() } });
+}
+
+// ---------- helpers ----------
+
+async function readJson(req) {
+  try { return await req.json(); } catch { fail(400, 'body must be JSON'); }
+}
+
+function cors() {
+  return { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS', 'Access-Control-Allow-Headers': 'Authorization,Content-Type' };
+}
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json', ...cors() } });
+}
