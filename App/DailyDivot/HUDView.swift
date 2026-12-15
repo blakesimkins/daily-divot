@@ -94,9 +94,9 @@ struct HUDView: View {
         if game.isPulling {
             VStack(spacing: 0) {
                 Text("\(game.powerYards)").font(.system(size: 30, weight: .black, design: .rounded))
-                Text(game.powerIsRoll ? "YDS ROLL" : "YDS CARRY").font(.system(size: 11, weight: .heavy, design: .rounded))
+                Text(game.powerIsRoll ? "YDS ROLL" : "CARRY · \(game.powerApex) HIGH").font(.system(size: 11, weight: .heavy, design: .rounded))
             }
-            .frame(width: 112, height: 56)
+            .frame(width: 124, height: 56)
             .pill(radius: 20)
         } else {
             VStack(spacing: 0) {

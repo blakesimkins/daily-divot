@@ -36,6 +36,8 @@ final class Game {
     private(set) var power = 0.0
     private(set) var powerYards = 0
     private(set) var powerIsRoll = false
+    /// Peak height of the shot being pulled, in yards (0 for putts).
+    private(set) var powerApex = 0
     var overview = false
     private(set) var showHint = !UserDefaults.standard.bool(forKey: "dd.hinted")
 
@@ -208,6 +210,8 @@ final class Game {
             let e = Shots.estimate(hole, ball, club: club, power: a.power)
             powerYards = e.yards
             powerIsRoll = e.isRoll
+            let v = Shots.launchVelocity(hole, ball, club: club, power: a.power, yaw: 0)
+            powerApex = e.isRoll ? 0 : Int((v.y * v.y / (2 * hole.gravity)).rounded())
         } else {
             powerYards = 0
         }
