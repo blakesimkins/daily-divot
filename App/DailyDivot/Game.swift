@@ -92,8 +92,9 @@ final class Game {
         var w = UserDefaults.standard.string(forKey: "dd.world") ?? "daily"
         if let i = args.firstIndex(of: "-world"), i + 1 < args.count { w = args[i + 1] }
         worldID = w
-        course = Game.makeCourse(w)
-        play = HolePlay(hole: course.hole(0))
+        let c = Game.makeCourse(w)
+        course = c
+        play = HolePlay(hole: c.hole(0))
         startHole()
     }
 
