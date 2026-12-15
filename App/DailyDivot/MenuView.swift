@@ -46,17 +46,34 @@ struct MenuView: View {
                         ForEach(BallStyle.allCases) { style in
                             Button { game.ballStyle = style } label: {
                                 VStack(spacing: 6) {
-                                    BallSwatch(style: style)
+                                    DesignSwatch(design: style.design)
                                         .frame(width: 52, height: 52)
-                                        .overlay(Circle().stroke(game.ballStyle == style ? Ink.yellow : .clear, lineWidth: 4).padding(-6))
+                                        .overlay(Circle().stroke(!game.usingCustom && game.ballStyle == style ? Ink.yellow : .clear, lineWidth: 4).padding(-6))
                                     Text(style.name).font(.system(size: 13, weight: .heavy, design: .rounded))
                                 }
                                 .frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.plain)
                         }
+                        // The player's own ball.
+                        Button { game.useCustomDesign(game.customDesign) } label: {
+                            VStack(spacing: 6) {
+                                DesignSwatch(design: game.customDesign)
+                                    .frame(width: 52, height: 52)
+                                    .overlay(Circle().stroke(game.usingCustom ? Ink.yellow : .clear, lineWidth: 4).padding(-6))
+                                Text("Yours").font(.system(size: 13, weight: .heavy, design: .rounded))
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.plain)
                     }
                     .padding(.vertical, 6)
+                    NavigationLink {
+                        BallMakerView(game: game)
+                    } label: {
+                        Label("Make your own ball", systemImage: "paintbrush.pointed.fill")
+                            .font(.system(size: 16, weight: .heavy, design: .rounded))
+                    }
                 }
                 Section("How to play") {
                     Text("Put your finger anywhere and pull down. Let go to swing. Pull further for more power.")
@@ -164,19 +181,6 @@ extension MenuView {
             if on { Image(systemName: "checkmark.circle.fill").foregroundStyle(Ink.ink) }
         }
         .contentShape(Rectangle())
-    }
-}
-
-struct BallSwatch: View {
-    let style: BallStyle
-    var body: some View {
-        let c = style.colors
-        Circle()
-            .fill(Color(hex: c.body))
-            .overlay(DimpleDots())
-            .overlay { if let line = c.stripe { Rectangle().fill(Color(hex: line)).frame(height: 4) } }
-            .clipShape(Circle())
-            .overlay(Circle().stroke(.black.opacity(0.12), lineWidth: 1))
     }
 }
 

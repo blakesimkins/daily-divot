@@ -31,7 +31,22 @@ final class Game {
     var club: Club { choice.club(hole, ball) }
     /// The player's ball look, remembered between launches.
     var ballStyle: BallStyle = BallStyle(rawValue: UserDefaults.standard.string(forKey: "dd.ball") ?? "") ?? .classic {
-        didSet { UserDefaults.standard.set(ballStyle.rawValue, forKey: "dd.ball") }
+        didSet { usingCustom = false; UserDefaults.standard.set(ballStyle.rawValue, forKey: "dd.ball") }
+    }
+    /// The player's own ball from the ball maker, remembered between launches.
+    private(set) var customDesign: BallDesign = {
+        if let d = UserDefaults.standard.data(forKey: "dd.ballCustom"), let v = try? JSONDecoder().decode(BallDesign.self, from: d) { return v }
+        return BallDesign(body: "#3a86ff", accent: "#ffd23f", pattern: .band)
+    }()
+    private(set) var usingCustom = UserDefaults.standard.string(forKey: "dd.ball") == "custom"
+    /// What the ball looks like right now: a preset, or the player's own.
+    var ballDesign: BallDesign { usingCustom ? customDesign : ballStyle.design }
+
+    func useCustomDesign(_ d: BallDesign) {
+        customDesign = d
+        if let data = try? JSONEncoder().encode(d) { UserDefaults.standard.set(data, forKey: "dd.ballCustom") }
+        usingCustom = true
+        UserDefaults.standard.set("custom", forKey: "dd.ball")
     }
     /// A celebration to show (confetti), replaced by each new one.
     private(set) var celebration: Celebration?

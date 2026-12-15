@@ -74,6 +74,35 @@ enum BallTexture {
                        provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 
+    private static var cache: (BallDesign, TextureResource)?
+
+    /// A dimpled ball material with the design's colours and pattern painted on.
+    static func material(_ design: BallDesign) -> RealityKit.Material {
+        if design.pattern == .plain { return material(design.body) }
+        var tex: TextureResource?
+        if let c = cache, c.0 == design { tex = c.1 } else {
+            func rgb(_ hex: String) -> SIMD3<Float> {
+                var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+                UIColor(hex: hex).getRed(&r, green: &g, blue: &b, alpha: &a)
+                return [Float(r), Float(g), Float(b)]
+            }
+            let body = rgb(design.body), accent = rgb(design.accent)
+            tex = image { i, j in
+                let phi = (Float(j) + 0.5) / Float(h) * .pi, th = (Float(i) + 0.5) / Float(w) * 2 * .pi
+                let x = sin(phi) * cos(th), y = cos(phi), z = sin(phi) * sin(th)
+                let c = (design.isAccent(x, y, z) ? accent : body) * (1 - 0.2 * depth[j * w + i])
+                return (UInt8(min(255, c.x * 255)), UInt8(min(255, c.y * 255)), UInt8(min(255, c.z * 255)))
+            }.flatMap { try? TextureResource(image: $0, options: .init(semantic: .color)) }
+            if let tex { cache = (design, tex) }
+        }
+        var m = PhysicallyBasedMaterial()
+        if let tex { m.baseColor = .init(tint: .white, texture: .init(tex)) } else { m.baseColor = .init(tint: UIColor(hex: design.body)) }
+        if let normal { m.normal = .init(texture: .init(normal)) }
+        m.roughness = 0.55
+        m.metallic = 0.0
+        return m
+    }
+
     /// A dimpled ball material in the given colour.
     static func material(_ hex: String) -> RealityKit.Material {
         var m = PhysicallyBasedMaterial()

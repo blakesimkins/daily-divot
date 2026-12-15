@@ -16,7 +16,7 @@ final class SceneRig {
 
     private let ball: ModelEntity
     private let stripe: ModelEntity
-    private var appliedStyle: BallStyle?
+    private var appliedDesign: BallDesign?
     private let ballRing: ModelEntity
     private let landRing: ModelEntity
     private var dots: [ModelEntity] = []
@@ -160,12 +160,10 @@ final class SceneRig {
         let dt = min(0.05, rawDt)
         let H = g.hole
         if builtVersion != g.holeVersion { rebuild(g) }
-        if appliedStyle != g.ballStyle {
-            appliedStyle = g.ballStyle
-            let c = g.ballStyle.colors
-            ball.model?.materials = [BallTexture.material(c.body)]
-            stripe.isEnabled = c.stripe != nil
-            if let line = c.stripe { stripe.model?.materials = [WorldBuilder.matte(line)] }
+        if appliedDesign != g.ballDesign {
+            appliedDesign = g.ballDesign
+            ball.model?.materials = [BallTexture.material(g.ballDesign)]
+            stripe.isEnabled = false   // patterns are painted on the ball now
         }
 
         // Ball.
