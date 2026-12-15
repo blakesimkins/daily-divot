@@ -238,7 +238,7 @@ struct ScoreGrid: View {
     var body: some View {
         Grid(horizontalSpacing: 0, verticalSpacing: 0) {
             GridRow {
-                cell("Hole", header: true)
+                cell("#", header: true)
                 ForEach(0..<9, id: \.self) { cell("\($0 + 1)", header: true) }
             }
             GridRow {
@@ -265,6 +265,8 @@ struct ScoreGrid: View {
 
     private func cell(_ s: String, header: Bool = false) -> some View {
         Text(s)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
             .frame(maxWidth: .infinity, minHeight: 28)
             .background(header ? Color(hex: "#f1e8d6") : .clear)
             .border(Ink.ink, width: 1)
@@ -368,7 +370,7 @@ struct ClubPick: View {
     var body: some View {
         let on = game.choice == choice
         // Tucked away while you pull back, so nothing covers the shot.
-        let ready = game.phase == .aiming && !game.isPulling
+        let ready = game.phase == .aiming && !game.isPulling && !game.inIntro
         // Picked: raised. Others: lower. While the ball flies or you swing: all tucked down.
         let drop: CGFloat = !ready ? 130 : (on ? 46 : 88)
         Button {
