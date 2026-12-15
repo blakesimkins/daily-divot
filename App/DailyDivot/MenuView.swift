@@ -151,7 +151,7 @@ struct BallSwatch: View {
             .overlay(DimpleDots())
             .overlay { if let line = c.stripe { Rectangle().fill(Color(hex: line)).frame(height: 4) } }
             .clipShape(Circle())
-            .overlay(Circle().stroke(Ink.ink, lineWidth: 3))
+            .overlay(Circle().stroke(.black.opacity(0.12), lineWidth: 1))
     }
 }
 

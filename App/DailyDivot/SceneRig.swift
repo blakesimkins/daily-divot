@@ -60,7 +60,6 @@ final class SceneRig {
         stripe = ModelEntity(mesh: .generateCylinder(height: 0.07, radius: 0.452), materials: [WorldBuilder.matte("#ff4d4d")])
         stripe.orientation = simd_quatf(angle: .pi / 2, axis: [1, 0, 0])
         ball.addChild(stripe)
-        ball.addChild(WorldBuilder.hull(.generateSphere(radius: 0.45), scale: 0.53 / 0.45))
         root.addChild(ball)
 
         ballRing = ModelEntity(mesh: WorldBuilder.ringMesh(inner: 0.8, outer: 1.1, segments: 28), materials: [WorldBuilder.bright(UIColor(hex: "#ffd23f"))])
