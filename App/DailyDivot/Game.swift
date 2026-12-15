@@ -18,7 +18,17 @@ final class Game {
     private(set) var holeIndex = 0
     private(set) var cards: [Int] = []
     private(set) var play: HolePlay
-    var club: Club = .driver
+    /// The club button the player picked. The game has three: driver, iron and putter.
+    private(set) var choice: ClubChoice = .driver
+    /// The DivotCore club actually swung. Close to the pin (or in a bunker) the iron
+    /// hits DivotCore's high-lofted wedge shot, so it climbs higher and stops sooner.
+    var club: Club { choice.club(hole, ball) }
+    /// The player's ball look, remembered between launches.
+    var ballStyle: BallStyle = BallStyle(rawValue: UserDefaults.standard.string(forKey: "dd.ball") ?? "") ?? .classic {
+        didSet { UserDefaults.standard.set(ballStyle.rawValue, forKey: "dd.ball") }
+    }
+    /// A celebration to show (confetti), replaced by each new one.
+    private(set) var celebration: Celebration?
     private(set) var aimYaw = 0.0
     private(set) var phase: Phase = .aiming
     private(set) var toast: Toast?
@@ -45,6 +55,9 @@ final class Game {
     @ObservationIgnored private(set) var time = 0.0
     @ObservationIgnored private var toastT = 0.0
     @ObservationIgnored private var drag: Drag?
+    @ObservationIgnored private var lastSwing: Club = .driver
+    @ObservationIgnored private var shotStart = Vec3.zero
+    private var shotLength: Double { hypot(play.ball.position.x - shotStart.x, play.ball.position.z - shotStart.z) }
     @ObservationIgnored var screenSize = CGSize(width: 390, height: 844)
     /// Bumped when a new hole needs its world built.
     private(set) var holeVersion = 0
@@ -85,7 +98,8 @@ final class Game {
         holedT = 0
         pickUpT = 0
         aimYaw = Shots.suggestedYaw(hole, ball)
-        club = Shots.suggestedClub(hole, ball)
+        choice = ClubChoice(Shots.suggestedClub(hole, ball))
+        celebration = nil
         overview = false
         introT = 2.4
         inIntro = true
@@ -115,9 +129,9 @@ final class Game {
 
     // MARK: input
 
-    func selectClub(_ c: Club) {
+    func selectClub(_ c: ClubChoice) {
         guard phase == .aiming else { return }
-        club = c
+        choice = c
     }
 
     func toggleOverview() {
@@ -198,6 +212,8 @@ final class Game {
 
     private func shoot(_ p: Double) {
         guard !play.finished else { return }
+        lastSwing = club
+        shotStart = play.ball.position
         play.strike(club: club, power: p, yaw: aimYaw)
         trail = []
         tAcc = 0
@@ -283,6 +299,11 @@ final class Game {
         if ev.outcome == .holed {
             let n = play.strokes
             showToast(n == 1 ? "Hole in one!" : Game.scoreName(n - hole.par), "\(n) \(n == 1 ? "stroke" : "strokes")")
+            let d = n - hole.par
+            if n == 1 { celebrate(.ace) }
+            else if d <= -2 { celebrate(.eagle) }
+            else if d == -1 { celebrate(.birdie) }
+            else if !ev.tapIn && lastSwing != .putter && shotLength >= 15 { celebrate(.great) }   // chip-in
             phase = .holing
             holedT = 1.6
             let p = play.ball.position
@@ -297,10 +318,20 @@ final class Game {
             return
         }
         if outcome == .rest {
-            showToast("\(ev.yards) yds", "\(ev.yardsToPin) yds to the pin")
+            if !ev.penalty && lastSwing != .putter && ev.yards >= 40 && ev.yardsToPin <= 8 {
+                showToast("Great shot!", "\(ev.yards) yds · \(ev.yardsToPin) to the pin")
+                celebrate(.great)
+            } else {
+                showToast("\(ev.yards) yds", "\(ev.yardsToPin) yds to the pin")
+            }
         }
         pendingAim = 0.5
-        club = Shots.suggestedClub(hole, ball)
+        choice = ClubChoice(Shots.suggestedClub(hole, ball))
+    }
+
+    private func celebrate(_ kind: Celebration.Kind) {
+        celebration = Celebration(kind: kind)
+        Haptics.celebrate(big: kind != .great)
     }
 
     private func showToast(_ a: String, _ b: String) {
@@ -341,4 +372,74 @@ final class Game {
     }
 
     var windSpeed: Double { hypot(hole.wind.x, hole.wind.z) }
+}
+
+/// The three club buttons.
+enum ClubChoice: CaseIterable, Hashable {
+    case driver, iron, putter
+
+    init(_ c: Club) {
+        switch c {
+        case .driver: self = .driver
+        case .iron, .wedge: self = .iron
+        case .putter: self = .putter
+        }
+    }
+
+    var name: String {
+        switch self {
+        case .driver: return "Driver"
+        case .iron: return "Iron"
+        case .putter: return "Putter"
+        }
+    }
+
+    /// The DivotCore club this button swings from here. Inside 90 yards of the pin, or from a
+    /// bunker, the iron uses the high wedge flight, the same split the game's own club suggestion uses.
+    func club(_ H: Hole, _ ball: Ball) -> Club {
+        switch self {
+        case .driver: return .driver
+        case .putter: return .putter
+        case .iron:
+            if let bunker = H.theme.bunker, ball.lie == bunker { return .wedge }
+            let d = hypot(H.cup.x - ball.position.x, H.cup.z - ball.position.z)
+            return d <= 90 ? .wedge : .iron
+        }
+    }
+}
+
+struct Celebration: Equatable {
+    enum Kind { case great, birdie, eagle, ace }
+    var kind: Kind
+    var id = UUID()
+}
+
+/// Ball looks the player can pick in the menu. Cosmetic only: physics never changes.
+enum BallStyle: String, CaseIterable, Identifiable {
+    case classic, sunshine, flamingo, midnight, mint, lava
+
+    var id: String { rawValue }
+
+    var name: String {
+        switch self {
+        case .classic: return "Classic"
+        case .sunshine: return "Sunshine"
+        case .flamingo: return "Flamingo"
+        case .midnight: return "Midnight"
+        case .mint: return "Mint"
+        case .lava: return "Lava"
+        }
+    }
+
+    /// Body and stripe colours.
+    var colors: (body: String, stripe: String) {
+        switch self {
+        case .classic: return ("#ffffff", "#ff4d4d")
+        case .sunshine: return ("#ffd23f", "#ff7a00")
+        case .flamingo: return ("#ff8fb8", "#ffffff")
+        case .midnight: return ("#22163a", "#ffd23f")
+        case .mint: return ("#7be0c3", "#22163a")
+        case .lava: return ("#ff5a1f", "#3a1a1a")
+        }
+    }
 }

@@ -21,12 +21,29 @@ struct MenuView: View {
                     .padding(.vertical, 4)
                     Button("Start the round again") { game.newRound(); dismiss() }
                 }
+                Section("Your ball") {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 12) {
+                        ForEach(BallStyle.allCases) { style in
+                            Button { game.ballStyle = style } label: {
+                                VStack(spacing: 6) {
+                                    BallSwatch(style: style)
+                                        .frame(width: 52, height: 52)
+                                        .overlay(Circle().stroke(game.ballStyle == style ? Ink.yellow : .clear, lineWidth: 4).padding(-6))
+                                    Text(style.name).font(.system(size: 13, weight: .heavy, design: .rounded))
+                                }
+                                .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.vertical, 6)
+                }
                 Section("How to play") {
                     Text("Put your finger anywhere and pull down. Let go to swing. Pull further for more power.")
                     Text("Pull a little left to aim right, and a little right to aim left. Swipe sideways to turn.")
                     Text("The yellow arc and ring show where the ball will land, before wind and bounces.")
                     Text("Slide back to where you started and let go to cancel.")
-                    Text("Driver goes far and low, iron is the middle club, wedge goes high and stops fast, putter rolls.")
+                    Text("Driver goes far and low. The iron flies high, and close to the pin it lofts even higher so it stops fast. The putter rolls.")
                 }
                 .font(.system(size: 15, weight: .medium, design: .rounded))
                 Section {
@@ -112,5 +129,18 @@ enum EngineCheck {
             }
             return .done(ok: ok, total: total, firstMismatch: first)
         }.value
+    }
+}
+
+/// A flat picture of a ball style for the menu.
+struct BallSwatch: View {
+    let style: BallStyle
+    var body: some View {
+        let c = style.colors
+        Circle()
+            .fill(Color(hex: c.body))
+            .overlay(Rectangle().fill(Color(hex: c.stripe)).frame(height: 10))
+            .clipShape(Circle())
+            .overlay(Circle().stroke(Ink.ink, lineWidth: 3))
     }
 }

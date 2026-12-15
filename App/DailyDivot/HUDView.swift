@@ -12,6 +12,12 @@ struct HUDView: View {
                 Color(hex: "#22163a").opacity(0.28).ignoresSafeArea()
                 ScoreCardView(game: game)
                     .padding(16)
+                if let c = game.celebration, c.kind != .great {
+                    ConfettiView(celebration: c, delay: 0)
+                        .id(c.id)
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                }
             } else {
                 playHUD
             }
@@ -50,6 +56,13 @@ struct HUDView: View {
                     .allowsHitTesting(false)
             }
 
+            if let c = game.celebration {
+                ConfettiView(celebration: c)
+                    .id(c.id)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+            }
+
             if game.isPulling {
                 PowerMeter(power: game.power, yards: game.powerYards)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
@@ -59,80 +72,109 @@ struct HUDView: View {
         }
     }
 
+    /// Hole on the left, score on the right, pin and wind in the true centre.
     private var topBar: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("\(game.holeIndex + 1)").outlined(size: 46)
-                    Text("PAR \(game.hole.par)").outlined(size: 18, stroke: 2.5)
-                }
+        ZStack(alignment: .top) {
+            HStack(alignment: .top) {
+                StatBlock(value: "\(game.holeIndex + 1)", caption: "PAR \(game.hole.par)", alignment: .leading)
+                Spacer()
+                StatBlock(value: game.toParText, caption: "\(game.strokes) \(game.strokes == 1 ? "SHOT" : "SHOTS")", alignment: .trailing)
+            }
+            VStack(spacing: 8) {
+                centerPill
                 windPill
             }
-            Spacer()
-            VStack(spacing: 6) {
-                if game.isPulling {
-                    VStack(spacing: 2) {
-                        Text("\(game.powerYards)").font(.system(size: 34, weight: .black, design: .rounded))
-                        Text(game.powerIsRoll ? "yds roll" : "yds carry").font(.system(size: 12, weight: .heavy, design: .rounded))
-                    }
-                    .padding(.horizontal, 12).padding(.vertical, 4)
-                    .pill()
-                } else if game.phase == .aiming {
-                    Text("Pin \(game.yardsToPin) yds")
-                        .font(.system(size: 16, weight: .black, design: .rounded))
-                        .padding(.horizontal, 12).padding(.vertical, 6)
-                        .pill()
-                }
-            }
-            .padding(.top, 8)
-            Spacer()
-            VStack(alignment: .trailing, spacing: 0) {
-                Text(game.toParText).outlined(size: 46)
-                Text("\(game.strokes) \(game.strokes == 1 ? "shot" : "shots")").outlined(size: 18, stroke: 2.5)
-            }
+            .padding(.top, 6)
         }
         .allowsHitTesting(false)
+    }
+
+    @ViewBuilder private var centerPill: some View {
+        if game.isPulling {
+            VStack(spacing: 0) {
+                Text("\(game.powerYards)").font(.system(size: 30, weight: .black, design: .rounded))
+                Text(game.powerIsRoll ? "YDS ROLL" : "YDS CARRY").font(.system(size: 11, weight: .heavy, design: .rounded))
+            }
+            .frame(width: 112, height: 56)
+            .pill()
+        } else {
+            VStack(spacing: 0) {
+                Text("\(game.yardsToPin)").font(.system(size: 30, weight: .black, design: .rounded))
+                Text("YDS TO PIN").font(.system(size: 11, weight: .heavy, design: .rounded))
+            }
+            .frame(width: 112, height: 56)
+            .pill()
+            .opacity(game.phase == .aiming ? 1 : 0)
+        }
     }
 
     private var windPill: some View {
         HStack(spacing: 6) {
             if game.windSpeed > 0.3 {
                 Image(systemName: "arrow.up")
-                    .font(.system(size: 15, weight: .black))
+                    .font(.system(size: 13, weight: .black))
                     .rotationEffect(.degrees(game.windAngle))
                 Text("\(Game.mph(game.windSpeed)) MPH")
             } else {
                 Text("NO WIND")
             }
         }
-        .font(.system(size: 16, weight: .black, design: .rounded))
-        .padding(.horizontal, 14).padding(.vertical, 5)
-        .pill(radius: 999)
+        .font(.system(size: 14, weight: .black, design: .rounded))
+        .frame(width: 112, height: 30)
+        .pill(radius: 15)
     }
 
+    /// Menu and flag buttons the same size at each end, three equal club buttons between.
     private var bottomBar: some View {
-        HStack(alignment: .bottom, spacing: 6) {
+        HStack(alignment: .center, spacing: 8) {
             RoundButton(system: "house.fill", on: false) { showMenu = true }
-            Spacer(minLength: 0)
-            ForEach(Club.allCases, id: \.self) { c in
-                Button { game.selectClub(c) } label: {
-                    VStack(spacing: 3) {
-                        Text(c.name).font(.system(size: 15, weight: .black, design: .rounded))
-                        Text(c.carryLabel).font(.system(size: 11, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted)
-                    }
-                    .frame(maxWidth: 70, minHeight: 50)
-                    .background(game.club == c ? Ink.yellow : Ink.card, in: RoundedRectangle(cornerRadius: 14))
-                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.ink, lineWidth: 3))
-                    .foregroundStyle(Ink.ink)
-                    .offset(y: game.club == c ? 2 : 0)
+            HStack(spacing: 8) {
+                ForEach(ClubChoice.allCases, id: \.self) { c in
+                    clubButton(c)
                 }
-                .buttonStyle(.plain)
-                .disabled(game.phase != .aiming)
-                .opacity(game.phase == .aiming ? 1 : 0.5)
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity)
             RoundButton(system: "flag.fill", on: game.overview) { game.toggleOverview() }
         }
+    }
+
+    private func clubButton(_ c: ClubChoice) -> some View {
+        let on = game.choice == c
+        let high = c == .iron && game.club == .wedge
+        let sub: String = switch c {
+        case .driver: "~180"
+        case .iron: high ? "high" : "~130"
+        case .putter: "roll"
+        }
+        return Button { game.selectClub(c) } label: {
+            VStack(spacing: 2) {
+                Text(c.name).font(.system(size: 16, weight: .black, design: .rounded))
+                Text(sub).font(.system(size: 11, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted)
+            }
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .background(on ? Ink.yellow : Ink.card, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.ink, lineWidth: 3))
+            .foregroundStyle(Ink.ink)
+            .offset(y: on ? 2 : 0)
+        }
+        .buttonStyle(.plain)
+        .disabled(game.phase != .aiming)
+        .opacity(game.phase == .aiming ? 1 : 0.5)
+    }
+}
+
+/// A big outlined number with a small caption under it (hole number, score).
+struct StatBlock: View {
+    let value: String
+    let caption: String
+    let alignment: HorizontalAlignment
+
+    var body: some View {
+        VStack(alignment: alignment, spacing: 0) {
+            Text(value).outlined(size: 44)
+            Text(caption).outlined(size: 15, stroke: 2.5)
+        }
+        .frame(width: 96, alignment: alignment == .leading ? .leading : .trailing)
     }
 }
 

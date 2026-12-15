@@ -15,6 +15,8 @@ final class SceneRig {
     private var builtVersion = -1
 
     private let ball: ModelEntity
+    private let stripe: ModelEntity
+    private var appliedStyle: BallStyle?
     private let ballRing: ModelEntity
     private let landRing: ModelEntity
     private var dots: [ModelEntity] = []
@@ -46,7 +48,7 @@ final class SceneRig {
         root.addChild(sun)
 
         ball = ModelEntity(mesh: .generateSphere(radius: 0.45), materials: [SimpleMaterial(color: .white, roughness: 0.6, isMetallic: false)])
-        let stripe = ModelEntity(mesh: .generateCylinder(height: 0.2, radius: 0.455), materials: [WorldBuilder.matte("#ff4d4d")])
+        stripe = ModelEntity(mesh: .generateCylinder(height: 0.2, radius: 0.455), materials: [WorldBuilder.matte("#ff4d4d")])
         stripe.orientation = simd_quatf(angle: .pi / 2, axis: [1, 0, 0])
         ball.addChild(stripe)
         root.addChild(ball)
@@ -96,6 +98,12 @@ final class SceneRig {
         let dt = min(0.05, rawDt)
         let H = g.hole
         if builtVersion != g.holeVersion { rebuild(g) }
+        if appliedStyle != g.ballStyle {
+            appliedStyle = g.ballStyle
+            let c = g.ballStyle.colors
+            ball.model?.materials = [SimpleMaterial(color: UIColor(hex: c.body), roughness: 0.6, isMetallic: false)]
+            stripe.model?.materials = [WorldBuilder.matte(c.stripe)]
+        }
 
         // Ball.
         let b = g.ballDraw
