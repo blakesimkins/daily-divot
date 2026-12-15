@@ -66,8 +66,9 @@ struct HUDView: View {
 
             if game.isPulling {
                 PowerMeter(power: game.power, yards: game.powerYards)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-                    .padding(.trailing, 14)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .padding(.trailing, 16)
+                    .padding(.bottom, 230)
                     .allowsHitTesting(false)
             }
         }
@@ -90,23 +91,14 @@ struct HUDView: View {
         .allowsHitTesting(false)
     }
 
-    @ViewBuilder private var centerPill: some View {
-        if game.isPulling {
-            VStack(spacing: 0) {
-                Text("\(game.powerYards)").font(.system(size: 30, weight: .black, design: .rounded))
-                Text(game.powerIsRoll ? "YDS ROLL" : "CARRY · \(game.powerApex) HIGH").font(.system(size: 11, weight: .heavy, design: .rounded))
-            }
-            .frame(width: 124, height: 56)
-            .pill(radius: 20)
-        } else {
-            VStack(spacing: 0) {
-                Text("\(game.yardsToPin)").font(.system(size: 30, weight: .black, design: .rounded))
-                Text("YDS TO PIN").font(.system(size: 11, weight: .heavy, design: .rounded))
-            }
-            .frame(width: 112, height: 56)
-            .pill(radius: 20)
-            .opacity(game.phase == .aiming ? 1 : 0)
+    private var centerPill: some View {
+        VStack(spacing: 0) {
+            Text("\(game.yardsToPin)").font(.system(size: 30, weight: .black, design: .rounded))
+            Text("YDS TO PIN").font(.system(size: 11, weight: .heavy, design: .rounded))
         }
+        .frame(width: 112, height: 56)
+        .pill(radius: 20)
+        .opacity(game.phase == .aiming ? 1 : 0)
     }
 
     private var windPill: some View {
@@ -158,18 +150,24 @@ struct ToastView: View {
 struct PowerMeter: View {
     let power: Double
     let yards: Int
+    private let height: CGFloat = 340
     var body: some View {
-        GeometryReader { geo in
+        HStack(alignment: .bottom, spacing: 10) {
+            // The distance rides up beside the fill.
+            Text("\(yards) yd")
+                .outlined(size: 34, stroke: 2.5)
+                .fixedSize()
+                .offset(y: -height * power + 20)
             ZStack(alignment: .bottom) {
-                LinearGradient(colors: [Color(hex: "#5fd35f"), Color(hex: "#ffe14d"), Color(hex: "#ff5a3c")], startPoint: .bottom, endPoint: .top)
-                Rectangle().fill(Ink.card.opacity(0.82))
-                    .frame(height: geo.size.height * (1 - power))
-                    .frame(maxHeight: .infinity, alignment: .top)
+                Capsule().fill(Color.white.opacity(0.9))
+                LinearGradient(colors: [Color(hex: "#7fdc7a"), Color(hex: "#f7d84a"), Color(hex: "#f08a3c"), Color(hex: "#e2463a")], startPoint: .bottom, endPoint: .top)
+                    .frame(height: height)
+                    .mask(alignment: .bottom) { Capsule().frame(height: max(14, height * power)) }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Ink.ink, lineWidth: 3))
+            .frame(width: 14, height: height)
+            .overlay(Capsule().stroke(Ink.ink, lineWidth: 2.5))
         }
-        .frame(width: 22, height: 280)
+        .animation(.easeOut(duration: 0.08), value: power)
     }
 }
 

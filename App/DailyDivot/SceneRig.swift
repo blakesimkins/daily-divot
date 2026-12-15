@@ -35,7 +35,7 @@ final class SceneRig {
     private var arcShown = false
     private var arcReveal = 1.0
     /// The ball is drawn at this fraction of its physics size.
-    private static let ballLook = 0.72
+    private static let ballLook = 0.62
     /// How far the drawn arc leans over to the side, so its height shows from straight behind.
 
 
@@ -70,9 +70,11 @@ final class SceneRig {
         ballRing = ModelEntity(mesh: WorldBuilder.ringMesh(inner: 0.8, outer: 1.1, segments: 28), materials: [WorldBuilder.bright(UIColor(hex: "#ffd23f"))])
         root.addChild(ballRing)
 
-        landRing = ModelEntity(mesh: WorldBuilder.ringMesh(inner: 1.5, outer: 2.1), materials: [WorldBuilder.bright(.white)])
-        let landOutline = ModelEntity(mesh: WorldBuilder.ringMesh(inner: 2.1, outer: 2.45), materials: [WorldBuilder.bright(UIColor(hex: "#22163a"))])
-        landRing.addChild(landOutline)
+        // The landing spot: a plain, soft white mark on the grass. No rings, no outline.
+        var markMat = UnlitMaterial(applyPostProcessToneMap: false)
+        markMat.color = .init(tint: .white)
+        markMat.blending = .transparent(opacity: .init(floatLiteral: 0.75))
+        landRing = ModelEntity(mesh: WorldBuilder.ringMesh(inner: 0, outer: 1.6, segments: 40), materials: [markMat])
         landRing.isEnabled = false
         root.addChild(landRing)
 
@@ -92,7 +94,7 @@ final class SceneRig {
         // ink edges. Rebuilt when the aim or the camera moves.
         var tubeMat = UnlitMaterial(applyPostProcessToneMap: false)
         tubeMat.color = .init(tint: .white)
-        tubeMat.blending = .transparent(opacity: .init(floatLiteral: 0.32))
+        tubeMat.blending = .transparent(opacity: .init(floatLiteral: 0.4))
         var edgeMat = UnlitMaterial(applyPostProcessToneMap: false)
         edgeMat.color = .init(tint: UIColor(hex: SurfaceColor.ink))
         edgeMat.blending = .transparent(opacity: .init(floatLiteral: 0.18))
@@ -173,7 +175,7 @@ final class SceneRig {
         updateCamera(g, H, dt: dt)
 
         let aiming = g.phase == .aiming && !g.overview && g.introT <= 0
-        ballRing.isEnabled = g.phase == .aiming && !g.isDragging
+        ballRing.isEnabled = false   // kept simple: just the ball
         ballRing.position = f3(b.x, b.y - Ball.radius + 0.08, b.z)
         ballRing.scale = SIMD3(repeating: Float((1 + 0.12 * sin(g.time * 5)) * 0.58))
 
@@ -186,7 +188,7 @@ final class SceneRig {
             let k = i * step
             // Skip beads right next to the camera: up close they look huge and cover the HUD.
             let nearCamera = k < tr.count && simd_distance(SIMD3<Double>(tr[k].x, tr[k].y, tr[k].z), camPos) < 10
-            bead.isEnabled = showTrail && k < tr.count && !nearCamera
+            bead.isEnabled = false && showTrail && k < tr.count && !nearCamera   // no trail: the ball flies alone
             if bead.isEnabled { bead.position = f3(tr[k].x, tr[k].y, tr[k].z) }
         }
 
@@ -218,21 +220,22 @@ final class SceneRig {
                 // A faint, true arc seen straight down the line, drawn out from the ball as it appears.
                 let n = max(2, Int((Double(arcPoints.count) * arcReveal).rounded()))
                 let pts = Array(arcPoints.prefix(n))
-                let half = pts.map { q in min(0.6, 0.15 + simd_distance(SIMD3<Double>(q.x, q.y, q.z), camPos) * 0.004) }
+                // A thin, faint line.
+                let half = pts.map { q in min(0.3, 0.06 + simd_distance(SIMD3<Double>(q.x, q.y, q.z), camPos) * 0.0018) }
                 if let m = Self.ribbonMesh(pts, half: half, cam: camPos, from: 0, to: 0.62) { arcTube.model?.mesh = m }
                 if let m = Self.ribbonMesh(pts, half: half, cam: camPos, from: 0.62, to: 1, edges: true) { arcEdge.model?.mesh = m }
             }
             arcTube.isEnabled = arcPoints.count > 3
-            arcEdge.isEnabled = arcTube.isEnabled
+            arcEdge.isEnabled = false
             arcDown.isEnabled = false
             if let land = arcLand {
                 landRing.isEnabled = true
                 // A white ring flat on the grass, lifted a touch so small rises don't cut into it.
                 landRing.position = f3(land.x, surfaceY(g, land.x, land.z) + 0.35, land.z)
                 landRing.orientation = simd_quatf(angle: 0, axis: [0, 1, 0])
-                landRing.scale = SIMD3(repeating: Float((1.4 + arcDist / 30) * (1 + 0.05 * sin(g.time * 5))))
+                landRing.scale = SIMD3(repeating: Float(1 + arcDist / 45))
                 let ms = 0.5 + arcDist * 0.009
-                landMark.isEnabled = arcReveal >= 1
+                landMark.isEnabled = false
                 landMark.scale = SIMD3(repeating: Float(ms))
                 landMark.position = f3(land.x, surfaceY(g, land.x, land.z) + 1.2 + ms * 1.2 + 0.25 * sin(g.time * 3), land.z)
                 // Roll-out estimate: the driver runs out most, the high iron shot hardly at all.
@@ -241,12 +244,12 @@ final class SceneRig {
                 for (i, dot) in rollDots.enumerated() {
                     let s = 2.5 + (roll - 2.5) * Double(i + 1) / Double(rollDots.count + 1)
                     let x = land.x + fx * s, z = land.z + fz * s
-                    dot.isEnabled = roll > 4
+                    dot.isEnabled = false
                     dot.position = f3(x, groundY(g, x, z) + 0.15, z)
                     dot.scale = SIMD3(Float(1 + arcDist / 40), Float(0.5), Float(1 + arcDist / 40))
                 }
                 let sx = land.x + fx * roll, sz = land.z + fz * roll
-                stopDot.isEnabled = roll > 4
+                stopDot.isEnabled = false
                 stopDot.position = f3(sx, groundY(g, sx, sz) + 0.2, sz)
                 let ss = Float(1 + arcDist / 70)
                 stopDot.scale = [ss, ss * 0.6, ss]

@@ -203,8 +203,9 @@ final class Game {
 
     private func updateAim() {
         let a = aimCalc()
-        let notch = Int(a.power * 4), oldNotch = Int(power * 4)
-        if notch > oldNotch && a.power > 0 { Haptics.powerNotch(full: notch >= 4) }
+        // A light tick every tenth of power while pulling back, a firmer one at full.
+        let notch = Int(a.power * 10), oldNotch = Int(power * 10)
+        if notch != oldNotch && a.power > 0 { Haptics.powerNotch(full: notch >= 10) }
         power = a.power
         if a.power > 0 {
             let e = Shots.estimate(hole, ball, club: club, power: a.power)

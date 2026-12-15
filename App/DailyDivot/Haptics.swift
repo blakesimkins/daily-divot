@@ -31,7 +31,7 @@ enum Haptics {
     /// A faint notch as the pull passes each quarter of full power, a firmer one at full.
     static func powerNotch(full: Bool) {
         guard enabled else { return }
-        UIImpactFeedbackGenerator(style: full ? .medium : .light).impactOccurred(intensity: full ? 0.8 : 0.35)
+        UIImpactFeedbackGenerator(style: full ? .medium : .light).impactOccurred(intensity: full ? 0.8 : 0.3)
     }
 
     static func strike(power: Double, putt: Bool) {
