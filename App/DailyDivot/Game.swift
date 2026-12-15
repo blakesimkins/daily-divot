@@ -197,7 +197,7 @@ final class Game {
             let d = n - hole.par
             if d == -1 { stats.birdies += 1 }
             if n == 1 || d <= -2 { stats.eagles += 1 }
-            if cards.count == 9 { stats.rounds += 1 }
+            if cards.count == 9 { stats.rounds += 1; Reminders.shared.askAfterFirstRound() }
             stats.save()
             newlyUnlocked = ClubStyle.allCases.first { $0.unlocked(stats) && !before.contains($0) }
             if let u = newlyUnlocked { clubStyle = u }

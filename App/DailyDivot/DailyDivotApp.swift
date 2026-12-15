@@ -7,6 +7,7 @@ struct DailyDivotApp: App {
             RootView()
                 .statusBarHidden()
                 .persistentSystemOverlays(.hidden)
+                .task { Reminders.shared.schedule() }
         }
     }
 }

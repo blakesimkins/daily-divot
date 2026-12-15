@@ -75,6 +75,17 @@ struct MenuView: View {
                             .font(.system(size: 16, weight: .heavy, design: .rounded))
                     }
                 }
+                Section("Daily reminder") {
+                    Toggle("Remind me when the new course is ready", isOn: Bindable(Reminders.shared).enabled)
+                    if Reminders.shared.enabled {
+                        DatePicker("Time", selection: Bindable(Reminders.shared).time, displayedComponents: .hourAndMinute)
+                    }
+                    if Reminders.shared.denied {
+                        Text("Notifications are off for Daily Divot. Turn them on in the iPhone's Settings app.")
+                            .font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(.secondary)
+                    }
+                }
+                .font(.system(size: 16, weight: .heavy, design: .rounded))
                 Section("Your clubs") {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 14) {
                         ForEach(ClubStyle.allCases) { style in
