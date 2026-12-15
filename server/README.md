@@ -51,5 +51,6 @@ npm run db:init
 npm run deploy
 ```
 
-Replaying a hole takes about 5 ms of CPU on average and up to ~30 ms, over the Workers free
-plan's 10 ms limit, so this needs the Workers Paid plan ($5 a month).
+Replaying a hole takes about 5 ms of CPU on average and occasionally up to ~30 ms. The Workers free
+plan allows 10 ms per request but tolerates occasional overruns, and the app retries a post that gets
+cut off (error 1102). If cut-offs become common, Workers Paid ($5 a month) with `limits.cpu_ms` fixes it.

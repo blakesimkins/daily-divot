@@ -7,7 +7,8 @@
   "d1_databases": [
     // database_id comes from `npx wrangler d1 create daily-divot`.
     { "binding": "DB", "database_name": "daily-divot", "database_id": "REPLACE_WITH_D1_ID" }
-  ],
-  // Replaying a hole can take 5-30 ms of CPU, more than the free plan's 10 ms, so this needs Workers Paid.
-  "limits": { "cpu_ms": 1000 }
+  ]
+  // Replaying a hole usually takes 1-8 ms of CPU, now and then up to ~30 ms. The free plan allows 10 ms
+  // with some room for occasional overruns; a cut-off post is retried by the app. On Workers Paid,
+  // add "limits": { "cpu_ms": 1000 } to remove the risk.
 }
