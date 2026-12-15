@@ -189,9 +189,9 @@ enum WorldBuilder {
         backdrop(H, world: world, D: D)
 
         // Cup, pin and flag.
-        let cup = ModelEntity(mesh: .generateCylinder(height: 0.06, radius: 1.35), materials: [matte("#f4f1e6")])
+        let cup = ModelEntity(mesh: .generateCylinder(height: 0.06, radius: 0.85), materials: [matte("#f4f1e6")])
         world.addChild(at(cup, H.cup.x, H.cup.y + 0.03, H.cup.z))
-        let hole = ModelEntity(mesh: .generateCylinder(height: 0.08, radius: 1.1), materials: [bright(UIColor(hex: "#3a3150"))])
+        let hole = ModelEntity(mesh: .generateCylinder(height: 0.08, radius: 0.7)   // real-golf ratio to the drawn ball, materials: [bright(UIColor(hex: "#3a3150"))])
         world.addChild(at(hole, H.cup.x, H.cup.y + 0.04, H.cup.z))
         let pole = at(cylinder(0.12, 9, "#ffffff"), H.cup.x, H.cup.y + 4.5, H.cup.z)
         world.addChild(pole)
