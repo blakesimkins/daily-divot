@@ -398,7 +398,7 @@ final class Game {
                 showToast("Great shot!", "\(ev.yards) yds · \(ev.yardsToPin) to the pin")
                 celebrate(.great)
             } else {
-                showToast("\(ev.yards) yds", "\(ev.yardsToPin) yds to the pin")
+                // Routine shots get no pop-up: the pill already shows yards to the pin.
             }
         }
         pendingAim = 0.5

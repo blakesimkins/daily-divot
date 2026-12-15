@@ -120,7 +120,7 @@ enum WorldBuilder {
     // MARK: world
 
     /// Builds everything that belongs to one hole: ground, water, props, cup and flag.
-    static func build(_ H: Hole) -> (world: Entity, pole: Entity, flag: Entity, props: [Entity]) {
+    static func build(_ H: Hole) -> (world: Entity, pole: Entity, flag: Entity, props: [Entity], shells: [Entity]) {
         let th = H.theme
         let world = Entity()
         world.name = "world"
@@ -156,7 +156,9 @@ enum WorldBuilder {
             world.addChild(at(m, b.x, b.base - 1.2, b.z))
         }
 
-        // Obstacles.
+        // Obstacles. Each outline shell is also handed back, so it can be hidden when the camera
+        // gets inside it (from inside, a shell would draw as a solid dark wall).
+        var shells: [Entity] = []
         for o in H.boxes {
             let g = Entity()
             g.position = SIMD3(Float(o.x), Float(o.y), Float(o.z))
@@ -168,9 +170,11 @@ enum WorldBuilder {
             // Thin ink outline, same as every other object in the Cartoon + Clay look.
             if o.kind != "rock" {
                 let t = 0.22
-                let e = hull(.generateBox(width: 1, height: 1, depth: 1), scale: 1)
-                e.scale = SIMD3(Float(o.hx * 2 + t * 2), Float(o.hy * 2 + t * 2), Float(o.hz * 2 + t * 2))
+                // Unit shape of half-size 1, scaled to the box plus the outline width.
+                let e = hull(.generateBox(width: 2, height: 2, depth: 2), scale: 1)
+                e.scale = SIMD3(Float(o.hx + t), Float(o.hy + t), Float(o.hz + t))
                 g.addChild(e)
+                shells.append(e)
             }
             if o.green {
                 let lx = H.cup.x - o.x, lz = H.cup.z - o.z, c = cos(o.yaw), s = sin(o.yaw)
@@ -187,9 +191,10 @@ enum WorldBuilder {
             g.position = c.position
             c.position = .zero
             g.addChild(c)
-            let outline = hull(.generateCylinder(height: Float(h), radius: Float(o.r)), scale: 1)
-            outline.scale = SIMD3(Float((o.r + 0.22) / o.r), Float((h + 0.3) / h), Float((o.r + 0.22) / o.r))
+            let outline = hull(.generateCylinder(height: 2, radius: 1), scale: 1)
+            outline.scale = SIMD3(Float(o.r + 0.22), Float(h / 2 + 0.15), Float(o.r + 0.22))
             g.addChild(outline)
+            shells.append(outline)
             world.addChild(g)
             props.append(g)
         }
@@ -223,7 +228,7 @@ enum WorldBuilder {
         for s in [-1.0, 1.0] {
             world.addChild(at(sphere(0.3, "#ff5a5f"), H.tee.x + Rt.x * 4 * s, H.tee.y + 0.2, H.tee.z + Rt.z * 4 * s))
         }
-        return (world, pole, flag, props)
+        return (world, pole, flag, props, shells)
     }
 
     static func dir(_ a: Vec3, _ b: Vec3) -> (x: Double, z: Double) {

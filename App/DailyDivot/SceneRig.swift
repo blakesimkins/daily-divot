@@ -29,6 +29,7 @@ final class SceneRig {
     private let landMark = Entity()
     private let ballShadow: ModelEntity
     private var trailBeads: [ModelEntity] = []
+    private var shells: [Entity] = []
     private var props: [(entity: Entity, x: Double, z: Double, r: Double, fade: Double)] = []
     private var arcPoints: [Vec3] = []
     private var arcLand: Vec3?
@@ -66,6 +67,7 @@ final class SceneRig {
         stripe = ModelEntity(mesh: .generateCylinder(height: 0.07, radius: 0.452), materials: [WorldBuilder.matte("#ff4d4d")])
         stripe.orientation = simd_quatf(angle: .pi / 2, axis: [1, 0, 0])
         ball.addChild(stripe)
+        ball.components.set(DynamicLightShadowComponent(castsShadow: false))
         root.addChild(ball)
 
         ballRing = ModelEntity(mesh: WorldBuilder.ringMesh(inner: 0.8, outer: 1.1, segments: 28), materials: [WorldBuilder.bright(UIColor(hex: "#ffd23f"))])
@@ -304,6 +306,7 @@ final class SceneRig {
         }
 
         fadeProps(g, ball: b, dt: dt)
+        hideShellsAroundCamera()
 
         // Flag pops up when the ball is close, like a caddie pulling the pin.
         if let pole, let flag {
@@ -335,6 +338,7 @@ final class SceneRig {
             let s = Double(e.scale.x)
             return (e, Double(e.position.x), Double(e.position.z), max(1.5, 3.2 * s), 1.0)
         }
+        shells = built.shells
         builtVersion = g.holeVersion
         pinUp = 0
         let o = overviewPose(g.hole)
@@ -358,12 +362,24 @@ final class SceneRig {
             let near = hypot(pr.x - ax, pr.z - az) < pr.r + 6
             let blocks = (t > -0.05 && t < 1.05 && d < pr.r + 2.5) || near
             let target = (blocks && !g.overview) ? 0.0 : 1.0
-            let f = pr.fade + (target - pr.fade) * min(1, dt * 6)
+            let f = pr.fade + (target - pr.fade) * min(1, dt * 10)
             if abs(f - pr.fade) > 0.002 || (f < 1 && target == 1) {
                 props[i].fade = abs(f - target) < 0.01 ? target : f
                 pr.entity.components.set(OpacityComponent(opacity: Float(props[i].fade)))
                 pr.entity.isEnabled = props[i].fade > 0.02
             }
+        }
+    }
+
+    /// An outline shell is drawn from the inside, so with the camera inside one (or just at its
+    /// edge) it would fill the view with ink. Hide any shell the camera is in or very near.
+    private func hideShellsAroundCamera() {
+        let c = SIMD3<Float>(Float(camPos.x), Float(camPos.y), Float(camPos.z))
+        for e in shells {
+            // Shells are unit shapes of half-size 1, so in their own space "inside" is within 1.
+            let local = e.convert(position: c, from: nil)
+            let inside = abs(local.x) < 1.35 && abs(local.y) < 1.35 && abs(local.z) < 1.35
+            e.isEnabled = !inside
         }
     }
 
