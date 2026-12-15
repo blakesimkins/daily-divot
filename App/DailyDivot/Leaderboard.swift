@@ -18,6 +18,7 @@ final class Leaderboard {
         if let i = args.firstIndex(of: "-leaderboard"), i + 1 < args.count { return URL(string: args[i + 1]) }
         return nil
     }()
+    static let testServer = ProcessInfo.processInfo.arguments.contains("-leaderboard")
 
     struct Player: Codable, Equatable { var id: String; var name: String; var code: String }
     struct Friend: Codable, Identifiable, Hashable { var id: String; var name: String }

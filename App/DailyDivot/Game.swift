@@ -154,7 +154,8 @@ final class Game {
 
     private func startHole() {
         newlyUnlocked = nil
-        holeCounts = worldID == "daily" && !autoplay && Leaderboard.shared.counts(date: course.date, hole: holeIndex)
+        // Autoplay only posts when pointed at a test server (-leaderboard URL).
+        holeCounts = worldID == "daily" && (!autoplay || Leaderboard.testServer) && Leaderboard.shared.counts(date: course.date, hole: holeIndex)
         Leaderboard.shared.startHole()
         puttsThisHole = 0
         play = HolePlay(hole: course.hole(holeIndex))
