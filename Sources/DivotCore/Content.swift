@@ -33,9 +33,9 @@ public enum Club: Int, CaseIterable, Codable, Sendable {
 
     public var name: String { ["Driver", "Iron", "Wedge", "Putter"][rawValue] }
     /// Launch speed at full power, in yards per second, at normal gravity.
-    public var speed: Double { [95, 60, 41, 26][rawValue] }
+    public var speed: Double { [84, 56, 41, 26][rawValue] }
     /// Launch angle in degrees.
-    public var loft: Double { [13, 26, 50, 0][rawValue] }
+    public var loft: Double { [18, 33, 50, 0][rawValue] }
     /// Backspin that bleeds speed on the first hard bounces.
     public var spin: Double { [0.08, 0.3, 0.6, 0][rawValue] }
     public var carryLabel: String { ["~180", "~130", "~75", "roll"][rawValue] }

@@ -43,7 +43,7 @@ struct MenuView: View {
                     Text("Pull a little left to aim right, and a little right to aim left. Swipe sideways to turn.")
                     Text("The yellow arc and ring show where the ball will land, before wind and bounces.")
                     Text("Slide back to where you started and let go to cancel.")
-                    Text("Driver goes far and low. The iron flies high, and close to the pin it lofts even higher so it stops fast. The putter rolls.")
+                    Text("Driver goes far. The iron flies high, and close to the pin it lofts even higher so it stops fast. The putter rolls.")
                 }
                 .font(.system(size: 15, weight: .medium, design: .rounded))
                 Section {
