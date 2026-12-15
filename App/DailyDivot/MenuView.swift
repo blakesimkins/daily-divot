@@ -78,7 +78,7 @@ struct MenuView: View {
                 Section("How to play") {
                     Text("Put your finger anywhere and pull down. Let go to swing. Pull further for more power.")
                     Text("Pull a little left to aim right, and a little right to aim left. Swipe sideways to turn.")
-                    Text("The white arc shows the flight, the ring where it lands and the dots how far it rolls, before wind and bounces.")
+                    Text("The faint line shows the flight and the white mark shows where it lands, before wind and bounces. The meter on the right shows your power.")
                     Text("Slide back to where you started and let go to cancel.")
                     Text("Driver goes far. The iron flies high, and close to the pin it lofts even higher so it stops fast. The putter rolls.")
                 }

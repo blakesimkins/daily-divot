@@ -28,6 +28,11 @@ struct BallDesign: Codable, Equatable {
     static let palette = ["#ffffff", "#ffd23f", "#ff9f1c", "#ff5a1f", "#ff4f6e", "#ff8fb8",
                           "#c39bff", "#3a86ff", "#4fc3f7", "#7be0c3", "#78db6a", "#22163a"]
 
+    static func colorName(_ hex: String) -> String {
+        let names = ["White", "Sunshine", "Orange", "Lava", "Coral", "Pink", "Lilac", "Blue", "Sky", "Mint", "Grass", "Midnight"]
+        return palette.firstIndex(of: hex).map { names[$0] } ?? "Custom colour"
+    }
+
     /// Is the point on the ball at unit direction (x, y, z) the accent colour?
     func isAccent(_ x: Float, _ y: Float, _ z: Float) -> Bool {
         switch pattern {
@@ -69,7 +74,7 @@ struct DesignSwatch: View {
             let r = min(size.width, size.height) / 2
             let cx = size.width / 2, cy = size.height / 2
             // Draw the front half of the ball: each pixel's direction on the sphere, coloured by pattern.
-            let step: CGFloat = max(1, r / 40)
+            let step: CGFloat = max(0.5, r / 90)
             let body = Color(hex: design.body), accent = Color(hex: design.accent)
             var y: CGFloat = -r
             while y < r {
@@ -88,10 +93,14 @@ struct DesignSwatch: View {
                 }
                 y += step
             }
-            // Soft shading and a highlight so it looks round.
+            // Shading toward the lower right, a soft glow top left and a small shine, so it reads as round.
             let circle = Path(ellipseIn: CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2))
-            ctx.fill(circle, with: .radialGradient(Gradient(colors: [.white.opacity(0.35), .clear, .black.opacity(0.22)]),
-                                                    center: CGPoint(x: cx - r * 0.35, y: cy - r * 0.4), startRadius: 0, endRadius: r * 1.6))
+            ctx.fill(circle, with: .radialGradient(Gradient(stops: [.init(color: .white.opacity(0.28), location: 0),
+                                                                    .init(color: .clear, location: 0.45),
+                                                                    .init(color: .black.opacity(0.32), location: 1)]),
+                                                    center: CGPoint(x: cx - r * 0.38, y: cy - r * 0.42), startRadius: 0, endRadius: r * 1.75))
+            let shine = Path(ellipseIn: CGRect(x: cx - r * 0.55, y: cy - r * 0.62, width: r * 0.36, height: r * 0.24))
+            ctx.fill(shine, with: .color(.white.opacity(0.55)))
         }
         .overlay(DimpleDots().clipShape(Circle()))
         .clipShape(Circle())
@@ -181,7 +190,7 @@ struct BallMakerView: View {
                         .overlay(Circle().stroke(value.wrappedValue == hex ? Ink.ink : .clear, lineWidth: 3).padding(-4))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(hex)
+                .accessibilityLabel(BallDesign.colorName(hex))
             }
             // Any other colour.
             ColorPicker("", selection: Binding(

@@ -88,9 +88,17 @@ enum BallTexture {
             }
             let body = rgb(design.body), accent = rgb(design.accent)
             tex = image { i, j in
-                let phi = (Float(j) + 0.5) / Float(h) * .pi, th = (Float(i) + 0.5) / Float(w) * 2 * .pi
-                let x = sin(phi) * cos(th), y = cos(phi), z = sin(phi) * sin(th)
-                let c = (design.isAccent(x, y, z) ? accent : body) * (1 - 0.2 * depth[j * w + i])
+                // 3 x 3 samples per texel, so pattern edges come out smooth rather than stepped.
+                var k: Float = 0
+                for sj in 0..<3 {
+                    for si in 0..<3 {
+                        let phi = (Float(j) + (Float(sj) + 0.5) / 3) / Float(h) * .pi
+                        let th = (Float(i) + (Float(si) + 0.5) / 3) / Float(w) * 2 * .pi
+                        if design.isAccent(sin(phi) * cos(th), cos(phi), sin(phi) * sin(th)) { k += 1 }
+                    }
+                }
+                k /= 9
+                let c = (body + (accent - body) * k) * (1 - 0.2 * depth[j * w + i])
                 return (UInt8(min(255, c.x * 255)), UInt8(min(255, c.y * 255)), UInt8(min(255, c.z * 255)))
             }.flatMap { try? TextureResource(image: $0, options: .init(semantic: .color)) }
             if let tex { cache = (design, tex) }
