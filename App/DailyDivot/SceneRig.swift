@@ -176,8 +176,8 @@ final class SceneRig {
                 arcPoints = arc.points
                 arcLand = arc.land
                 arcDist = arc.land.map { hypot($0.x - b.x, $0.z - b.z) } ?? 0
-                // Start a little ahead of the ball so the tube doesn't sit on top of it.
-                let pts = Array(arcPoints.dropFirst(2))
+                // Start just off the ball so the tube joins it.
+                let pts = Array(arcPoints.dropFirst(1))
                 let radii = pts.map { q in min(0.6, 0.16 + simd_distance(SIMD3<Double>(q.x, q.y, q.z), camPos) * 0.0038) }
                 if let m = Self.tubeMesh(pts, radii: radii, grow: 1) { arcTube.model?.mesh = m }
                 if let m = Self.tubeMesh(pts, radii: radii, grow: 1.4) { arcEdge.model?.mesh = m }
