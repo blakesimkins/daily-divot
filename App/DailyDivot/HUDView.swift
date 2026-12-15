@@ -220,6 +220,9 @@ struct ScoreCardView: View {
                 Text(n == 1 ? "Hole in one!" : n >= HolePlay.maxStrokes ? "Picked up" : Game.scoreName(n - par))
                     .font(.system(size: 30, weight: .black, design: .rounded))
                 Text("\(n) \(n == 1 ? "stroke" : "strokes") · total \(game.toParText)").font(.system(size: 16, weight: .black, design: .rounded))
+                if n < HolePlay.maxStrokes, let q = Quips.card(n - par, hole: game.cards.count) {
+                    Text(q).font(.system(size: 15, weight: .heavy, design: .rounded).italic()).foregroundStyle(Ink.muted)
+                }
             }
             if let u = game.newlyUnlocked {
                 HStack(spacing: 10) {
@@ -435,7 +438,10 @@ struct ComicPop: View {
                 .frame(width: 230, height: 150)
                 .background(Starburst(points: 14).fill(Ink.ink).frame(width: 230, height: 150).offset(x: 5, y: 7))
             Text(comic.word)
-                .font(.system(size: 44, weight: .black, design: .rounded).italic())
+                .font(.system(size: comic.word.count > 12 ? 24 : comic.word.count > 8 ? 34 : 44, weight: .black, design: .rounded).italic())
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 170)
+                .minimumScaleFactor(0.6)
                 .foregroundStyle(Color(hex: comic.color))
                 .shadow(color: Ink.ink, radius: 0, x: 3, y: 4)
                 .shadow(color: Ink.ink, radius: 0, x: -1.5, y: -1.5)
