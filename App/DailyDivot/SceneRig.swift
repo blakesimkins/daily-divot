@@ -31,6 +31,8 @@ final class SceneRig {
     private var arcPoints: [Vec3] = []
     private var arcLand: Vec3?
     private var ribbonCam = SIMD3<Double>.zero
+    /// true: the flight path lies flat on the grass. false: an upright ribbon in the air.
+    private static let flatArc = true
 
     private var camPos = SIMD3<Double>(0, 60, -80)
     private var camLook = SIMD3<Double>(0, 0, 0)
@@ -194,6 +196,13 @@ final class SceneRig {
             // Face the ribbon at the camera; only rebuild when the camera has actually moved.
             if simd_distance(ribbonCam, camPos) > 0.05 {
                 ribbonCam = camPos
+                if Self.flatArc {
+                    // The flight's path laid on the grass, from the ball to the landing ring.
+                    let pts = arcPoints.map { q in Vec3(q.x, groundY(g, q.x, q.z) + 0.18, q.z) }
+                    let half = pts.map { q in min(1.0, 0.28 + simd_distance(SIMD3<Double>(q.x, q.y, q.z), camPos) * 0.005) }
+                    if let m = Self.ribbonMesh(pts, half: half, cam: camPos, from: 0, to: 0.62, flat: true) { arcTube.model?.mesh = m }
+                    if let m = Self.ribbonMesh(pts, half: half, cam: camPos, from: 0.62, to: 1, edges: true, flat: true) { arcEdge.model?.mesh = m }
+                } else {
                 let pts = arcPoints
                 let half = pts.map { q in min(0.6, 0.14 + simd_distance(SIMD3<Double>(q.x, q.y, q.z), camPos) * 0.0038) }
                 let apex = pts.indices.max(by: { pts[$0].y < pts[$1].y }) ?? 0
@@ -201,10 +210,11 @@ final class SceneRig {
                 if let m = Self.ribbonMesh(up.map { pts[$0] }, half: up.map { half[$0] }, cam: camPos, from: 0, to: 0.62) { arcTube.model?.mesh = m }
                 if let m = Self.ribbonMesh(down.map { pts[$0] }, half: down.map { half[$0] }, cam: camPos, from: 0, to: 0.62) { arcDown.model?.mesh = m }
                 if let m = Self.ribbonMesh(pts, half: half, cam: camPos, from: 0.62, to: 1, edges: true) { arcEdge.model?.mesh = m }
+                }
             }
             arcTube.isEnabled = arcPoints.count > 3
             arcEdge.isEnabled = arcTube.isEnabled
-            arcDown.isEnabled = arcTube.isEnabled
+            arcDown.isEnabled = arcTube.isEnabled && !Self.flatArc
             if let land = arcLand {
                 landRing.isEnabled = true
                 landRing.position = f3(land.x, land.y + 0.2, land.z)
@@ -418,7 +428,7 @@ final class SceneRig {
     /// A flat strip along a path, turned to face the camera. `from`/`to` pick a band across the
     /// width (0 = centre line, 1 = outer edge): the white body is 0...0.72, the ink edges 0.72...1
     /// on both sides.
-    private static func ribbonMesh(_ pts: [Vec3], half: [Double], cam: SIMD3<Double>, from: Double, to: Double, edges: Bool = false) -> MeshResource? {
+    private static func ribbonMesh(_ pts: [Vec3], half: [Double], cam: SIMD3<Double>, from: Double, to: Double, edges: Bool = false, flat: Bool = false) -> MeshResource? {
         guard pts.count > 2 else { return nil }
         var pos: [SIMD3<Float>] = [], idx: [UInt32] = []
         var sides: [SIMD3<Double>] = []
@@ -426,7 +436,7 @@ final class SceneRig {
             let a = pts[max(0, i - 1)], c = pts[min(pts.count - 1, i + 1)]
             let t = SIMD3<Double>(c.x - a.x, c.y - a.y, c.z - a.z)
             let p = SIMD3<Double>(pts[i].x, pts[i].y, pts[i].z)
-            var sd = simd_cross(t, cam - p)
+            var sd = flat ? simd_cross(t, [0, 1, 0]) : simd_cross(t, cam - p)
             if simd_length(sd) < 1e-6 { sd = sides.last ?? [1, 0, 0] }
             sides.append(simd_normalize(sd))
         }
