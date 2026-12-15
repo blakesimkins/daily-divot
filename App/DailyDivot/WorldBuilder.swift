@@ -6,9 +6,9 @@ import DivotCore
 enum SurfaceColor {
     static let hex: [Surface: String] = [
         .fair: "#78db6a", .rough: "#4caa5c", .sand: "#ffe399", .green: "#a8f088",
-        .wood: "#c4874e", .bounce: "#ff6b8b", .ice: "#e2f8ff", .snow: "#ffffff",
+        .wood: "#c4874e", .bounce: "#ff6b8b", .ice: "#b5def3", .snow: "#ffffff",
         .roof: "#8a8ea3", .turf: "#7be06a", .carpet: "#e0734f", .counter: "#f4f1ea",
-        .rock: "#6a5866", .ash: "#9a8183", .moon: "#d8d5e4", .dust: "#aaa5bd",
+        .rock: "#6a5866", .ash: "#9a8183", .moon: "#aeabbd", .dust: "#8c889c",
         .metal: "#b4bccc", .rug: "#6fd0a8", .floor: "#b77a4b", .oob: "#4caa5c",
     ]
     static func of(_ s: Surface) -> String { hex[s] ?? "#78db6a" }

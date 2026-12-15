@@ -441,7 +441,7 @@ struct ComicPop: View {
                 .frame(width: 230, height: 150)
                 .background(Starburst(points: 14).fill(Ink.ink).frame(width: 230, height: 150).offset(x: 5, y: 7))
             Text(comic.word)
-                .font(.system(size: comic.word.count > 12 ? 24 : comic.word.count > 8 ? 34 : 44, weight: .black, design: .rounded).italic())
+                .font(.system(size: comic.word.contains(" ") ? 30 : comic.word.count > 8 ? 34 : 44, weight: .black, design: .rounded).italic())
                 .multilineTextAlignment(.center)
                 // A single word always stays on one line (shrinks to fit); phrases may wrap.
                 .lineLimit(comic.word.contains(" ") ? 2 : 1)

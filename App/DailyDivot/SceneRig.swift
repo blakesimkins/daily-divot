@@ -482,12 +482,22 @@ final class SceneRig {
     /// Aim marks are white, except on snow and ice where white vanishes: there they're ink.
     private var aimTint = UIColor.white
     private func applyAimTint(_ g: Game) {
-        let c = g.hole.theme.id == "glacier" ? UIColor(hex: "#2b2541") : UIColor.white
+        let pale = ["glacier", "moon"].contains(g.hole.theme.id)
+        let c = pale ? UIColor(hex: "#2b2541") : UIColor.white
         guard c != aimTint else { return }
         aimTint = c
+        // Ink marks are drawn more solid than white ones, or they look grey and faint.
+        let opacity: [ObjectIdentifier: (Float, Float)] = [ObjectIdentifier(landRing): (0.75, 0.9), ObjectIdentifier(arcTube): (0.4, 0.75)]
         for e in [landRing, arcTube] + dots {
             guard var mats = e.model?.materials else { continue }
-            for i in mats.indices { if var m = mats[i] as? UnlitMaterial { m.color = .init(tint: c); mats[i] = m } }
+            let o = opacity[ObjectIdentifier(e)] ?? (0.7, 0.9)
+            for i in mats.indices {
+                if var m = mats[i] as? UnlitMaterial {
+                    m.color = .init(tint: c)
+                    m.blending = .transparent(opacity: .init(floatLiteral: pale ? o.1 : o.0))
+                    mats[i] = m
+                }
+            }
             e.model?.materials = mats
         }
     }

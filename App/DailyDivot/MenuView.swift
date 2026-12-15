@@ -47,9 +47,6 @@ struct MenuView: View {
                 }
                 .font(.system(size: 16, weight: .semibold, design: .rounded))
                 Section("Worlds") {
-                    Button { game.playWorld("daily"); dismiss() } label: {
-                        worldRow("Today's world", Themes.forDate(CourseDate.today()).name, on: game.worldID == "daily")
-                    }
                     ForEach(Themes.all, id: \.id) { th in
                         Button { game.playWorld(th.id); dismiss() } label: {
                             worldRow(th.name, th.blurb, on: game.worldID == th.id)
