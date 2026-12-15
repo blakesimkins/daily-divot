@@ -11,12 +11,12 @@ import DivotCore
 final class Leaderboard {
     static let shared = Leaderboard()
 
-    /// The deployed Worker (set once it's online). Nil turns the leaderboard off: nothing is shown or sent.
-    /// For testing, launch with `-leaderboard http://<mac>:8787` to use a local `npm run dev` server.
+    /// The live Worker (server/ in this repo, on Blake's Cloudflare account). Nil would turn the leaderboard off.
+    /// For testing, launch with `-leaderboard http://localhost:8787` to use a local `npm run dev` server instead.
     static let server: URL? = {
         let args = ProcessInfo.processInfo.arguments
         if let i = args.firstIndex(of: "-leaderboard"), i + 1 < args.count { return URL(string: args[i + 1]) }
-        return nil
+        return URL(string: "https://daily-divot.blakesimkins.workers.dev")
     }()
     static let testServer = ProcessInfo.processInfo.arguments.contains("-leaderboard")
 
