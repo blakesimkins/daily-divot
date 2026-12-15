@@ -253,7 +253,7 @@ final class SceneRig {
             } else {
                 // A little further back and looking a little nearer than the web game, so the ball sits
                 // higher on screen, clear of the club rack.
-                let D = clubDistance(g), back = 15 + D * 0.04, h = 8.5 + D * 0.03, L = max(8, (h / 0.231 - back) * 0.8)
+                let D = clubDistance(g), back = 15 + D * 0.04, h = 8.5 + D * 0.03, L = max(8, (h / 0.231 - back) * 0.55)
                 V = [b.x - fx * back, b.y + h, b.z - fz * back]
                 VL = [b.x + fx * L, b.y, b.z + fz * L]
             }

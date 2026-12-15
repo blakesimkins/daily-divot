@@ -371,7 +371,7 @@ struct ClubPick: View {
         let on = game.choice == choice
         let ready = game.phase == .aiming
         // Picked: raised. Others: lower. While the ball flies: all tucked down.
-        let drop: CGFloat = !ready ? 120 : (on ? 26 : 70)
+        let drop: CGFloat = !ready ? 130 : (on ? 46 : 88)
         Button {
             if game.choice != choice { Haptics.tick() }
             game.selectClub(choice)
@@ -391,7 +391,7 @@ struct ClubPick: View {
                         .background(Capsule().fill(Ink.yellow).shadow(color: Ink.ink, radius: 0, x: 0, y: 3))
                         .overlay(Capsule().stroke(Ink.ink, lineWidth: 2))
                         .fixedSize()
-                        .offset(y: drop + 104)
+                        .offset(x: 22, y: drop + 70)
                         .transition(.opacity)
                 }
             }
