@@ -8,6 +8,8 @@ enum Quips {
     static let water = ["SPLOOSH!", "Fish say hi", "Glub glub", "Ball's gone swimming", "Hope it floats", "That's a donation"]
     static let lava = ["SIZZLE!", "Extra crispy", "Toasty!", "Well done. Literally.", "Medium rare"]
     static let out = ["BYE BYE!", "See ya!", "That's in another zip code", "FORE!", "Wrong course", "Ask the neighbors"]
+    static let dust = ["Dusty!", "Stuck in the dust", "Moonwalk out"]
+    static let snow = ["Snow angel!", "Brrr", "Dig it out"]
     static let bunker = ["Beach day!", "Sandy…", "Bring a shovel", "Pack sunscreen", "Build a castle"]
     static let weak = ["Was that a practice swing?", "Is it windy?", "Gentle…", "Did it move?", "Saving energy?"]
     static let shortMiss = ["Nope.", "Oof.", "My grandma makes that", "We all saw that", "Blame the putter", "Bold choice"]

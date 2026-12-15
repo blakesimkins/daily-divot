@@ -422,7 +422,12 @@ final class SceneRig {
         let y0 = Float(p.kind == .sand ? groundY(g, p.x, p.z) : surfaceY(g, p.x, p.z))
         if puffID != p.id {
             puffID = p.id
-            let mats = puffMats[p.kind] ?? []
+            var mats = puffMats[p.kind] ?? []
+            if p.kind == .sand, let sand = g.hole.theme.bunker {
+                // Ash on lava, dust on the moon, snow on the glacier: the bunker's own colour.
+                let base = UIColor(hex: SurfaceColor.of(sand))
+                mats = [base, base.mixed(with: .white, 0.3), base.mixed(with: .black, 0.12)].map { WorldBuilder.bright($0) }
+            }
             for (i, e) in puffBits.enumerated() where !mats.isEmpty { e.model?.materials = [mats[i % mats.count]] }
         }
         let water = p.kind != .sand
@@ -431,9 +436,9 @@ final class SceneRig {
         if water {
             let k = t / 1.2
             splashRing.position = SIMD3(Float(p.x), y0 + 0.08, Float(p.z))
-            splashRing.scale = SIMD3(repeating: 1 + 5 * k * (2 - k))
+            splashRing.scale = SIMD3(repeating: 1 + 3.2 * k * (2 - k))
             splashRing.scale.y = 1
-            splashRing.isEnabled = k < 0.95
+            splashRing.isEnabled = k < 0.7
         }
         for (i, e) in puffBits.enumerated() {
             // Fixed spread per blob, so every splash looks lively but the same each time.
@@ -474,7 +479,31 @@ final class SceneRig {
         }
     }
 
+    /// Aim marks are white, except on snow and ice where white vanishes: there they're ink.
+    private var aimTint = UIColor.white
+    private func applyAimTint(_ g: Game) {
+        let pale = ["glacier", "moon"].contains(g.hole.theme.id)
+        let c = pale ? UIColor(hex: "#2b2541") : UIColor.white
+        guard c != aimTint else { return }
+        aimTint = c
+        // Ink marks are drawn more solid than white ones, or they look grey and faint.
+        let opacity: [ObjectIdentifier: (Float, Float)] = [ObjectIdentifier(landRing): (0.75, 0.9), ObjectIdentifier(arcTube): (0.4, 0.75)]
+        for e in [landRing, arcTube] + dots {
+            guard var mats = e.model?.materials else { continue }
+            let o = opacity[ObjectIdentifier(e)] ?? (0.7, 0.9)
+            for i in mats.indices {
+                if var m = mats[i] as? UnlitMaterial {
+                    m.color = .init(tint: c)
+                    m.blending = .transparent(opacity: .init(floatLiteral: pale ? o.1 : o.0))
+                    mats[i] = m
+                }
+            }
+            e.model?.materials = mats
+        }
+    }
+
     private func rebuild(_ g: Game) {
+        applyAimTint(g)
         world?.removeFromParent()
         let built = WorldBuilder.build(g.hole)
         world = built.world
@@ -549,7 +578,11 @@ final class SceneRig {
             k = 1 - pow(0.15, dt)
         } else if g.phase == .flying {
             let v = g.ball.velocity, hv = hypot(v.x, v.z)
-            let fx = hv > 3 ? v.x / hv : sin(g.aimYaw), fz = hv > 3 ? v.z / hv : cos(g.aimYaw)
+            // Follow the ball's heading only while it goes forward; if it bounces back (off a tree), keep
+            // looking down the hole, so the camera never spins round to face the tee.
+            let ax = sin(g.aimYaw), az = cos(g.aimYaw)
+            let forward = hv > 3 && (v.x * ax + v.z * az) / hv > 0.3
+            let fx = forward ? v.x / hv : ax, fz = forward ? v.z / hv : az
             // Back and up a little, looking ahead, so the green stays in view while the ball flies.
             V = [b.x - fx * 19, b.y + 8.5, b.z - fz * 19]
             VL = [b.x + fx * 12, b.y - 1, b.z + fz * 12]

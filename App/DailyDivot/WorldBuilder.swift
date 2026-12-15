@@ -6,9 +6,9 @@ import DivotCore
 enum SurfaceColor {
     static let hex: [Surface: String] = [
         .fair: "#78db6a", .rough: "#4caa5c", .sand: "#ffe399", .green: "#a8f088",
-        .wood: "#c4874e", .bounce: "#ff6b8b", .ice: "#e2f8ff", .snow: "#ffffff",
+        .wood: "#c4874e", .bounce: "#ff6b8b", .ice: "#b5def3", .snow: "#ffffff",
         .roof: "#8a8ea3", .turf: "#7be06a", .carpet: "#e0734f", .counter: "#f4f1ea",
-        .rock: "#6a5866", .ash: "#9a8183", .moon: "#d8d5e4", .dust: "#aaa5bd",
+        .rock: "#6a5866", .ash: "#9a8183", .moon: "#aeabbd", .dust: "#8c889c",
         .metal: "#b4bccc", .rug: "#6fd0a8", .floor: "#b77a4b", .oob: "#4caa5c",
     ]
     static func of(_ s: Surface) -> String { hex[s] ?? "#78db6a" }
@@ -381,8 +381,10 @@ enum WorldBuilder {
                 let s = H.surface(cx, cz)
                 var key = SurfaceColor.of(s)
                 // First cut of rough next to the fairway, and a fringe round the green.
-                if s == th.rough && H.closestPath(cx, cz).distance < H.fairwayHalfWidth + 5 { key = SurfaceColor.firstCut }
-                if s != th.green && hypot(cx - H.cup.x, cz - H.cup.z) < H.greenRadius + 3 && s != (th.bunker ?? th.green) { key = SurfaceColor.fringe }
+                // (Grass worlds only: on ice, ash or moon dust a green band looks wrong.)
+                let grassy = th.rough == .rough
+                if grassy && s == th.rough && H.closestPath(cx, cz).distance < H.fairwayHalfWidth + 5 { key = SurfaceColor.firstCut }
+                if grassy && s != th.green && hypot(cx - H.cup.x, cz - H.cup.z) < H.greenRadius + 3 && s != (th.bunker ?? th.green) { key = SurfaceColor.fringe }
                 if h < -20 { key = "#1b1530" }
                 else if let sea = th.sea, h < sea - 0.2 { key = "#e8c98a" }
                 for bd in H.bands where bd.kind != .void && abs((cx - bd.x) * bd.tx + (cz - bd.z) * bd.tz) < bd.halfWidth && h < bd.base - 1 {
