@@ -9,7 +9,7 @@ enum SurfaceColor {
         .wood: "#c4874e", .bounce: "#ff6b8b", .ice: "#e2f8ff", .snow: "#ffffff",
         .roof: "#8a8ea3", .turf: "#7be06a", .carpet: "#e0734f", .counter: "#f4f1ea",
         .rock: "#6a5866", .ash: "#9a8183", .moon: "#d8d5e4", .dust: "#aaa5bd",
-        .metal: "#b4bccc", .rug: "#6fd0a8", .floor: "#b77a4b", .oob: "#3f9a55",
+        .metal: "#b4bccc", .rug: "#6fd0a8", .floor: "#b77a4b", .oob: "#4caa5c",
     ]
     static func of(_ s: Surface) -> String { hex[s] ?? "#78db6a" }
     /// The chosen look (cartoon + clay blend): outline ink and the extra grass tones.

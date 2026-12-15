@@ -377,7 +377,8 @@ struct ClubPick: View {
             game.selectClub(choice)
         } label: {
             ZStack(alignment: .top) {
-                Image(asset)
+                // Plain PNGs in the bundle (not an asset catalog), drawn from the design's SVGs.
+                Image(uiImage: UIImage(named: asset) ?? UIImage())
                     .resizable()
                     .frame(width: 86, height: 230)
                     .shadow(color: Color(hex: "#231e3c").opacity(on ? 0.35 : 0.25), radius: on ? 8 : 3, x: 0, y: on ? 6 : 3)
