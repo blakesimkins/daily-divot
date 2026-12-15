@@ -391,7 +391,7 @@ struct ClubPick: View {
                         .background(Capsule().fill(Ink.yellow).shadow(color: Ink.ink, radius: 0, x: 0, y: 3))
                         .overlay(Capsule().stroke(Ink.ink, lineWidth: 2))
                         .fixedSize()
-                        .offset(x: 22, y: drop + 70)
+                        .offset(x: 10, y: drop + 62)
                         .transition(.opacity)
                 }
             }
