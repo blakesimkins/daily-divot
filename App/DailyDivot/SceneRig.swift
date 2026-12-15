@@ -198,7 +198,7 @@ final class SceneRig {
                 ribbonCam = camPos
                 if Self.flatArc {
                     // The flight's path laid on the grass, from the ball to the landing ring.
-                    let pts = arcPoints.map { q in Vec3(q.x, groundY(g, q.x, q.z) + 0.18, q.z) }
+                    let pts = arcPoints.map { q in Vec3(q.x, surfaceY(g, q.x, q.z) + 0.18, q.z) }
                     let half = pts.map { q in min(1.0, 0.28 + simd_distance(SIMD3<Double>(q.x, q.y, q.z), camPos) * 0.005) }
                     if let m = Self.ribbonMesh(pts, half: half, cam: camPos, from: 0, to: 0.62, flat: true) { arcTube.model?.mesh = m }
                     if let m = Self.ribbonMesh(pts, half: half, cam: camPos, from: 0.62, to: 1, edges: true, flat: true) { arcEdge.model?.mesh = m }
@@ -227,7 +227,7 @@ final class SceneRig {
                     let x = land.x + fx * s, z = land.z + fz * s
                     dot.isEnabled = roll > 4
                     dot.position = f3(x, groundY(g, x, z) + 0.15, z)
-                    dot.scale = SIMD3(Float(1 + arcDist / 90), Float(0.5), Float(1 + arcDist / 90))
+                    dot.scale = SIMD3(Float(1 + arcDist / 40), Float(0.5), Float(1 + arcDist / 40))
                 }
                 let sx = land.x + fx * roll, sz = land.z + fz * roll
                 stopDot.isEnabled = roll > 4
@@ -390,6 +390,14 @@ final class SceneRig {
         var y = th.kind == .terrain ? H.height(x, z) : (th.floorY ?? -50)
         if let t = H.top(x, z), t > y { y = t }
         if let sea = th.sea, y < sea { y = sea }
+        return y
+    }
+
+    /// Ground height, or the water's surface where a pond covers it.
+    private func surfaceY(_ g: Game, _ x: Double, _ z: Double) -> Double {
+        var y = groundY(g, x, z)
+        for p in g.hole.ponds where hypot(x - p.x, z - p.z) < p.r + 3.4 { y = max(y, p.base - 0.95) }
+        if let sea = g.hole.theme.sea { y = max(y, sea) }
         return y
     }
 
