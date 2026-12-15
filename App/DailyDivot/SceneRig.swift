@@ -32,7 +32,7 @@ final class SceneRig {
     private var arcLand: Vec3?
     private var ribbonCam = SIMD3<Double>.zero
     /// How far the drawn arc leans over to the side, so its height shows from straight behind.
-    private static let arcLean = 50.0 * Double.pi / 180
+    private static let arcLean = 30.0 * Double.pi / 180
 
     private var camPos = SIMD3<Double>(0, 60, -80)
     private var camLook = SIMD3<Double>(0, 0, 0)
@@ -207,7 +207,9 @@ final class SceneRig {
                     let t = min(1, hypot(q.x - first.x, q.z - first.z) / total)
                     let base = first.y + (last.y - first.y) * t
                     let h = max(0, q.y - base)
-                    return Vec3(q.x + rx * h * sin(lean), base + h * cos(lean), q.z + rz * h * sin(lean))
+                    // Cap the sideways bow so high iron shots stay on screen and don't read as a slice.
+                    let side = min(h * sin(lean), total * 0.07)
+                    return Vec3(q.x + rx * side, base + h * cos(lean), q.z + rz * side)
                 }
                 let half = leaned.map { q in min(0.6, 0.15 + simd_distance(SIMD3<Double>(q.x, q.y, q.z), camPos) * 0.004) }
                 if let m = Self.ribbonMesh(leaned, half: half, cam: camPos, from: 0, to: 0.62) { arcTube.model?.mesh = m }
