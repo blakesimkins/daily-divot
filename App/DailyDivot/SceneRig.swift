@@ -28,6 +28,11 @@ final class SceneRig {
     private let stopDot: ModelEntity
     private let landMark = Entity()
     private let ballShadow: ModelEntity
+    /// Hole-out light show: a beam straight up out of the cup that bursts into sparks.
+    private let beam = Entity()
+    private let beamCore: ModelEntity
+    private let beamGlow: ModelEntity
+    private var sparks: [(e: ModelEntity, v: SIMD3<Float>)] = []
     private var trailBeads: [ModelEntity] = []
     private var shells: [Entity] = []
     private var props: [(entity: Entity, x: Double, z: Double, r: Double, fade: Double)] = []
@@ -144,6 +149,26 @@ final class SceneRig {
         shMat.blending = .transparent(opacity: .init(floatLiteral: 0.35))
         ballShadow = ModelEntity(mesh: WorldBuilder.ringMesh(inner: 0, outer: 0.42, segments: 24), materials: [shMat])
         root.addChild(ballShadow)
+
+        beamCore = ModelEntity(mesh: .generateCylinder(height: 1, radius: 0.22), materials: [WorldBuilder.bright(.white)])
+        var glow = UnlitMaterial(applyPostProcessToneMap: false)
+        glow.color = .init(tint: UIColor(hex: "#ffd23f"))
+        glow.blending = .transparent(opacity: .init(floatLiteral: 0.45))
+        beamGlow = ModelEntity(mesh: .generateCylinder(height: 1, radius: 0.75), materials: [glow])
+        beam.addChild(beamGlow)
+        beam.addChild(beamCore)
+        let sparkColors = ["#ffd23f", "#ff4f6e", "#4fc3f7", "#78db6a", "#ffffff", "#c39bff"]
+        let sparkMesh = MeshResource.generateSphere(radius: 0.45)
+        for i in 0..<36 {
+            let e = ModelEntity(mesh: sparkMesh, materials: [WorldBuilder.bright(UIColor(hex: sparkColors[i % sparkColors.count]))])
+            // Evenly spread directions, slightly upward.
+            let y = 1 - 2 * (Float(i) + 0.5) / 36, r = (1 - y * y).squareRoot(), a = Float(i) * 2.39996
+            let v = SIMD3<Float>(r * cos(a), y * 0.8 + 0.35, r * sin(a)) * (11 + Float(i % 5) * 1.6)
+            sparks.append((e, v))
+            beam.addChild(e)
+        }
+        beam.isEnabled = false
+        root.addChild(beam)
         let trailMesh = MeshResource.generateSphere(radius: 0.18)
         let trailMat = WorldBuilder.bright(.white)
         for _ in 0..<Self.trailCount {
@@ -339,8 +364,35 @@ final class SceneRig {
             flag.position.z = Float(H.cup.z) + shake * 9 * 0.5
         }
 
+        updateBeam(g, H)
+
         // Keep the sun's shadow area centred on the ball.
         sun.look(at: f3(b.x, b.y, b.z), from: f3(b.x + 40, b.y + 90, b.z + 25), relativeTo: nil)
+    }
+
+    /// Beam timing (seconds after the ball drops): shoots up 0.3-0.55, bursts at 0.55, gone by 1.5.
+    private func updateBeam(_ g: Game, _ H: Hole) {
+        let t = Float(g.time - g.holedClock) - 0.3
+        guard t > 0 && t < 1.3 && (g.phase == .holing || g.phase == .holeCard) else { beam.isEnabled = false; return }
+        beam.isEnabled = true
+        beam.position = f3(H.cup.x, H.cup.y, H.cup.z)
+        let top: Float = 40, burstY: Float = 15
+        let up = min(1, t / 0.25), h = top * up * (2 - up)
+        // Thins out to nothing after the burst.
+        let thin = t < 0.35 ? 1 : max(0, 1 - (t - 0.35) / 0.6)
+        for b in [beamCore, beamGlow] {
+            b.scale = [thin, max(0.01, h), thin]
+            b.position.y = h / 2
+            b.isEnabled = thin > 0.01
+        }
+        let st = t - 0.25
+        for s in sparks {
+            s.e.isEnabled = st > 0
+            guard st > 0 else { continue }
+            let p = SIMD3<Float>(0, burstY, 0) + s.v * st + SIMD3<Float>(0, -9, 0) * st * st
+            s.e.position = p
+            s.e.scale = SIMD3(repeating: max(0.01, 1 - st / 1.05))
+        }
     }
 
     private func rebuild(_ g: Game) {

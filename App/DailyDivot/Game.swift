@@ -56,6 +56,19 @@ final class Game {
     private(set) var stats = PlayerStats.load()
     /// A club look unlocked by the hole just finished, to announce on the hole card.
     private(set) var newlyUnlocked: ClubStyle?
+    /// A comic-book word that pops up on a big hit ("WHACK!"), replaced by each new one.
+    private(set) var comic: Comic?
+    @ObservationIgnored private var comicT = 0.0
+    @ObservationIgnored private var comicN = 0
+    /// Game clock when the ball dropped, for the light beam out of the cup.
+    @ObservationIgnored private(set) var holedClock = -100.0
+
+    private func pop(_ word: String, _ color: String) {
+        comic = Comic(word: word, color: color, tilt: comicN % 2 == 0 ? -9 : 7)
+        comicN += 1
+        comicT = 0.95
+    }
+
     /// Flagstick shake after the ball clanks off it (1 just hit, fades to 0).
     var pinWobble = 0.0
 
@@ -286,6 +299,11 @@ final class Game {
         shotStart = play.ball.position
         play.strike(club: club, power: p, yaw: aimYaw)
         Haptics.strike(power: p, putt: club == .putter)
+        if club != .putter {
+            let words = p > 0.9 ? ["KA-POW!", "BOOM!", "KRAKK!"] : p > 0.6 ? ["WHACK!", "THWACK!", "SMACK!"] : ["THWOCK!", "TOK!", "WHAP!"]
+            let colors = ["#ff4f6e", "#ff9f1c", "#3a86ff", "#c39bff"]
+            pop(words[comicN % words.count], colors[comicN % colors.count])
+        }
         Sound.play(club == .putter ? .putt : .drive, volume: club == .putter ? 0.5 + 0.4 * p : 0.55 + 0.45 * p)
         landed = club == .putter
         trail = []
@@ -301,6 +319,7 @@ final class Game {
         time += dt
         if toast != nil {
             toastT -= dt
+            if comic != nil { comicT -= dt; if comicT <= 0 { comic = nil } }
             if toastT <= 0 { toast = nil }
         }
         if introT > 0 { introT -= dt }
@@ -326,7 +345,7 @@ final class Game {
                 Haptics.strike(power: 0.7, putt: false)
                 Sound.play(.pin)
                 pinWobble = 1
-                showToast("Off the pin!", "Lucky bounce")
+                pop("CLANK!", "#4fc3f7")
             }
             if wasAir && !play.ball.airborne && !landed {
                 landed = true
@@ -432,6 +451,7 @@ final class Game {
             holeAnim = (p.x, p.z, max(p.y, hole.cup.y + Ball.radius), 0)
             Haptics.holed()
             Sound.play(.cup)
+            holedClock = time
             return
         }
         phase = .aiming
@@ -529,6 +549,13 @@ enum ClubChoice: CaseIterable, Hashable {
             return d <= 90 ? .wedge : .iron
         }
     }
+}
+
+struct Comic: Equatable {
+    var word: String
+    var color: String
+    var tilt: Double
+    var id = UUID()
 }
 
 struct Celebration: Equatable {

@@ -45,6 +45,14 @@ struct HUDView: View {
                     .padding(.top, 200)
             }
 
+            if let c = game.comic {
+                ComicPop(comic: c)
+                    .id(c.id)
+                    .allowsHitTesting(false)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .padding(.top, 150)
+            }
+
             if game.showHint && game.phase == .aiming && !game.inIntro {
                 Text("Put your finger anywhere and pull down to swing. Pull a little left or right to aim. Swipe sideways to turn. Let go to shoot.")
                     .font(.system(size: 15, weight: .heavy, design: .rounded))
@@ -406,5 +414,53 @@ struct ClubPick: View {
         .disabled(!ready)
         .accessibilityLabel(choice.name)
         .accessibilityValue(on ? "Selected, \(distance)" : "")
+    }
+}
+
+
+/// A comic-book sound word on a starburst ("WHACK!"): pops in, wobbles, then fades.
+struct ComicPop: View {
+    let comic: Comic
+    @State private var shown = false
+    @State private var gone = false
+
+    var body: some View {
+        ZStack {
+            Starburst(points: 14)
+                .fill(Ink.yellow)
+                .overlay(Starburst(points: 14).stroke(Ink.ink, lineWidth: 4))
+                .frame(width: 230, height: 150)
+                .background(Starburst(points: 14).fill(Ink.ink).frame(width: 230, height: 150).offset(x: 5, y: 7))
+            Text(comic.word)
+                .font(.system(size: 44, weight: .black, design: .rounded).italic())
+                .foregroundStyle(Color(hex: comic.color))
+                .shadow(color: Ink.ink, radius: 0, x: 3, y: 4)
+                .shadow(color: Ink.ink, radius: 0, x: -1.5, y: -1.5)
+        }
+        .rotationEffect(.degrees(comic.tilt))
+        .scaleEffect(gone ? 1.25 : (shown ? 1 : 0.2))
+        .opacity(gone ? 0 : 1)
+        .onAppear {
+            withAnimation(.spring(response: 0.22, dampingFraction: 0.45)) { shown = true }
+            withAnimation(.easeIn(duration: 0.25).delay(0.6)) { gone = true }
+        }
+    }
+}
+
+/// A spiky comic-book burst.
+struct Starburst: Shape {
+    let points: Int
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        let c = CGPoint(x: r.midX, y: r.midY)
+        for i in 0..<(points * 2) {
+            let a = Double(i) / Double(points * 2) * 2 * .pi - .pi / 2
+            // Uneven spikes look hand drawn.
+            let k = i % 2 == 0 ? (i % 4 == 0 ? 1.0 : 0.88) : 0.66
+            let pt = CGPoint(x: c.x + cos(a) * r.width / 2 * k, y: c.y + sin(a) * r.height / 2 * k)
+            if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+        }
+        p.closeSubpath()
+        return p
     }
 }
