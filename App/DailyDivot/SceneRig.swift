@@ -31,8 +31,8 @@ final class SceneRig {
     private var arcPoints: [Vec3] = []
     private var arcLand: Vec3?
     private var ribbonCam = SIMD3<Double>.zero
-    /// true: the flight path lies flat on the grass. false: an upright ribbon in the air.
-    private static let flatArc = true
+    /// How far the drawn arc leans over to the side, so its height shows from straight behind.
+    private static let arcLean = 50.0 * Double.pi / 180
 
     private var camPos = SIMD3<Double>(0, 60, -80)
     private var camLook = SIMD3<Double>(0, 0, 0)
@@ -99,10 +99,10 @@ final class SceneRig {
         arcEdge.isEnabled = false
         root.addChild(arcEdge)
         root.addChild(arcTube)
-        // The way down is tinted yellow so it doesn't blur into the way up when seen straight on.
+        // The arc's shadow: a faint line on the grass under the flight, the true direction.
         var downMat = UnlitMaterial(applyPostProcessToneMap: false)
-        downMat.color = .init(tint: UIColor(hex: "#ffd23f"))
-        downMat.blending = .transparent(opacity: .init(floatLiteral: 0.7))
+        downMat.color = .init(tint: UIColor(hex: SurfaceColor.ink))
+        downMat.blending = .transparent(opacity: .init(floatLiteral: 0.22))
         downMat.faceCulling = .none
         arcDown.model = ModelComponent(mesh: .generateSphere(radius: 0.01), materials: [downMat])
         arcDown.isEnabled = false
@@ -195,29 +195,39 @@ final class SceneRig {
             // Face the ribbon at the camera; only rebuild when the camera has actually moved.
             if simd_distance(ribbonCam, camPos) > 0.05 {
                 ribbonCam = camPos
-                if Self.flatArc {
-                    // The flight's path laid on the grass, from the ball to the landing ring.
-                    let pts = arcPoints.map { q in Vec3(q.x, surfaceY(g, q.x, q.z) + 0.18, q.z) }
-                    let half = pts.map { q in min(1.0, 0.28 + simd_distance(SIMD3<Double>(q.x, q.y, q.z), camPos) * 0.005) }
-                    if let m = Self.ribbonMesh(pts, half: half, cam: camPos, from: 0, to: 0.62, flat: true) { arcTube.model?.mesh = m }
-                    if let m = Self.ribbonMesh(pts, half: half, cam: camPos, from: 0.62, to: 1, edges: true, flat: true) { arcEdge.model?.mesh = m }
-                } else {
                 let pts = arcPoints
-                let half = pts.map { q in min(0.6, 0.14 + simd_distance(SIMD3<Double>(q.x, q.y, q.z), camPos) * 0.0038) }
-                let apex = pts.indices.max(by: { pts[$0].y < pts[$1].y }) ?? 0
-                let up = Array(0...min(apex + 1, pts.count - 1)), down = Array(apex..<pts.count)
-                if let m = Self.ribbonMesh(up.map { pts[$0] }, half: up.map { half[$0] }, cam: camPos, from: 0, to: 0.62) { arcTube.model?.mesh = m }
-                if let m = Self.ribbonMesh(down.map { pts[$0] }, half: down.map { half[$0] }, cam: camPos, from: 0, to: 0.62) { arcDown.model?.mesh = m }
-                if let m = Self.ribbonMesh(pts, half: half, cam: camPos, from: 0.62, to: 1, edges: true) { arcEdge.model?.mesh = m }
+                let first = pts.first ?? .zero, last = pts.last ?? .zero
+                // Seen from straight behind, a true arc is a vertical line. So the arc is leaned over to
+                // the right around the line from ball to landing spot: its bulge shows how high the shot
+                // goes, while the shadow on the grass shows the true direction.
+                let fx = sin(g.aimYaw), fz = cos(g.aimYaw), rx = -fz, rz = fx
+                let total = max(1e-3, hypot(last.x - first.x, last.z - first.z))
+                let lean = Self.arcLean
+                let leaned: [Vec3] = pts.map { q in
+                    let t = min(1, hypot(q.x - first.x, q.z - first.z) / total)
+                    let base = first.y + (last.y - first.y) * t
+                    let h = max(0, q.y - base)
+                    return Vec3(q.x + rx * h * sin(lean), base + h * cos(lean), q.z + rz * h * sin(lean))
                 }
+                let half = leaned.map { q in min(0.6, 0.15 + simd_distance(SIMD3<Double>(q.x, q.y, q.z), camPos) * 0.004) }
+                if let m = Self.ribbonMesh(leaned, half: half, cam: camPos, from: 0, to: 0.62) { arcTube.model?.mesh = m }
+                if let m = Self.ribbonMesh(leaned, half: half, cam: camPos, from: 0.62, to: 1, edges: true) { arcEdge.model?.mesh = m }
+                let ground = pts.map { q in Vec3(q.x, surfaceY(g, q.x, q.z) + 0.15, q.z) }
+                let gh = ground.map { q in min(0.4, 0.1 + simd_distance(SIMD3<Double>(q.x, q.y, q.z), camPos) * 0.0025) }
+                if let m = Self.ribbonMesh(ground, half: gh, cam: camPos, from: 0, to: 1, flat: true) { arcDown.model?.mesh = m }
             }
             arcTube.isEnabled = arcPoints.count > 3
             arcEdge.isEnabled = arcTube.isEnabled
-            arcDown.isEnabled = arcTube.isEnabled && !Self.flatArc
+            arcDown.isEnabled = arcTube.isEnabled
             if let land = arcLand {
                 landRing.isEnabled = true
-                landRing.position = f3(land.x, land.y + 0.2, land.z)
-                landRing.scale = SIMD3(repeating: Float((1.2 + arcDist / 35) * (1 + 0.08 * sin(g.time * 6))))
+                // Stands up and faces you like a target, so slopes and rises can't cut it off.
+                let sc = (0.45 + arcDist * 0.011) * (1 + 0.05 * sin(g.time * 6))
+                let lp = SIMD3<Double>(land.x, land.y + 2.8 * sc * 0.85, land.z)
+                landRing.position = f3(lp.x, lp.y, lp.z)
+                landRing.scale = SIMD3(repeating: Float(sc))
+                let toCam = simd_normalize(SIMD3<Float>(Float(camPos.x - lp.x), Float(camPos.y - lp.y), Float(camPos.z - lp.z)))
+                landRing.orientation = simd_quatf(from: [0, 1, 0], to: toCam)
                 // Roll-out estimate: the driver runs out most, the high iron shot hardly at all.
                 let roll = arcDist * [0.3, 0.18, 0.06, 0][g.club.rawValue]
                 let fx = sin(g.aimYaw), fz = cos(g.aimYaw)
