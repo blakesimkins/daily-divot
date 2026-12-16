@@ -87,6 +87,8 @@ final class Game {
     private(set) var toast: Toast?
     /// Power of the swing being pulled (0 when not pulling).
     private(set) var power = 0.0
+    /// Pulled back, then eased back up: letting go now cancels the shot (HUD says so).
+    private(set) var cancelArmed = false
     private(set) var powerYards = 0
     private(set) var powerIsRoll = false
     /// Peak height of the shot being pulled, in yards (0 for putts).
@@ -131,6 +133,8 @@ final class Game {
         var yaw0: Double
         var moved = false
         var turning = false
+        /// Pulled back a real amount at some point; easing back near the start then cancels.
+        var pulled = false
     }
 
     var hole: Hole { play.hole }
@@ -316,6 +320,7 @@ final class Game {
         let a = aimCalc()
         drag = nil
         power = 0
+        cancelArmed = false
         if !cancelled && a.power > 0 { shoot(a.power) }
     }
 
@@ -332,8 +337,13 @@ final class Game {
         let px = Double(d.current.x - d.start.x), py = Double(d.current.y - d.start.y)
         let len = hypot(px, py)
         let maxD = min(250, Double(min(screenSize.width, screenSize.height)) * 0.48)
-        if len < 20 || py < -10 { return (0, 0) }
-        return (min((len - 20) / maxD, 1), atan2(-px, max(py, 1)) * 0.5)
+        // A wide dead zone near where the finger went down, so easing back cancels instead of a 0-yard dribble.
+        let dead = 36.0
+        if len < dead || py < -10 { return (0, 0) }
+        let p = min((len - dead) / maxD, 1)
+        // Once you've really pulled back, the bottom sliver of power is a cancel zone too.
+        if d.pulled && p < 0.05 { return (0, 0) }
+        return (p, atan2(-px, max(py, 1)) * 0.5)
     }
 
     /// How far a putt at this power really rolls, in yards, using the same physics as the shot.
@@ -350,6 +360,9 @@ final class Game {
 
     private func updateAim() {
         let a = aimCalc()
+        if a.power > 0.12, var d = drag, !d.pulled { d.pulled = true; drag = d }
+        let armed = (drag?.pulled ?? false) && a.power == 0 && drag?.turning == false
+        if armed != cancelArmed { cancelArmed = armed; if armed { Haptics.powerNotch(full: false) } }
         // A light tick every tenth of power while pulling back, a firmer one at full.
         let notch = Int(a.power * 10), oldNotch = Int(power * 10)
         if notch != oldNotch && a.power > 0 { Haptics.powerNotch(full: notch >= 10) }

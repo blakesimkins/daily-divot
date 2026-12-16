@@ -75,6 +75,16 @@ struct HUDView: View {
                     .allowsHitTesting(false)
             }
 
+            if game.cancelArmed {
+                Text("Let go to cancel")
+                    .font(.system(size: 17, weight: .heavy, design: .rounded))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16).padding(.vertical, 9)
+                    .background(Ink.ink.opacity(0.8), in: Capsule())
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, 230)
+                    .allowsHitTesting(false)
+            }
             if game.isPulling {
                 PowerMeter(power: game.power, yards: game.powerYards)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
