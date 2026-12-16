@@ -60,7 +60,8 @@ public final class Hole: @unchecked Sendable {
     var freq: [Double] = []
     var teeY: Double?
     var cupBase: Double?
-    /// Greens have gentle breaks (courses from `HoleGenerator.breaksFromDay` on). Off: flat greens, as before.
+    /// Courses from `HoleGenerator.breaksFromDay` on: greens have gentle breaks, and bunkers by the sea stay dry.
+    /// Off: flat greens and the old bunkers, so earlier days replay exactly as they were played.
     public internal(set) var greenBreaks = false
 
     init(theme: Theme, par: Int, path: [(x: Double, z: Double)]) {
@@ -139,6 +140,9 @@ public final class Hole: @unchecked Sendable {
             let d = hyp(x - b.x, z - b.z)
             if d < b.r { h -= b.depth * (1 - (d / b.r) * (d / b.r)) }
         }
+        // Island worlds: a bunker dug below sea level filled with water. From the same day as the
+        // sloped greens, bunkers keep a dry sand floor just above the sea. Same as core.js hAt.
+        if greenBreaks, let sea = theme.sea, bunkers.contains(where: { hyp(x - $0.x, z - $0.z) < $0.r }) { h = max(h, sea + 0.35) }
         for c in craters {
             let d = hyp(x - c.x, z - c.z)
             if d < c.r { h -= c.depth * (1 - (d / c.r) * (d / c.r)) }

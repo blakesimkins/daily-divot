@@ -448,8 +448,33 @@ enum WorldBuilder {
         let g = Entity()
         guard H.theme.kind == .terrain else { return g }
         let fw = H.fairwayHalfWidth
-        // Fairway edges, stopping short of the green.
+        /// Splits a line into the runs where `keep` holds, so a line never crosses into a bunker,
+        /// pond or the inside of a bend.
+        func runs(_ pts: [(x: Double, z: Double)], closed: Bool, _ keep: (Double, Double) -> Bool) -> [([(x: Double, z: Double)], Bool)] {
+            let ok = pts.map { keep($0.x, $0.z) }
+            if ok.allSatisfy({ $0 }) { return [(pts, closed)] }
+            var out: [([(x: Double, z: Double)], Bool)] = [], cur: [(x: Double, z: Double)] = []
+            // For a closed ring, start right after a gap so the run that wraps round stays whole.
+            let start = closed ? (ok.firstIndex(of: false) ?? 0) : 0
+            for k in 0..<(pts.count + (closed ? 1 : 0)) {
+                let i = (start + k) % pts.count
+                if ok[i] { cur.append(pts[i]) } else { if cur.count > 1 { out.append((cur, false)) }; cur = [] }
+            }
+            if cur.count > 1 { out.append((cur, false)) }
+            return out
+        }
+        func inBunkerOrPond(_ x: Double, _ z: Double, pad: Double) -> Bool {
+            H.bunkers.contains { hypot(x - $0.x, z - $0.z) < $0.r + pad } || H.ponds.contains { hypot(x - $0.x, z - $0.z) < $0.r + 2 + pad }
+        }
+        func add(_ pts: [(x: Double, z: Double)], closed: Bool, width: Double = 0.55, _ keep: (Double, Double) -> Bool) {
+            for (r, c) in runs(pts, closed: closed, keep) {
+                if let e = inkLine(H, r, width: width, closed: c) { g.addChild(e) }
+            }
+        }
+        // Fairway edges, stopping short of the green. Where the path bends, the inside edge would
+        // fold over itself (the crossed lines), so points that end up inside the fairway are dropped.
         let end = H.length - H.greenRadius - 2
+        let green = H.greenRadius + 3
         for side in [-1.0, 1.0] {
             var line: [(x: Double, z: Double)] = []
             var t = -8.0
@@ -458,16 +483,25 @@ enum WorldBuilder {
                 // Before the tee (t < 0) extend straight back along the first segment.
                 let back = min(0, t)
                 line.append((p.x - p.tz * off + p.tx * back, p.z + p.tx * off + p.tz * back))
-                t += 2
+                t += 1
             }
-            if let e = inkLine(H, line, closed: false) { g.addChild(e) }
+            add(line, closed: false) { x, z in
+                (hypot(x, z) < 12 || H.closestPath(x, z).distance > fw - 0.6)
+                    && hypot(x - H.cup.x, z - H.cup.z) > green + 0.5
+                    && !inBunkerOrPond(x, z, pad: 0.6)
+            }
         }
         func ring(_ x: Double, _ z: Double, _ r: Double, _ n: Int = 48) -> [(x: Double, z: Double)] {
             (0..<n).map { let a = Double($0) / Double(n) * 2 * .pi; return (x + sin(a) * r, z + cos(a) * r) }
         }
-        if let e = inkLine(H, ring(H.cup.x, H.cup.z, H.greenRadius + 3), closed: true) { g.addChild(e) }
-        for p in H.ponds { if let e = inkLine(H, ring(p.x, p.z, p.r + 2.5), closed: true) { g.addChild(e) } }
-        for b in H.bunkers { if let e = inkLine(H, ring(b.x, b.z, b.r, 28), width: 0.45, closed: true) { g.addChild(e) } }
+        add(ring(H.cup.x, H.cup.z, green, 72), closed: true) { x, z in !inBunkerOrPond(x, z, pad: 0.6) }
+        for p in H.ponds { add(ring(p.x, p.z, p.r + 2.5), closed: true) { _, _ in true } }
+        for b in H.bunkers {
+            add(ring(b.x, b.z, b.r, 28), closed: true, width: 0.45) { x, z in
+                !H.ponds.contains { hypot(x - $0.x, z - $0.z) < $0.r + 2 }
+                    && !H.bunkers.contains { $0.x != b.x && $0.z != b.z && hypot(x - $0.x, z - $0.z) < $0.r - 0.2 }
+            }
+        }
         return g
     }
 

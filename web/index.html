@@ -234,6 +234,7 @@ function hAt(H,x,z){
  h=lerp(H.teeY??h,h,sstep(5,12,Math.hypot(x,z)));
  h=lerp((H.cupBase??h)+gBrk(H,x,z),h,sstep(H.gr,H.gr+8,Math.hypot(x-H.cup.x,z-H.cup.z)));
  for(const b of H.bunkers){const d=Math.hypot(x-b.x,z-b.z);if(d<b.r)h-=b.dep*(1-(d/b.r)**2)}
+ if(H.brk&&th.sea!=null&&H.bunkers.some(b=>Math.hypot(x-b.x,z-b.z)<b.r))h=Math.max(h,th.sea+.35);
  for(const c of H.craters){const d=Math.hypot(x-c.x,z-c.z);if(d<c.r)h-=c.dep*(1-(d/c.r)**2);else if(d<c.r+3)h+=.6*Math.sin((d-c.r)/3*Math.PI)}
  for(const p of H.ponds){const d=Math.hypot(x-p.x,z-p.z);if(d<p.r+4)h=lerp(h,p.base-4,1-sstep(p.r-2,p.r+4,d))}
  for(const b of H.bands){const a=Math.abs((x-b.x)*b.tx+(z-b.z)*b.tz);if(a<b.w+4){const k=1-sstep(b.w-1,b.w+3,a);h=lerp(h,b.kind==='void'?-60:b.base-4,k)}}
