@@ -50,6 +50,8 @@ struct MenuView: View {
             .toolbar(.hidden, for: .navigationBar)
         }
         .tint(Ink.ink)
+        // The clubhouse is drawn in the game's own colours, so it stays light in dark mode.
+        .preferredColorScheme(.light)
         .sheet(isPresented: $showSettings) {
             SettingsView(game: game, onRestart: { dismiss() })
                 .presentationDetents([.large])
@@ -98,7 +100,7 @@ struct MenuView: View {
                 .overlay(alignment: .bottom) { Rectangle().fill(Ink.ink).frame(height: 3) }
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(theme.name).font(.system(size: 24, weight: .black, design: .rounded))
+                    Text(theme.name).font(.system(size: 24, weight: .black, design: .rounded)).foregroundStyle(Ink.ink)
                     Group {
                         if done != nil {
                             Text("9 holes · par \(today.totalPar) · new course tomorrow")

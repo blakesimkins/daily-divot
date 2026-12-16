@@ -126,10 +126,10 @@ struct CourseArt: View {
                 for (x, y) in [(20.0, 12.0), (46, 24), (70, 8), (98, 18), (150, 6), (148, 30), (12, 34), (60, 32)] {
                     ctx.fill(Path(ellipseIn: CGRect(x: x - 0.9, y: y - 0.9, width: 1.8, height: 1.8)), with: .color(.white))
                 }
-                let m = Path(ellipseIn: CGRect(x: 119, y: 13, width: 18, height: 18))
+                let m = Path(ellipseIn: CGRect(x: 40, y: 20, width: 16, height: 16))
                 ctx.fill(m, with: .color(Color(hex: "#cfe0ff"))); ctx.stroke(m, with: ink, lineWidth: line)
             } else if ["links", "glacier", "cove"].contains(id) {
-                ctx.fill(Path(ellipseIn: CGRect(x: 124, y: 12, width: 16, height: 16)), with: .color(Color(hex: "#fff6c9").opacity(0.9)))
+                ctx.fill(Path(ellipseIn: CGRect(x: 44, y: 22, width: 14, height: 14)), with: .color(Color(hex: "#fff6c9").opacity(0.9)))
             }
             if id == "city" {
                 for (x, w, h) in [(4.0, 18.0, 46.0), (26, 14, 60), (44, 20, 40), (112, 16, 56), (132, 24, 44)] {
@@ -145,8 +145,6 @@ struct CourseArt: View {
                     ctx.fill(t, with: .color(Color(hex: "#e9e2d0"))); ctx.stroke(t, with: ink, lineWidth: line)
                     ctx.fill(Path(CGRect(x: 114, y: 26, width: 8, height: 5)), with: ink)
                     ctx.fill(Path(CGRect(x: 128, y: 26, width: 8, height: 5)), with: ink)
-                } else if id == "cove" {
-                    ctx.fill(Path(CGRect(x: -40, y: 62, width: 240, height: 80)), with: .color(band))
                 }
                 var hills = Path()
                 hills.move(to: CGPoint(x: -10, y: 64))
@@ -154,6 +152,11 @@ struct CourseArt: View {
                 hills.addCurve(to: CGPoint(x: 170, y: 50), control1: CGPoint(x: 120, y: 66), control2: CGPoint(x: 140, y: 40))
                 hills.addLine(to: CGPoint(x: 170, y: 140)); hills.addLine(to: CGPoint(x: -10, y: 140)); hills.closeSubpath()
                 ctx.fill(hills, with: .color(far)); ctx.stroke(hills, with: ink, lineWidth: line)
+                if id == "cove" {
+                    // Open sea in front of the far islands.
+                    let sea = Path(CGRect(x: -40, y: 58, width: 240, height: 90))
+                    ctx.fill(sea, with: .color(band)); ctx.stroke(sea, with: ink, lineWidth: line)
+                }
                 if id == "house" {
                     let seat = Path(roundedRect: CGRect(x: 90, y: 52, width: 72, height: 16), cornerRadius: 6)
                     ctx.fill(seat, with: .color(Color(hex: "#8b63ff"))); ctx.stroke(seat, with: ink, lineWidth: line)
@@ -260,7 +263,7 @@ struct CourseTile: View {
                 .overlay(alignment: .topLeading) { if playing { Chip(text: "Playing", fill: Ink.yellow).padding(8) } }
                 .overlay(alignment: .bottom) { Rectangle().fill(Ink.ink).frame(height: 3) }
             VStack(alignment: .leading, spacing: 1) {
-                Text(theme.name).font(.system(size: 15, weight: .heavy, design: .rounded)).lineLimit(1)
+                Text(theme.name).font(.system(size: 15, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.75)
                 Text(best.map { "Best \($0.strokes) (\(RoundLog.toParText($0.toPar)))" } ?? "Not played yet")
                     .font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
             }
@@ -649,5 +652,6 @@ struct SettingsView: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.bold) } }
         }
         .tint(Ink.ink)
+        .preferredColorScheme(.light)
     }
 }
