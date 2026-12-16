@@ -361,6 +361,11 @@ struct FriendsView: View {
                 }
             }
             .font(.system(size: 16, weight: .semibold, design: .rounded))
+            .foregroundStyle(Ink.ink)
+            .tint(Color(hex: "#d1243f"))
+            // Same bright look as the leaderboard, even when the phone is in dark mode.
+            .scrollContentBackground(.hidden)
+            .background(Color(hex: "#bfe8ff").ignoresSafeArea())
             .navigationTitle("Friends")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .task(id: query) {
@@ -374,6 +379,7 @@ struct FriendsView: View {
             }
             .task { await lb.refreshFriends() }
         }
+        .preferredColorScheme(.light)
     }
 
     private func add(_ f: Leaderboard.Found) async {
