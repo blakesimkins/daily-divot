@@ -123,13 +123,13 @@ struct CourseArt: View {
                      with: .linearGradient(Gradient(colors: [Color(hex: theme.skyTop), Color(hex: theme.skyBottom)]),
                                            startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: 0, y: 100)))
             if id == "moon" {
-                for (x, y) in [(20.0, 12.0), (46, 24), (70, 8), (98, 18), (150, 6), (148, 30), (12, 34), (60, 32)] {
+                for (x, y) in [(20.0, 12.0), (46, 24), (70, 8), (98, 18), (150, 26), (148, 34), (12, 34), (40, 30)] {
                     ctx.fill(Path(ellipseIn: CGRect(x: x - 0.9, y: y - 0.9, width: 1.8, height: 1.8)), with: .color(.white))
                 }
-                let m = Path(ellipseIn: CGRect(x: 66, y: 8, width: 16, height: 16))
+                let m = Path(ellipseIn: CGRect(x: 62, y: 25, width: 15, height: 15))
                 ctx.fill(m, with: .color(Color(hex: "#cfe0ff"))); ctx.stroke(m, with: ink, lineWidth: line)
             } else if ["links", "glacier", "cove"].contains(id) {
-                ctx.fill(Path(ellipseIn: CGRect(x: 70, y: 10, width: 14, height: 14)), with: .color(Color(hex: "#fff6c9").opacity(0.9)))
+                ctx.fill(Path(ellipseIn: CGRect(x: 66, y: 27, width: 13, height: 13)), with: .color(Color(hex: "#fff6c9").opacity(0.9)))
             }
             if id == "city" {
                 for (x, w, h) in [(4.0, 18.0, 40.0), (26, 14, 48), (44, 20, 34), (112, 16, 46), (132, 24, 38)] {
@@ -557,13 +557,13 @@ struct MonthCalendar: View {
                 Spacer()
                 Text("\(count) day\(count == 1 ? "" : "s") played").font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 7), spacing: 6) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 4) {
                 ForEach(days, id: \.self) { d in
                     let on = played.contains(todayNum - (todayN - d))
                     let isToday = d == todayN
                     Text("\(d)")
-                        .font(.system(size: 12, weight: .heavy, design: .rounded))
-                        .lineLimit(1).minimumScaleFactor(0.6).fixedSize()
+                        .font(.system(size: 11, weight: .heavy, design: .rounded))
+                        .lineLimit(1).fixedSize()
                         .foregroundStyle(on || isToday ? Ink.ink : Ink.muted)
                         .frame(maxWidth: .infinity).aspectRatio(1, contentMode: .fit)
                         .background(on ? Ink.yellow : isToday ? Color(hex: "#fff1b8") : .clear, in: RoundedRectangle(cornerRadius: 8))
