@@ -126,13 +126,13 @@ struct CourseArt: View {
                 for (x, y) in [(20.0, 12.0), (46, 24), (70, 8), (98, 18), (150, 6), (148, 30), (12, 34), (60, 32)] {
                     ctx.fill(Path(ellipseIn: CGRect(x: x - 0.9, y: y - 0.9, width: 1.8, height: 1.8)), with: .color(.white))
                 }
-                let m = Path(ellipseIn: CGRect(x: 40, y: 20, width: 16, height: 16))
+                let m = Path(ellipseIn: CGRect(x: 66, y: 8, width: 16, height: 16))
                 ctx.fill(m, with: .color(Color(hex: "#cfe0ff"))); ctx.stroke(m, with: ink, lineWidth: line)
             } else if ["links", "glacier", "cove"].contains(id) {
-                ctx.fill(Path(ellipseIn: CGRect(x: 44, y: 22, width: 14, height: 14)), with: .color(Color(hex: "#fff6c9").opacity(0.9)))
+                ctx.fill(Path(ellipseIn: CGRect(x: 70, y: 10, width: 14, height: 14)), with: .color(Color(hex: "#fff6c9").opacity(0.9)))
             }
             if id == "city" {
-                for (x, w, h) in [(4.0, 18.0, 46.0), (26, 14, 60), (44, 20, 40), (112, 16, 56), (132, 24, 44)] {
+                for (x, w, h) in [(4.0, 18.0, 40.0), (26, 14, 48), (44, 20, 34), (112, 16, 46), (132, 24, 38)] {
                     let r = Path(CGRect(x: x, y: 78 - h, width: w, height: h))
                     ctx.fill(r, with: .color(far)); ctx.stroke(r, with: ink, lineWidth: line)
                 }
@@ -263,7 +263,7 @@ struct CourseTile: View {
                 .overlay(alignment: .topLeading) { if playing { Chip(text: "Playing", fill: Ink.yellow).padding(8) } }
                 .overlay(alignment: .bottom) { Rectangle().fill(Ink.ink).frame(height: 3) }
             VStack(alignment: .leading, spacing: 1) {
-                Text(theme.name).font(.system(size: 15, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.75)
+                Text(theme.name).font(.system(size: 15, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.75).frame(height: 20)
                 Text(best.map { "Best \($0.strokes) (\(RoundLog.toParText($0.toPar)))" } ?? "Not played yet")
                     .font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
             }
@@ -344,7 +344,7 @@ struct BagView: View {
                 HStack(spacing: 16) {
                     BagArt(clubStyle: game.clubStyle, ball: game.ballDesign).frame(width: 96, height: 136)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("\(game.clubStyle.name) + \(game.usingCustom ? "your ball" : game.ballStyle.name)")
+                        Text("\(game.clubStyle.name) clubs, " + (game.usingCustom ? "your own ball" : "\(game.ballStyle.name) ball"))
                             .font(.system(size: 22, weight: .black, design: .rounded))
                         Text("What you tee off with. Looks only, every club hits the same.")
                             .font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
@@ -410,8 +410,10 @@ struct BagView: View {
                 }
                 .frame(height: 50, alignment: .top).clipped()
                 .opacity(open ? 1 : 0.3)
-                .overlay(alignment: .topTrailing) { if !open { Image(systemName: "lock.fill").font(.system(size: 14, weight: .bold)) } }
-                Text(style.name).font(.system(size: 15, weight: .heavy, design: .rounded))
+                                HStack(spacing: 4) {
+                    if !open { Image(systemName: "lock.fill").font(.system(size: 12, weight: .bold)) }
+                    Text(style.name).font(.system(size: 15, weight: .heavy, design: .rounded))
+                }
                 if !open {
                     Text(style.unlockHint).font(.system(size: 11, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted)
                         .multilineTextAlignment(.center).lineLimit(2).fixedSize(horizontal: false, vertical: true)
@@ -478,7 +480,7 @@ struct CoursesView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(th.name).font(.system(size: 19, weight: .black, design: .rounded))
                     Text(th.blurb).font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
-                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 0) {
@@ -561,6 +563,7 @@ struct MonthCalendar: View {
                     let isToday = d == todayN
                     Text("\(d)")
                         .font(.system(size: 12, weight: .heavy, design: .rounded))
+                        .lineLimit(1).minimumScaleFactor(0.6).fixedSize()
                         .foregroundStyle(on || isToday ? Ink.ink : Ink.muted)
                         .frame(maxWidth: .infinity).aspectRatio(1, contentMode: .fit)
                         .background(on ? Ink.yellow : isToday ? Color(hex: "#fff1b8") : .clear, in: RoundedRectangle(cornerRadius: 8))
