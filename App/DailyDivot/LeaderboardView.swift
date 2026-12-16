@@ -49,6 +49,14 @@ struct StandingLine: View {
 /// End-of-round board (design A): Friends / Everyone list for today's course.
 struct LeaderboardView: View {
     let date: String
+    /// The day on show: starts on today's, and the arrows step back through past days' boards.
+    @State private var day: String
+    init(date: String) {
+        self.date = date
+        _day = State(initialValue: date)
+    }
+    /// First day anyone played (no boards before it).
+    private static let firstDay = "2026-12-14"
     @Environment(\.dismiss) private var dismiss
     // Open on Everyone until you have friends, so there's always someone to see.
     @State private var everyone = Leaderboard.shared.friends.isEmpty
@@ -62,9 +70,16 @@ struct LeaderboardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(Self.niceDate(date)) · \(Themes.forDate(date).name)".uppercased())
+                Text("\(Self.niceDate(day)) · \(Themes.forDate(day).name)".uppercased())
                     .font(.system(size: 13, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted)
-                Text("Today's leaderboard").font(.system(size: 32, weight: .black, design: .rounded))
+                HStack(spacing: 6) {
+                    Text(day == date ? "Today's leaderboard" : Self.dayTitle(day, today: date))
+                        .font(.system(size: 30, weight: .black, design: .rounded))
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    dayArrow("chevron.left", enabled: day > Self.firstDay) { day = Self.shift(day, -1) }
+                    dayArrow("chevron.right", enabled: day < date) { day = Self.shift(day, 1) }
+                }
             }
             if lb.player == nil {
                 NicknameForm()
@@ -86,7 +101,7 @@ struct LeaderboardView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color(hex: "#bfe8ff").ignoresSafeArea())
         .preferredColorScheme(.light)
-        .task(id: everyone) {
+        .task(id: "\(everyone) \(day)") {
             // Load now, then keep it fresh every 10 seconds while the board is open.
             await load()
             while !Task.isCancelled {
@@ -96,6 +111,7 @@ struct LeaderboardView: View {
             }
         }
         .onChange(of: everyone) { _, _ in board = nil }
+        .onChange(of: day) { _, _ in board = nil }
         .onChange(of: lb.player) { _, _ in Task { await load() } }
     }
 
@@ -127,7 +143,7 @@ struct LeaderboardView: View {
                 if let rows = board?.rows, !rows.isEmpty {
                     ForEach(rows) { row($0) }
                 } else {
-                    Text(loading ? "Loading…" : board == nil ? (lb.lastError ?? "Loading…") : everyone ? "Nobody has teed off yet today. Be first." : "No friends have played today yet.")
+                    Text(loading ? "Loading…" : board == nil ? (lb.lastError ?? "Loading…") : day != date ? (everyone ? "Nobody played this day." : "No friends played this day.") : everyone ? "Nobody has teed off yet today. Be first." : "No friends have played today yet.")
                         .font(.system(size: 16, weight: .bold, design: .rounded))
                         .foregroundStyle(Ink.muted)
                         .padding(.vertical, 30)
@@ -215,7 +231,7 @@ struct LeaderboardView: View {
             if let name = await lb.addFriend(code: code) { note = "\(name) is now your friend." }
         }
         // Keep the last good board if this refresh failed or was interrupted.
-        if let b = await lb.board(date: date, everyone: everyone) { board = b }
+        if let b = await lb.board(date: day, everyone: everyone) { board = b }
         loading = false
     }
 
@@ -228,6 +244,36 @@ struct LeaderboardView: View {
         let colors = ["#3a86ff", "#c39bff", "#ff4d6d", "#ff9f1c", "#2ec4b6", "#ffd23f", "#7ad86a", "#ff8fa3"]
         let h = id.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xffff }
         return Color(hex: colors[h % colors.count])
+    }
+
+    private func dayArrow(_ icon: String, enabled: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 18, weight: .black))
+                .frame(width: 44, height: 44)
+                .background(.white, in: Circle())
+                .overlay(Circle().stroke(Ink.ink, lineWidth: 2.5))
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.3)
+        .accessibilityLabel(icon == "chevron.left" ? "Previous day" : "Next day")
+    }
+
+    /// "Yesterday" or "Mon Dec 14".
+    static func dayTitle(_ s: String, today: String) -> String {
+        shift(today, -1) == s ? "Yesterday" : niceDate(s)
+    }
+
+    /// The course day `n` days after `s` (both "yyyy-MM-dd").
+    static func shift(_ s: String, _ n: Int) -> String {
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "UTC")
+        f.dateFormat = "yyyy-MM-dd"
+        guard let d = f.date(from: s) else { return s }
+        return f.string(from: d.addingTimeInterval(Double(n) * 86400))
     }
 
     static func niceDate(_ s: String) -> String {
