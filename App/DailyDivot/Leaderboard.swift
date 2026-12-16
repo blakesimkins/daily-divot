@@ -70,8 +70,23 @@ final class Leaderboard {
         friends = load("dd.lb.friends") ?? []
         queue = load("dd.lb.queue") ?? []
         counted = load("dd.lb.counted") ?? [:]
-        if player != nil, Keychain.token == nil { player = nil }   // reinstalled: start fresh
+        if player != nil, Keychain.token == nil { player = nil }   // no secret any more: start fresh
+        // The secret outlives deleting the app (it's in the Keychain), so after a reinstall the
+        // player gets their own name, code and friends back instead of a new account.
+        if player == nil, Keychain.token != nil { Task { await restorePlayer() } }
         if Leaderboard.testServer { Task { await testSetup() } }
+    }
+
+    private func restorePlayer() async {
+        struct Me: Decodable { var id: String; var name: String; var code: String; var friends: [Friend] }
+        guard let me: Me = await call("GET", "v1/me") else {
+            if lastError?.hasPrefix("unknown token") == true { Keychain.token = nil }
+            return
+        }
+        player = Player(id: me.id, name: me.name, code: me.code)
+        friends = me.friends
+        save()
+        await refreshStanding(date: CourseDate.today())
     }
 
     /// Test builds only: `-lbname Tester -lbfriends CODE1,CODE2` joins and adds friends without typing.
