@@ -94,7 +94,16 @@ async function route(req, env) {
     const hole = Number(p[3]);
     if (!Number.isInteger(hole) || hole < 1 || hole > 9) fail(400, 'hole must be 1-9');
     const body = await readJson(req);
-    return json(await postHole(db, me, date, hole, body));
+    try {
+      return json(await postHole(db, me, date, hole, body));
+    } catch (e) {
+      // Keep a note of every refused hole, so a missing score can be explained later.
+      if (e instanceof HttpError) {
+        await db.prepare('INSERT INTO refusals (player, date, hole, status, error, shots, created) VALUES (?, ?, ?, ?, ?, ?, ?)')
+          .bind(me.id, date, hole, e.status, e.message, JSON.stringify(body.shots ?? null).slice(0, 4000), Date.now()).run().catch(() => {});
+      }
+      throw e;
+    }
   }
 
   if (m === 'GET' && p[1] === 'leaderboard' && p.length === 3) {

@@ -23,3 +23,8 @@ CREATE TABLE IF NOT EXISTS rounds (
   PRIMARY KEY (player, date)
 );
 CREATE INDEX IF NOT EXISTS rounds_by_day ON rounds (date, to_par);
+-- Holes the server refused (replay mismatch, bad shots...), for troubleshooting missing scores.
+CREATE TABLE IF NOT EXISTS refusals (
+  player TEXT NOT NULL, date TEXT NOT NULL, hole INTEGER NOT NULL,
+  status INTEGER NOT NULL, error TEXT NOT NULL, shots TEXT, created INTEGER NOT NULL
+);
