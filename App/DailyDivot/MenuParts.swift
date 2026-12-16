@@ -594,6 +594,22 @@ struct SettingsView: View {
                 } footer: {
                     Text("Sounds are quiet and also follow your phone's silent switch.")
                 }
+                if Leaderboard.shared.enabled {
+                    Section {
+                        if let me = Leaderboard.shared.player {
+                            NavigationLink { NicknameView(current: me.name) } label: {
+                                LabeledContent("Nickname", value: me.name)
+                            }
+                        } else {
+                            Text("You'll pick a nickname when you first join today's leaderboard.")
+                                .font(.system(size: 14, weight: .medium, design: .rounded)).foregroundStyle(.secondary)
+                        }
+                    } header: {
+                        Text("Leaderboard")
+                    } footer: {
+                        if Leaderboard.shared.player != nil { Text("Friends see the new name straight away.") }
+                    }
+                }
                 Section("Daily reminder") {
                     Toggle("Remind me when the new course is ready", isOn: Bindable(Reminders.shared).enabled)
                     if Reminders.shared.enabled {
@@ -656,5 +672,61 @@ struct SettingsView: View {
         }
         .tint(Ink.ink)
         .preferredColorScheme(.light)
+    }
+}
+
+/// Change your leaderboard nickname (1 to 16 characters, same rule as the server).
+struct NicknameView: View {
+    let current: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var saving = false
+    @State private var error: String?
+    @FocusState private var focused: Bool
+
+    private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var valid: Bool { !trimmed.isEmpty && trimmed.count <= 16 && trimmed != current }
+
+    var body: some View {
+        Form {
+            Section {
+                TextField("Nickname", text: $name)
+                    .textInputAutocapitalization(.words)
+                    .autocorrectionDisabled()
+                    .submitLabel(.done)
+                    .focused($focused)
+                    .onSubmit { if valid { save() } }
+                    .onChange(of: name) { _, v in if v.count > 16 { name = String(v.prefix(16)) } }
+            } footer: {
+                if let error { Text(error).foregroundStyle(.red) } else { Text("Up to 16 letters. This is how friends see you.") }
+            }
+            Section {
+                Button {
+                    save()
+                } label: {
+                    HStack {
+                        Text(saving ? "Saving…" : "Save").fontWeight(.heavy)
+                        if saving { Spacer(); ProgressView() }
+                    }
+                }
+                .disabled(!valid || saving)
+            }
+        }
+        .font(.system(size: 16, weight: .semibold, design: .rounded))
+        .scrollContentBackground(.hidden)
+        .background(Ink.cream.ignoresSafeArea())
+        .navigationTitle("Nickname")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { name = current; focused = true }
+    }
+
+    private func save() {
+        saving = true
+        error = nil
+        Task {
+            let ok = await Leaderboard.shared.rename(trimmed)
+            saving = false
+            if ok { dismiss() } else { error = Leaderboard.shared.lastError ?? "Couldn't save. Try again in a moment." }
+        }
     }
 }

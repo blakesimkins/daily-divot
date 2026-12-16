@@ -126,9 +126,13 @@ final class Leaderboard {
         return true
     }
 
-    func rename(_ name: String) async {
+    /// Changes your nickname everywhere on the leaderboard. Returns false on failure (see `lastError`).
+    @discardableResult
+    func rename(_ name: String) async -> Bool {
         struct Me: Decodable { var id: String; var name: String; var code: String; var friends: [Friend] }
-        if let me: Me = await call("PATCH", "v1/me", body: ["name": name]) { apply(me.name, me.code, me.friends) }
+        guard let me: Me = await call("PATCH", "v1/me", body: ["name": name]) else { return false }
+        apply(me.name, me.code, me.friends)
+        return true
     }
 
     func refreshFriends() async {
