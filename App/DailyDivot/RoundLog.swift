@@ -1,0 +1,63 @@
+import Foundation
+import DivotCore
+
+/// One finished nine, kept on the phone for the menu's past rounds and best scores.
+struct RoundRecord: Codable, Equatable, Identifiable {
+    /// Course date, "2026-12-16".
+    var date: String
+    /// "daily" for the day's course, otherwise the world's id.
+    var world: String
+    /// The look the course was played in (for its picture).
+    var theme: String
+    var strokes: Int
+    var par: Int
+    var cards: [Int]
+    var finished: Date
+
+    var id: String { "\(world)-\(date)-\(finished.timeIntervalSince1970)" }
+    var toPar: Int { strokes - par }
+    var isDaily: Bool { world == "daily" }
+}
+
+/// Finished rounds, newest first. Older rounds than the newest 200 are dropped.
+struct RoundLog: Codable, Equatable {
+    var rounds: [RoundRecord] = []
+
+    mutating func add(_ r: RoundRecord) {
+        rounds.insert(r, at: 0)
+        if rounds.count > 200 { rounds.removeLast(rounds.count - 200) }
+    }
+
+    /// Lowest score to par, over every round or one world's ("daily" for the day's course).
+    func best(world: String? = nil) -> RoundRecord? {
+        rounds.filter { world == nil || $0.world == world }
+            .min { ($0.toPar, $0.finished) < ($1.toPar, $1.finished) }
+    }
+
+    /// Today's daily round, if it's been finished.
+    func daily(on date: String) -> RoundRecord? {
+        rounds.first { $0.isDaily && $0.date == date }
+    }
+
+    /// Average score to par over the latest `n` rounds.
+    func average(last n: Int = 10) -> Double? {
+        let r = rounds.prefix(n)
+        guard !r.isEmpty else { return nil }
+        return Double(r.reduce(0) { $0 + $1.toPar }) / Double(r.count)
+    }
+
+    /// Day numbers on which a round was finished (any course).
+    var playedDays: Set<Int> { Set(rounds.map { CourseDate.dayNumber($0.date) }) }
+
+    static func load() -> RoundLog {
+        if let d = UserDefaults.standard.data(forKey: "dd.rounds"), let v = try? JSONDecoder().decode(RoundLog.self, from: d) { return v }
+        return RoundLog()
+    }
+
+    func save() {
+        if let d = try? JSONEncoder().encode(self) { UserDefaults.standard.set(d, forKey: "dd.rounds") }
+    }
+
+    /// "−3", "E", "+2".
+    static func toParText(_ n: Int) -> String { n == 0 ? "E" : n < 0 ? "−\(-n)" : "+\(n)" }
+}

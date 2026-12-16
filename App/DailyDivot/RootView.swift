@@ -7,7 +7,8 @@ struct RootView: View {
     @State private var rig = SceneRig()
     @State private var updates: EventSubscription?
     @State private var touching = false
-    @State private var showMenu = false
+    // Test builds: `-menu` opens the menu at launch (for screenshots).
+    @State private var showMenu = ProcessInfo.processInfo.arguments.contains("-menu")
     @State private var splash = !ProcessInfo.processInfo.arguments.contains("-autoplay")
 
     var body: some View {

@@ -1,191 +1,216 @@
 import SwiftUI
 import DivotCore
 
+/// The clubhouse: one scrolling page with today's course, your numbers, your bag,
+/// the worlds and your past rounds. Settings live behind the cog.
 struct MenuView: View {
     let game: Game
     @Environment(\.dismiss) private var dismiss
-    @State private var check = EngineCheck.Result.idle
-    @State private var soundOn = Sound.enabled
-    @State private var hapticsOn = Haptics.enabled
+    @State private var showSettings = false
+    @State private var today = Game.makeCourse("daily")
 
     var body: some View {
         NavigationStack {
-            List {
-                // The main thing: today's course, one big button.
-                Section {
-                    let resume = game.dailyInProgress
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    header
+                    todayCard.padding(.horizontal, 16).padding(.top, 8)
+                    statsRow.padding(.horizontal, 16).padding(.top, 16)
+
+                    SectionHead(title: "Your bag")
+                    NavigationLink { BagView(game: game) } label: { bagCard }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 16)
+
+                    SectionHead(title: "Courses") { CoursesView(game: game, onPlay: { dismiss() }) }
+                    coursesStrip
+
+                    SectionHead(title: "Past rounds") { RoundsView(game: game) }
+                    PastRoundsList(rounds: Array(game.roundLog.rounds.prefix(3)))
+                        .padding(.horizontal, 16)
+
+                    NavigationLink { BadgesView(game: game) } label: {
+                        HStack(spacing: 12) {
+                            BadgeMedal(badge: .ace, earned: true, size: 30)
+                            Text("Badges").font(.system(size: 18, weight: .heavy, design: .rounded))
+                            Spacer()
+                            Text("\(game.badges.earnedCount) of \(Badge.allCases.count)")
+                                .font(.system(size: 15, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted)
+                            Image(systemName: "chevron.right").font(.system(size: 15, weight: .black))
+                        }
+                        .foregroundStyle(Ink.ink)
+                        .padding(.horizontal, 14).frame(minHeight: 58)
+                        .clay()
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 40)
+                }
+            }
+            .background(Ink.cream.ignoresSafeArea())
+            .toolbar(.hidden, for: .navigationBar)
+        }
+        .tint(Ink.ink)
+        .sheet(isPresented: $showSettings) {
+            SettingsView(game: game, onRestart: { dismiss() })
+                .presentationDetents([.large])
+        }
+    }
+
+    // MARK: pieces
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Text("Dimple").font(.system(size: 32, weight: .black, design: .rounded))
+            Spacer()
+            if game.stats.streak > 0 {
+                HStack(spacing: 6) {
+                    Image(systemName: "flame.fill").foregroundStyle(Color(hex: "#ff6b2c"))
+                    Text(game.stats.streak == 1 ? "1 day" : "\(game.stats.streak) days")
+                }
+                .font(.system(size: 16, weight: .heavy, design: .rounded))
+                .padding(.horizontal, 14).frame(height: 40)
+                .clay(radius: 20)
+                .accessibilityLabel("\(game.stats.streak) day streak")
+            }
+            Button { showSettings = true } label: {
+                Image(systemName: "gearshape.fill").font(.system(size: 20, weight: .bold))
+                    .frame(width: 44, height: 44)
+                    .clay(radius: 22)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Settings")
+        }
+        .foregroundStyle(Ink.ink)
+        .padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 6)
+    }
+
+    private var todayCard: some View {
+        let theme = today.theme
+        let resume = game.dailyInProgress
+        let done = resume ? nil : game.roundLog.daily(on: today.date)
+        return VStack(alignment: .leading, spacing: 0) {
+            CourseArt(theme: theme)
+                .frame(height: 160)
+                .overlay(alignment: .topLeading) { Chip(text: "Today · " + Self.dayLabel(today.date)) .padding(12) }
+                .overlay(alignment: .topTrailing) { Chip(text: Self.newCourseIn(), fill: Ink.yellow).padding(12) }
+                .overlay(alignment: .bottom) { Rectangle().fill(Ink.ink).frame(height: 3) }
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(theme.name).font(.system(size: 24, weight: .black, design: .rounded))
+                    Group {
+                        if done != nil {
+                            Text("9 holes · par \(today.totalPar) · new course tomorrow")
+                        } else {
+                            Text("9 holes · par \(today.totalPar)" + (resume ? " · thru \(game.dailyThru)" : ""))
+                        }
+                    }
+                    .font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                }
+                if let done {
+                    // One go a day: once today's nine is in, the course waits for tomorrow.
+                    HStack(spacing: 10) {
+                        Image(systemName: "checkmark.circle.fill")
+                        Text("Done for today · \(done.strokes) (\(RoundLog.toParText(done.toPar)))")
+                    }
+                    .font(.system(size: 19, weight: .black, design: .rounded))
+                    .foregroundStyle(Ink.ink)
+                    .frame(maxWidth: .infinity, minHeight: 60)
+                    .clay(Color(hex: "#e3f5df"), radius: 18)
+                    .accessibilityElement(children: .combine)
+                } else {
                     Button {
                         if resume { game.resumeDaily() } else { game.playWorld("daily") }
                         dismiss()
                     } label: {
-                        VStack(spacing: 2) {
-                            Text(resume ? "Resume today's round" : "Play today's course").font(.system(size: 22, weight: .black, design: .rounded))
-                            Text(Themes.forDate(CourseDate.today()).name + (resume ? " · thru \(game.dailyThru)" : ""))
-                                .font(.system(size: 14, weight: .heavy, design: .rounded)).opacity(0.75)
+                        HStack(spacing: 10) {
+                            Image(systemName: "play.fill")
+                            Text(resume ? "Resume · thru \(game.dailyThru)" : "Play today's course")
                         }
+                        .font(.system(size: 21, weight: .black, design: .rounded))
                         .foregroundStyle(Ink.ink)
-                        .frame(maxWidth: .infinity, minHeight: 64)
-                        .background(Ink.yellow, in: RoundedRectangle(cornerRadius: 16))
-                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Ink.ink, lineWidth: 3))
+                        .frame(maxWidth: .infinity, minHeight: 60)
+                        .clay(Ink.yellow, radius: 18)
                     }
                     .buttonStyle(.plain)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
-                    if game.stats.streak > 0 {
-                        StreakBadge(days: game.stats.streak, best: game.stats.bestStreak ?? 0)
-                            .frame(maxWidth: .infinity)
-                            .listRowBackground(Color.clear)
-                    }
                 }
-                Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(game.course.theme.name).font(.system(size: 24, weight: .black, design: .rounded))
-                        Text(game.course.theme.blurb + " A new nine holes every day.")
-                            .font(.system(size: 15, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.secondary)
-                        Text("9 holes · par \(game.totalPar) · thru \(game.cards.count)")
-                            .font(.system(size: 14, weight: .heavy, design: .rounded))
-                    }
-                    .padding(.vertical, 4)
-                    Button("Start the round again") { game.newRound(); dismiss() }
-                }
-                Section {
-                    Toggle("Sound", isOn: Binding(get: { soundOn }, set: { soundOn = $0; Sound.enabled = $0 }))
-                    Toggle("Vibration", isOn: Binding(get: { hapticsOn }, set: { hapticsOn = $0; Haptics.enabled = $0 }))
-                } footer: {
-                    Text("Sounds are quiet and also follow your phone's silent switch.")
-                }
-                .font(.system(size: 16, weight: .semibold, design: .rounded))
-                Section("Worlds") {
-                    ForEach(Themes.all, id: \.id) { th in
-                        Button { game.playWorld(th.id); dismiss() } label: {
-                            worldRow(th.name, th.blurb, on: game.worldID == th.id)
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
-                Section {
-                    NavigationLink {
-                        BadgesView(game: game)
-                    } label: {
-                        HStack(spacing: 12) {
-                            BadgeMedal(badge: .ace, earned: true, size: 34)
-                            Text("Badges").font(.system(size: 17, weight: .heavy, design: .rounded))
-                            Spacer()
-                            Text("\(game.badges.earnedCount) of \(Badge.allCases.count)")
-                                .font(.system(size: 15, weight: .heavy, design: .rounded)).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                Section("Your ball") {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 12) {
-                        ForEach(BallStyle.allCases) { style in
-                            Button { game.ballStyle = style } label: {
-                                VStack(spacing: 6) {
-                                    DesignSwatch(design: style.design)
-                                        .frame(width: 52, height: 52)
-                                        .overlay(Circle().stroke(!game.usingCustom && game.ballStyle == style ? Ink.yellow : .clear, lineWidth: 4).padding(-6))
-                                    Text(style.name).font(.system(size: 13, weight: .heavy, design: .rounded))
-                                }
-                                .frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        // The player's own ball.
-                        Button { game.useCustomDesign(game.customDesign) } label: {
-                            VStack(spacing: 6) {
-                                DesignSwatch(design: game.customDesign)
-                                    .frame(width: 52, height: 52)
-                                    .overlay(Circle().stroke(game.usingCustom ? Ink.yellow : .clear, lineWidth: 4).padding(-6))
-                                Text("Yours").font(.system(size: 13, weight: .heavy, design: .rounded))
-                            }
-                            .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .padding(.vertical, 6)
-                    NavigationLink {
-                        BallMakerView(game: game)
-                    } label: {
-                        Label("Make your own ball", systemImage: "paintbrush.pointed.fill")
-                            .font(.system(size: 16, weight: .heavy, design: .rounded))
-                    }
-                }
-                Section("Daily reminder") {
-                    Toggle("Remind me when the new course is ready", isOn: Bindable(Reminders.shared).enabled)
-                        .font(.system(size: 16, weight: .semibold, design: .rounded))
-                    if Reminders.shared.enabled {
-                        DatePicker("Time", selection: Bindable(Reminders.shared).time, displayedComponents: .hourAndMinute)
-                    }
-                    if Reminders.shared.denied {
-                        Text("Notifications are off for Dimple. Turn them on in the iPhone's Settings app.")
-                            .font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(.secondary)
-                    }
-                }
-                Section("Your clubs") {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 14) {
-                        ForEach(ClubStyle.allCases) { style in
-                            let open = style.unlocked(game.stats)
-                            Button { if open { game.clubStyle = style; Haptics.tick() } } label: {
-                                VStack(spacing: 4) {
-                                    HStack(spacing: -4) {
-                                        ForEach([ClubChoice.driver, .iron, .putter], id: \.self) { c in
-                                            ClubArt(club: c, style: style).frame(width: 34, height: 91)
-                                        }
-                                    }
-                                    .frame(height: 58, alignment: .top).clipped()
-                                    .padding(.horizontal, 6)
-                                    .opacity(open ? 1 : 0.3)
-                                    .overlay { if !open { Image(systemName: "lock.fill").font(.system(size: 16, weight: .bold)).foregroundStyle(Ink.ink) } }
-                                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(game.clubStyle == style ? Ink.yellow : .clear, lineWidth: 4).padding(-4))
-                                    Text(style.name).font(.system(size: 13, weight: .heavy, design: .rounded))
-                                    if !open {
-                                        Text(style.unlockHint).font(.system(size: 11, weight: .medium, design: .rounded)).foregroundStyle(.secondary)
-                                            .multilineTextAlignment(.center).lineLimit(2)
-                                    }
-                                }
-                                .frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.vertical, 6)
-                }
-                #if DEBUG
-                Section {
-                    Button {
-                        check = .running
-                        Task {
-                            let r = await EngineCheck.run()
-                            check = r
-                        }
-                    } label: {
-                        Text("Check the physics on this phone")
-                    }
-                    .disabled(check == .running)
-                    switch check {
-                    case .idle: EmptyView()
-                    case .running: HStack { ProgressView(); Text("Replaying 288 shots…") }
-                    case .done(let ok, let total, let first):
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(ok == total ? "All \(total) shots match the web game exactly." : "\(ok) of \(total) shots match.")
-                                .font(.system(size: 16, weight: .heavy, design: .rounded))
-                                .foregroundStyle(ok == total ? .green : .red)
-                            if let first { Text("First difference: \(first)").font(.footnote) }
-                        }
-                    case .failed(let msg): Text(msg).foregroundStyle(.red)
-                    }
-                } header: {
-                    Text("Engine check")
-                } footer: {
-                    Text("Replays the same test shots as the web game and checks every ball lands in the same spot.")
-                }
-                #endif
-
+                StandingLine(date: today.date, counted: true)
             }
-            .navigationTitle("Dimple")
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.bold).tint(Ink.ink) } }
+            .padding(16)
         }
+        .clay()
+    }
+
+    private var statsRow: some View {
+        let best = game.roundLog.best()
+        return HStack(spacing: 8) {
+            StatTile(label: "Best", value: best.map { RoundLog.toParText($0.toPar) } ?? "–",
+                     sub: best.map { Themes.byID($0.theme)?.name ?? "" }, good: (best?.toPar ?? 0) < 0)
+            StatTile(label: "Streak", value: "\(game.stats.streak)", sub: "best \(max(game.stats.bestStreak ?? 0, game.stats.streak))")
+            StatTile(label: "Rounds", value: "\(game.stats.rounds)", sub: "\(game.stats.holes) holes")
+            NavigationLink { BadgesView(game: game) } label: {
+                StatTile(label: "Badges", value: "\(game.badges.earnedCount)", sub: "of \(Badge.allCases.count)")
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var bagCard: some View {
+        HStack(spacing: 14) {
+            BagArt(clubStyle: game.clubStyle, ball: game.ballDesign).frame(width: 74, height: 104)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("\(game.clubStyle.name) clubs").font(.system(size: 18, weight: .black, design: .rounded))
+                Text((game.usingCustom ? "Your own ball" : "\(game.ballStyle.name) ball") + lockedText)
+                    .font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 6) {
+                    ForEach(BallStyle.allCases.prefix(5)) { b in
+                        DesignSwatch(design: b.design).frame(width: 24, height: 24)
+                            .overlay(Circle().stroke(Ink.ink, lineWidth: 2))
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.system(size: 16, weight: .black))
+        }
+        .foregroundStyle(Ink.ink)
+        .padding(12)
+        .clay()
+    }
+
+    private var lockedText: String {
+        let locked = ClubStyle.allCases.filter { !$0.unlocked(game.stats) }.count
+        return locked > 0 ? " · \(locked) club set\(locked == 1 ? "" : "s") to unlock" : ""
+    }
+
+    private var coursesStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 12) {
+                ForEach(Themes.all, id: \.id) { th in
+                    Button { game.playWorld(th.id); dismiss() } label: {
+                        CourseTile(theme: th, best: game.roundLog.best(world: th.id), playing: game.worldID == th.id)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 16).padding(.bottom, 6).padding(.top, 2)
+        }
+    }
+
+    // MARK: dates
+
+    static func dayLabel(_ date: String) -> String {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
+        guard let d = f.date(from: date) else { return date }
+        f.dateFormat = "EEE MMM d"
+        return f.string(from: d)
+    }
+
+    /// "New in 9h" until local midnight, when the next course arrives.
+    static func newCourseIn(_ now: Date = Date()) -> String {
+        let cal = Calendar.current
+        guard let midnight = cal.nextDate(after: now, matching: DateComponents(hour: 0, minute: 0), matchingPolicy: .nextTime) else { return "New daily" }
+        let mins = Int(midnight.timeIntervalSince(now) / 60)
+        return mins >= 60 ? "New in \(mins / 60)h" : "New in \(max(mins, 1))m"
     }
 }
 
@@ -237,21 +262,6 @@ enum EngineCheck {
             }
             return .done(ok: ok, total: total, firstMismatch: first)
         }.value
-    }
-}
-
-/// A flat picture of a ball style for the menu.
-extension MenuView {
-    func worldRow(_ title: String, _ sub: String, on: Bool) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 16, weight: .heavy, design: .rounded))
-                Text(sub).font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(.secondary).lineLimit(2)
-            }
-            Spacer()
-            if on { Image(systemName: "checkmark.circle.fill").foregroundStyle(Ink.ink) }
-        }
-        .contentShape(Rectangle())
     }
 }
 
