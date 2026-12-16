@@ -10,7 +10,7 @@ struct HUDView: View {
         ZStack {
             if game.phase == .holeCard || game.phase == .finished {
                 Color(hex: "#22163a").opacity(0.28).ignoresSafeArea()
-                ScoreCardView(game: game)
+                ScoreCardView(game: game, showMenu: $showMenu)
                     .padding(16)
                 if let c = game.celebration, c.kind != .great {
                     ConfettiView(celebration: c, delay: 0)
@@ -211,6 +211,7 @@ struct RoundButton: View {
 
 struct ScoreCardView: View {
     let game: Game
+    @Binding var showMenu: Bool
 
     var body: some View {
         let finished = game.phase == .finished
@@ -259,18 +260,21 @@ struct ScoreCardView: View {
                 StandingLine(date: game.course.date, counted: game.holeCounts)
             }
             let oneGo = finished && game.worldID == "daily"
-            Button {
-                if finished { game.newRound() } else { game.nextHole() }
-            } label: {
-                Text(oneGo ? "New course tomorrow" : finished ? "Play again" : "Hole \(game.cards.count + 1)")
-                    .font(.system(size: 24, weight: .black, design: .rounded))
-                    .frame(maxWidth: .infinity, minHeight: 56)
-                    .background(Ink.yellow, in: RoundedRectangle(cornerRadius: 16))
-                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Ink.ink, lineWidth: 3))
+            if finished {
+                // The round is over: the way out is back to the clubhouse (worlds, bag, past rounds).
+                if oneGo {
+                    Text("New course tomorrow").font(.system(size: 15, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted)
+                        .frame(maxWidth: .infinity)
+                }
+                HStack(spacing: 10) {
+                    if !oneGo {
+                        cardButton("Play again", fill: Ink.card) { game.newRound() }
+                    }
+                    cardButton("Main menu", icon: "house.fill", fill: Ink.yellow) { showMenu = true }
+                }
+            } else {
+                cardButton("Hole \(game.cards.count + 1)", fill: Ink.yellow) { game.nextHole() }
             }
-            .buttonStyle(.plain)
-            .disabled(oneGo)
-            .opacity(oneGo ? 0.6 : 1)
         }
         .foregroundStyle(Ink.ink)
         .padding(20)
@@ -278,6 +282,22 @@ struct ScoreCardView: View {
         .background(Ink.card, in: RoundedRectangle(cornerRadius: 24))
         .overlay(RoundedRectangle(cornerRadius: 24).stroke(Ink.ink, lineWidth: 4))
         .background(RoundedRectangle(cornerRadius: 24).fill(Ink.ink).offset(y: 8))
+    }
+}
+
+extension ScoreCardView {
+    func cardButton(_ title: String, icon: String? = nil, fill: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                if let icon { Image(systemName: icon).font(.system(size: 20, weight: .bold)) }
+                Text(title).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .font(.system(size: 22, weight: .black, design: .rounded))
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .background(fill, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Ink.ink, lineWidth: 3))
+        }
+        .buttonStyle(.plain)
     }
 }
 
