@@ -1,4 +1,5 @@
 import SwiftUI
+import DivotCore
 
 /// Club looks. Purely cosmetic: every style hits exactly the same, so the daily course stays a fair race.
 enum ClubStyle: String, CaseIterable, Identifiable {
@@ -74,6 +75,26 @@ enum ClubStyle: String, CaseIterable, Identifiable {
 /// What the player has done, for unlocking club styles. Kept on the phone.
 struct PlayerStats: Codable, Equatable {
     var holes = 0, rounds = 0, birdies = 0, eagles = 0
+    // Daily streak: days in a row with today's course finished. Optional so older saved stats still load.
+    var streakDays: Int?
+    var bestStreak: Int?
+    var lastStreakDay: Int?
+
+    /// The streak as it stands today (it's still alive if the last finished course was yesterday).
+    var streak: Int {
+        guard let last = lastStreakDay, let n = streakDays else { return 0 }
+        return CourseDate.dayNumber(CourseDate.today()) - last <= 1 ? n : 0
+    }
+
+    /// Call when today's course is finished. Returns true if this extended the streak.
+    mutating func finishedDaily(_ date: String) -> Bool {
+        let day = CourseDate.dayNumber(date)
+        if lastStreakDay == day { return false }
+        streakDays = lastStreakDay == day - 1 ? (streakDays ?? 0) + 1 : 1
+        lastStreakDay = day
+        bestStreak = max(bestStreak ?? 0, streakDays ?? 1)
+        return true
+    }
 
     static func load() -> PlayerStats {
         if let d = UserDefaults.standard.data(forKey: "dd.stats"), let v = try? JSONDecoder().decode(PlayerStats.self, from: d) { return v }

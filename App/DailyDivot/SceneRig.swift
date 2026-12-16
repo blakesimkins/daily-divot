@@ -27,6 +27,7 @@ final class SceneRig {
     private var rollDots: [ModelEntity] = []
     /// Slope grid and downhill dots around the cup while putting.
     private let greenGrid = GreenGrid()
+    private var teeLift = 0.0
     private let stopDot: ModelEntity
     private let landMark = Entity()
     private let ballShadow: ModelEntity
@@ -225,7 +226,11 @@ final class SceneRig {
         ball.isEnabled = g.ballVisible
         // Drawn a bit smaller than the physics ball, resting on the same ground point.
         ball.scale = SIMD3(repeating: Float(Self.ballLook))
-        ball.position = f3(b.x, b.y - Ball.radius * (1 - Self.ballLook) + 0.06, b.z)
+        // Sitting on the tee peg before the first shot (drawing only; physics starts from the ground).
+        let H0 = g.hole
+        let onTee = g.strokes == 0 && g.phase == .aiming && hypot(b.x - H0.tee.x, b.z - H0.tee.z) < 0.5
+        teeLift += ((onTee ? 0.27 : 0) - teeLift) * min(1, dt * 12)
+        ball.position = f3(b.x, b.y - Ball.radius * (1 - Self.ballLook) + 0.06 + teeLift, b.z)
         let dx = b.x - lastBall.x, dz = b.z - lastBall.y, d = hypot(dx, dz)
         if d > 1e-4 && d < 20 {
             let axis = simd_normalize(SIMD3<Float>(Float(dz / d), 0, Float(-dx / d)))

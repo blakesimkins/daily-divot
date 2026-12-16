@@ -31,6 +31,11 @@ struct MenuView: View {
                     .buttonStyle(.plain)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
+                    if game.stats.streak > 0 {
+                        StreakBadge(days: game.stats.streak, best: game.stats.bestStreak ?? 0)
+                            .frame(maxWidth: .infinity)
+                            .listRowBackground(Color.clear)
+                    }
                 }
                 Section {
                     VStack(alignment: .leading, spacing: 4) {

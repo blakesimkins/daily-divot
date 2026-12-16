@@ -225,6 +225,9 @@ struct ScoreCardView: View {
                     Text(game.toParText).font(.system(size: 56, weight: .black, design: .rounded))
                     Text("\(total) strokes").font(.system(size: 17, weight: .black, design: .rounded))
                 }
+                if game.worldID == "daily", game.stats.streak > 0 {
+                    StreakBadge(days: game.stats.streak, best: game.stats.bestStreak ?? 0)
+                }
             } else {
                 Text("Hole \(game.cards.count) of 9 · par \(par)").font(.system(size: 14, weight: .black, design: .rounded)).foregroundStyle(Ink.muted)
                 Text(n == 1 ? "Hole in one!" : n >= HolePlay.maxStrokes ? "Picked up" : Game.scoreName(n - par))
@@ -487,5 +490,23 @@ struct Starburst: Shape {
         }
         p.closeSubpath()
         return p
+    }
+}
+
+/// "🔥 4-day streak": days in a row with today's course finished.
+struct StreakBadge: View {
+    let days: Int
+    let best: Int
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "flame.fill").font(.system(size: 18, weight: .bold)).foregroundStyle(Color(hex: "#ff6b2c"))
+            Text("\(days)-day streak").font(.system(size: 17, weight: .black, design: .rounded))
+            if best > days { Text("best \(best)").font(.system(size: 14, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted) }
+        }
+        .foregroundStyle(Ink.ink)
+        .padding(.horizontal, 12).padding(.vertical, 6)
+        .background(Color(hex: "#fff1b8"), in: Capsule())
+        .overlay(Capsule().stroke(Ink.ink, lineWidth: 2))
     }
 }

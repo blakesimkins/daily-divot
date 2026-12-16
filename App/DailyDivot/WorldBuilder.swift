@@ -315,10 +315,16 @@ enum WorldBuilder {
         flag.orientation = simd_quatf(angle: Float(atan2(H.wind.x, H.wind.z) - .pi / 2), axis: [0, 1, 0])
         world.addChild(flag)
 
-        // Tee markers.
-        for s in [-1.0, 1.0] {
-            world.addChild(at(sphere(0.3, "#ff5a5f"), H.tee.x + Rt.x * 4 * s, H.tee.y + 0.2, H.tee.z + Rt.z * 4 * s))
-        }
+        // Tee peg: the ball sits up on it for the tee shot (SceneRig lifts the drawn ball to match).
+        let peg = Entity()
+        let stem = ModelEntity(mesh: .generateCylinder(height: 0.42, radius: 0.05), materials: [matte("#ffffff")])
+        stem.position = [0, 0.1, 0]
+        let cup = ModelEntity(mesh: .generateCone(height: 0.12, radius: 0.13), materials: [matte("#ffffff")])
+        cup.orientation = simd_quatf(angle: .pi, axis: [1, 0, 0])
+        cup.position = [0, 0.27, 0]
+        peg.addChild(stem)
+        peg.addChild(cup)
+        world.addChild(at(peg, H.tee.x, H.tee.y, H.tee.z))
         return (world, pole, flag, props, shells)
     }
 
