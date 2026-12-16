@@ -224,10 +224,7 @@ enum WorldBuilder {
             let m = ModelEntity(mesh: .generatePlane(width: 4000, depth: 4000), materials: [matte("#2fa8e0")])
             world.addChild(at(m, 0, sea, 0))
         }
-        for p in H.ponds {
-            let m = cylinder(p.r + 3.2, 0.1, "#3fb2f2")
-            world.addChild(at(m, p.x, p.base - 1, p.z))
-        }
+        for w in waters(H) { if let m = waterMesh(w) { world.addChild(m) } }
         for b in H.bands where b.kind != .void {
             let lava = b.kind == .lava
             let m = ModelEntity(mesh: .generateBox(width: Float((H.fairwayHalfWidth + 60) * 2), height: 0.1, depth: Float(b.halfWidth * 2 + 6)),
@@ -336,6 +333,7 @@ enum WorldBuilder {
     /// The ground, as a grid aligned with the hole (same grid as the web game), smooth-shaded
     /// like soft clay. Each square is coloured by its surface.
     static func terrain(_ H: Hole, D: (x: Double, z: Double), Rt: (x: Double, z: Double)) -> ModelEntity? {
+        let levels = pondLevels(H)
         let th = H.theme
         var U = 40.0
         for p in H.path { U = max(U, abs(p.x * Rt.x + p.z * Rt.z) + H.fairwayHalfWidth + 60) }
@@ -396,7 +394,7 @@ enum WorldBuilder {
                 for bd in H.bands where bd.kind != .void && abs((cx - bd.x) * bd.tx + (cz - bd.z) * bd.tz) < bd.halfWidth && h < bd.base - 1 {
                     key = bd.kind == .lava ? "#3a1a1a" : "#2d6f9a"
                 }
-                for p in H.ponds where hypot(cx - p.x, cz - p.z) < p.r && h < p.base - 1 { key = "#2d6f9a" }
+                for (i, p) in H.ponds.enumerated() where hypot(cx - p.x, cz - p.z) < p.r + 2 && h < levels[i] { key = "#2d6f9a" }
                 // Mown stripes on the fairway.
                 let stripe = s == th.fair && Int((v / 11).rounded(.down)) % 2 != 0
                 let m = material("\(key)/\(stripe)", stripe ? UIColor(hex: key).mixed(with: .white, 0.13) : UIColor(hex: key))
@@ -448,6 +446,7 @@ enum WorldBuilder {
         let g = Entity()
         guard H.theme.kind == .terrain else { return g }
         let fw = H.fairwayHalfWidth
+        let ws = waters(H)
         /// Splits a line into the runs where `keep` holds, so a line never crosses into a bunker,
         /// pond or the inside of a bend.
         func runs(_ pts: [(x: Double, z: Double)], closed: Bool, _ keep: (Double, Double) -> Bool) -> [([(x: Double, z: Double)], Bool)] {
@@ -465,6 +464,7 @@ enum WorldBuilder {
         }
         func inBunkerOrPond(_ x: Double, _ z: Double, pad: Double) -> Bool {
             H.bunkers.contains { hypot(x - $0.x, z - $0.z) < $0.r + pad } || H.ponds.contains { hypot(x - $0.x, z - $0.z) < $0.r + 2 + pad }
+                || ws.contains { $0.contains(x, z, inset: -pad) }
         }
         func add(_ pts: [(x: Double, z: Double)], closed: Bool, width: Double = 0.55, _ keep: (Double, Double) -> Bool) {
             for (r, c) in runs(pts, closed: closed, keep) {
@@ -495,7 +495,12 @@ enum WorldBuilder {
             (0..<n).map { let a = Double($0) / Double(n) * 2 * .pi; return (x + sin(a) * r, z + cos(a) * r) }
         }
         add(ring(H.cup.x, H.cup.z, green, 72), closed: true) { x, z in !inBunkerOrPond(x, z, pad: 0.6) }
-        for p in H.ponds { add(ring(p.x, p.z, p.r + 2.5), closed: true) { _, _ in true } }
+        // Pond outlines trace the real shoreline, and stop where two ponds run into each other.
+        for (i, w) in ws.enumerated() {
+            add(w.edge(0), closed: true) { x, z in
+                !ws.indices.contains { $0 != i && ws[$0].level == w.level && ws[$0].contains(x, z, inset: 0.3) }
+            }
+        }
         for b in H.bunkers {
             add(ring(b.x, b.z, b.r, 28), closed: true, width: 0.45) { x, z in
                 !H.ponds.contains { hypot(x - $0.x, z - $0.z) < $0.r + 2 }
@@ -503,6 +508,73 @@ enum WorldBuilder {
             }
         }
         return g
+    }
+
+    // MARK: water
+
+    /// Ponds that touch share one water level (the lowest), so they read as one pond instead of
+    /// flat discs stacked at different heights.
+    static func pondLevels(_ H: Hole) -> [Double] {
+        let ps = H.ponds
+        var group = Array(ps.indices)
+        func root(_ i: Int) -> Int { var i = i; while group[i] != i { i = group[i] }; return i }
+        for i in ps.indices { for j in ps.indices where j > i && hypot(ps[i].x - ps[j].x, ps[i].z - ps[j].z) < ps[i].r + ps[j].r + 8 {
+            group[root(j)] = root(i)
+        } }
+        return ps.indices.map { i in ps.indices.filter { root($0) == root(i) }.map { ps[$0].base - 1 }.min()! }
+    }
+
+    /// One pond's water: its level and, for each direction, how far out the ground stays below it.
+    struct Water {
+        let x, z, level: Double
+        let shore: [Double]
+        func radius(_ a: Double) -> Double {
+            let n = Double(shore.count), f = (a / (2 * .pi) * n).truncatingRemainder(dividingBy: n), k = (f + n).truncatingRemainder(dividingBy: n)
+            let i = Int(k), t = k - Double(i)
+            return shore[i] * (1 - t) + shore[(i + 1) % shore.count] * t
+        }
+        func contains(_ px: Double, _ pz: Double, inset: Double) -> Bool {
+            hypot(px - x, pz - z) < radius(atan2(px - x, pz - z)) - inset
+        }
+        func edge(_ out: Double) -> [(x: Double, z: Double)] {
+            shore.indices.map { k in
+                let a = Double(k) / Double(shore.count) * 2 * .pi
+                return (x + sin(a) * (shore[k] + out), z + cos(a) * (shore[k] + out))
+            }
+        }
+    }
+
+    static func waters(_ H: Hole) -> [Water] {
+        let levels = pondLevels(H), n = 96
+        return H.ponds.enumerated().map { i, p in
+            let level = levels[i]
+            let shore: [Double] = (0..<n).map { k in
+                let a = Double(k) / Double(n) * 2 * .pi
+                var d = max(0, p.r - 3)
+                while d < p.r + 4 && H.height(p.x + sin(a) * d, p.z + cos(a) * d) < level { d += 0.15 }
+                return d
+            }
+            // Smooth out single-step wobbles so the edge reads as one soft curve.
+            let soft = (0..<n).map { k in (shore[(k + n - 1) % n] + 2 * shore[k] + shore[(k + 1) % n]) / 4 }
+            return Water(x: p.x, z: p.z, level: level, shore: soft)
+        }
+    }
+
+    /// A flat fan of water that reaches just under the banks, so the ground hides its edge.
+    static func waterMesh(_ w: Water) -> ModelEntity? {
+        var pos: [SIMD3<Float>] = [SIMD3(Float(w.x), Float(w.level), Float(w.z))], idx: [UInt32] = []
+        for p in w.edge(0.5) { pos.append(SIMD3(Float(p.x), Float(w.level), Float(p.z))) }
+        let n = UInt32(w.shore.count)
+        for k in 0..<n {
+            let a = k + 1, b = (k + 1) % n + 1
+            idx += [0, a, b, 0, b, a]   // both sides
+        }
+        var d = MeshDescriptor(name: "water")
+        d.positions = MeshBuffers.Positions(pos)
+        d.normals = MeshBuffers.Normals(Array(repeating: SIMD3<Float>(0, 1, 0), count: pos.count))
+        d.primitives = .triangles(idx)
+        guard let mesh = try? MeshResource.generate(from: [d]) else { return nil }
+        return ModelEntity(mesh: mesh, materials: [matte("#3fb2f2")])
     }
 
     /// An inverted-hull outline: a slightly bigger copy, drawn inside-out in ink.
