@@ -184,7 +184,7 @@ struct BadgesView: View {
                 Text("\(book.earnedCount) of \(Badge.allCases.count) earned")
                     .font(.system(size: 17, weight: .black, design: .rounded))
                     .foregroundStyle(Ink.muted)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 20) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: 3), spacing: 20) {
                     ForEach(Badge.allCases) { b in
                         let e = book.entry(b)
                         VStack(spacing: 6) {
@@ -194,9 +194,9 @@ struct BadgesView: View {
                                 .foregroundStyle(Ink.muted).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                             if let e {
                                 Text(e.count > 1 ? "×\(e.count) · first \(BadgesView.shortDate(e.first))" : BadgesView.shortDate(e.first))
-                                    .font(.system(size: 11, weight: .heavy, design: .rounded))
+                                    .font(.system(size: 11, weight: .heavy, design: .rounded)).multilineTextAlignment(.center)
                             } else if let c = b.clubReward {
-                                Text("Unlocks \(c.name) clubs").font(.system(size: 11, weight: .heavy, design: .rounded))
+                                Text("Unlocks \(c.name) clubs").font(.system(size: 11, weight: .heavy, design: .rounded)).multilineTextAlignment(.center)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .top)
