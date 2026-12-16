@@ -146,11 +146,31 @@ final class Leaderboard {
         return a.friend.name
     }
 
+    /// Adds a friend picked from search or the Everyone board.
+    func addFriend(id: String) async -> String? {
+        struct Added: Decodable { var friend: Friend }
+        guard let a: Added = await call("POST", "v1/friends", body: ["id": id]) else { return nil }
+        if !friends.contains(a.friend) { friends.append(a.friend); friends.sort { $0.name < $1.name } }
+        save()
+        await refreshStanding(date: CourseDate.today())
+        return a.friend.name
+    }
+
+    struct Found: Decodable, Identifiable, Equatable { var id: String; var name: String; var friend: Bool }
+
+    /// Players whose nickname contains `q` (or whose friend code is `q`).
+    func search(_ q: String) async -> [Found] {
+        struct Res: Decodable { var players: [Found] }
+        let enc = q.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        return (await call("GET", "v1/players?q=\(enc)") as Res?)?.players ?? []
+    }
+
     func removeFriend(_ f: Friend) async {
         struct OK: Decodable { var ok: Bool }
         let _: OK? = await call("DELETE", "v1/friends/\(f.id)")
         friends.removeAll { $0.id == f.id }
         save()
+        await refreshStanding(date: CourseDate.today())
     }
 
     /// Handles dailydivot://friend/CODE links from the invite page.
@@ -226,6 +246,8 @@ final class Leaderboard {
             lastError = nil
             return (status, try? JSONDecoder().decode(T.self, from: data))
         } catch {
+            // The screen closed or refreshed mid-request: that's not a problem worth showing.
+            if error is CancellationError || (error as NSError).code == NSURLErrorCancelled { return (0, nil) }
             // Keep the system's error code visible, so a screenshot tells us why (e.g. -1009 offline, -1003 host not found).
             let code = (error as NSError).code
             lastError = "Can't reach the leaderboard right now (\(code))."

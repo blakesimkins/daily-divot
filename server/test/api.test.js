@@ -40,6 +40,13 @@ test('players, friends, verified holes and the leaderboard', async () => {
 
   assert.equal((await call('POST', '/v1/friends', { code: sam.code.toLowerCase() }, blake.token)).status, 201);
   assert.deepEqual((await call('GET', '/v1/me', null, sam.token)).body.friends.map(f => f.name), ['Blake']);
+  // Find by nickname, add by id, remove.
+  const found = (await call('GET', '/v1/players?q=stran', null, blake.token)).body.players;
+  assert.deepEqual(found.map(f => [f.name, f.friend]), [['Stranger', false]]);
+  assert.deepEqual((await call('GET', '/v1/players?q=sa', null, blake.token)).body.players.map(f => [f.name, f.friend]), [['Sam', true]]);
+  assert.equal((await call('POST', '/v1/friends', { id: found[0].id }, blake.token)).status, 201);
+  assert.equal((await call('DELETE', '/v1/friends/' + found[0].id, null, blake.token)).status, 200);
+  assert.deepEqual((await call('GET', '/v1/me', null, blake.token)).body.friends.map(f => f.name), ['Sam']);
 
   const date = rounds[0].date, r = rounds[0], r2 = rounds[1];
   // Holes must come in order, and must replay to the claimed score.

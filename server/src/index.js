@@ -52,9 +52,16 @@ async function route(req, env) {
   if (p[1] === 'friends') {
     if (m === 'POST' && p.length === 2) {
       const body = await readJson(req);
-      const code = String(body.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-      const f = await db.prepare('SELECT id, name FROM players WHERE code = ?').bind(code).first();
-      if (!f) fail(404, 'no player with that code');
+      // Add by friend code (typed or from an invite link) or by player id (from search or the board).
+      let f;
+      if (body.id) {
+        f = await db.prepare('SELECT id, name FROM players WHERE id = ?').bind(String(body.id)).first();
+        if (!f) fail(404, 'no such player');
+      } else {
+        const code = String(body.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        f = await db.prepare('SELECT id, name FROM players WHERE code = ?').bind(code).first();
+        if (!f) fail(404, 'no player with that code');
+      }
       if (f.id === me.id) fail(400, "that's your own code");
       const now = Date.now();
       await db.batch([
@@ -67,6 +74,19 @@ async function route(req, env) {
       await db.prepare('DELETE FROM friends WHERE (a = ? AND b = ?) OR (a = ? AND b = ?)').bind(me.id, p[2], p[2], me.id).run();
       return json({ ok: true });
     }
+  }
+
+  // Find players by nickname: GET /v1/players?q=sam  (names first, then codes).
+  if (m === 'GET' && p[1] === 'players' && p.length === 2) {
+    const q = String(url.searchParams.get('q') || '').trim().slice(0, 16);
+    if ([...q].length < 2) return json({ players: [] });
+    const like = '%' + q.replace(/[\\%_]/g, c => '\\' + c) + '%';
+    const { results } = await db.prepare(
+      `SELECT p.id, p.name, EXISTS (SELECT 1 FROM friends f WHERE f.a = ? AND f.b = p.id) AS friend
+       FROM players p WHERE p.id != ? AND (p.name LIKE ? ESCAPE '\\' OR p.code = ?)
+       ORDER BY (lower(p.name) = lower(?)) DESC, (lower(p.name) LIKE lower(?) ESCAPE '\\') DESC, p.name LIMIT 20`)
+      .bind(me.id, me.id, like, q.toUpperCase(), q, q.replace(/[\\%_]/g, c => '\\' + c) + '%').all();
+    return json({ players: results.map(r => ({ id: r.id, name: r.name, friend: !!r.friend })) });
   }
 
   if (m === 'PUT' && p[1] === 'rounds' && p.length === 4) {

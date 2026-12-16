@@ -54,8 +54,8 @@ struct LeaderboardView: View {
     @State private var everyone = Leaderboard.shared.friends.isEmpty
     @State private var board: Leaderboard.Board?
     @State private var loading = false
-    @State private var addingFriend = false
-    @State private var code = ""
+    @State private var showFriends = false
+    @State private var added: Set<String> = []
     @State private var note: String?
     private var lb: Leaderboard { .shared }
 
@@ -94,14 +94,8 @@ struct LeaderboardView: View {
                 await load()
             }
         }
+        .onChange(of: everyone) { _, _ in board = nil }
         .onChange(of: lb.player) { _, _ in Task { await load() } }
-        .alert("Add a friend", isPresented: $addingFriend) {
-            TextField("6-letter code", text: $code).textInputAutocapitalization(.characters).autocorrectionDisabled()
-            Button("Add") { Task { await add() } }
-            Button("Cancel", role: .cancel) { code = "" }
-        } message: {
-            Text("Ask them for the code on their leaderboard screen.")
-        }
     }
 
     private var tabs: some View {
@@ -160,6 +154,14 @@ struct LeaderboardView: View {
                 Text(sub(r)).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            if everyone && !r.me && !r.friend && !added.contains(r.id) {
+                Button { Task { await addFromBoard(r) } } label: {
+                    Image(systemName: "person.badge.plus").font(.system(size: 17, weight: .bold))
+                        .frame(width: 40, height: 40)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Add \(r.name) as a friend")
+            }
             Text(Game.fmtPar(r.toPar))
                 .font(.system(size: 22, weight: .black, design: .rounded))
                 .foregroundStyle(r.toPar < 0 ? Color(hex: "#d1243f") : Ink.ink)
@@ -175,29 +177,22 @@ struct LeaderboardView: View {
 
     private func sub(_ r: Leaderboard.Row) -> String {
         var s = r.done ? "F · \(r.strokes) strokes" : "thru \(r.thru)"
-        if everyone && r.friend { s += " · friend" }
+        if everyone && (r.friend || added.contains(r.id)) { s += " · friend" }
         return s
     }
 
     private var buttons: some View {
         VStack(spacing: 8) {
             HStack(spacing: 10) {
-                if let url = lb.inviteURL {
-                    ShareLink(item: url, message: Text("Play today's Dimple course with me. My friend code is \(lb.player?.code ?? "")")) {
-                        chunky("Invite friends", fill: Ink.yellow, text: Ink.ink)
-                    }
-                    .buttonStyle(.plain)
+                Button { showFriends = true } label: {
+                    chunky(lb.friends.isEmpty ? "Add friends" : "Friends (\(lb.friends.count))", fill: Ink.yellow, text: Ink.ink)
                 }
+                .buttonStyle(.plain)
                 Button { dismiss() } label: { chunky("Done", fill: Color(hex: "#ff4d6d"), text: .white) }
                     .buttonStyle(.plain)
             }
-            HStack {
-                Text("Your code: \(lb.player?.code ?? "")").font(.system(size: 14, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted)
-                Spacer()
-                Button("Add friend by code") { addingFriend = true }
-                    .font(.system(size: 14, weight: .heavy, design: .rounded))
-            }
         }
+        .sheet(isPresented: $showFriends, onDismiss: { Task { await load() } }) { FriendsView() }
     }
 
     private func chunky(_ title: String, fill: Color, text: Color) -> some View {
@@ -218,19 +213,14 @@ struct LeaderboardView: View {
             lb.pendingFriendCode = nil
             if let name = await lb.addFriend(code: code) { note = "\(name) is now your friend." }
         }
-        board = await lb.board(date: date, everyone: everyone)
+        // Keep the last good board if this refresh failed or was interrupted.
+        if let b = await lb.board(date: date, everyone: everyone) { board = b }
         loading = false
     }
 
-    private func add() async {
-        let c = code
-        code = ""
-        if let name = await lb.addFriend(code: c) {
-            note = "\(name) is now your friend."
-            if !everyone { board = await lb.board(date: date, everyone: false) }
-        } else {
-            note = lb.lastError ?? "Couldn't add that code."
-        }
+    private func addFromBoard(_ r: Leaderboard.Row) async {
+        if let name = await lb.addFriend(id: r.id) { added.insert(r.id); note = "\(name) is now your friend." }
+        else { note = lb.lastError ?? "Couldn't add \(r.name)." }
     }
 
     static func color(for id: String) -> Color {
@@ -288,5 +278,117 @@ struct NicknameForm: View {
         .background(Ink.card, in: RoundedRectangle(cornerRadius: 24))
         .overlay(RoundedRectangle(cornerRadius: 24).stroke(Ink.ink, lineWidth: 3))
         .onAppear { focused = true }
+    }
+}
+
+/// Find people by nickname (or friend code), add them, and remove friends.
+struct FriendsView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var results: [Leaderboard.Found] = []
+    @State private var searching = false
+    @State private var note: String?
+    @State private var removed: Leaderboard.Friend?
+    @FocusState private var focused: Bool
+    private var lb: Leaderboard { .shared }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    HStack {
+                        Image(systemName: "magnifyingglass").foregroundStyle(Ink.muted)
+                        TextField("Search by nickname or code", text: $query)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .focused($focused)
+                            .submitLabel(.search)
+                    }
+                    .font(.system(size: 18, weight: .bold, design: .rounded))
+                    if [Character](query.trimmingCharacters(in: .whitespaces)).count >= 2 {
+                        if results.isEmpty {
+                            Text(searching ? "Searching…" : "No one called that yet.")
+                                .foregroundStyle(Ink.muted)
+                        }
+                        ForEach(results) { f in
+                            HStack {
+                                Text(f.name).font(.system(size: 18, weight: .heavy, design: .rounded))
+                                Spacer()
+                                if f.friend || lb.friends.contains(where: { $0.id == f.id }) {
+                                    Label("Friend", systemImage: "checkmark").foregroundStyle(Ink.muted)
+                                } else {
+                                    Button("Add") { Task { await add(f) } }
+                                        .buttonStyle(.borderedProminent)
+                                        .tint(Color(hex: "#ff4d6d"))
+                                }
+                            }
+                            .font(.system(size: 16, weight: .heavy, design: .rounded))
+                        }
+                    }
+                } footer: {
+                    if let note { Text(note).font(.system(size: 14, weight: .bold, design: .rounded)) }
+                }
+
+                Section("Your friends") {
+                    if lb.friends.isEmpty {
+                        Text("No friends yet. Search above, or share your invite.").foregroundStyle(Ink.muted)
+                    }
+                    ForEach(lb.friends) { f in
+                        HStack {
+                            Text(f.name).font(.system(size: 18, weight: .heavy, design: .rounded))
+                            Spacer()
+                            Button { Task { await remove(f) } } label: {
+                                Image(systemName: "xmark.circle.fill").font(.system(size: 22)).foregroundStyle(Ink.muted)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Remove \(f.name)")
+                        }
+                    }
+                    if let r = removed {
+                        Button("Undo: add \(r.name) back") { Task { _ = await lb.addFriend(id: r.id); removed = nil } }
+                            .font(.system(size: 15, weight: .heavy, design: .rounded))
+                    }
+                }
+
+                Section {
+                    if let url = lb.inviteURL {
+                        ShareLink(item: url, message: Text("Play today's Dimple course with me. Search for \(lb.player?.name ?? "me") or use my code \(lb.player?.code ?? "").")) {
+                            Label("Invite a friend", systemImage: "square.and.arrow.up")
+                        }
+                    }
+                } footer: {
+                    Text("Your nickname is \(lb.player?.name ?? "") · your code is \(lb.player?.code ?? "")")
+                }
+            }
+            .font(.system(size: 16, weight: .semibold, design: .rounded))
+            .navigationTitle("Friends")
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .task(id: query) {
+                let q = query.trimmingCharacters(in: .whitespaces)
+                guard [Character](q).count >= 2 else { results = []; return }
+                searching = true
+                try? await Task.sleep(for: .milliseconds(300))   // wait for typing to pause
+                if Task.isCancelled { return }
+                results = await lb.search(q)
+                searching = false
+            }
+            .task { await lb.refreshFriends() }
+        }
+    }
+
+    private func add(_ f: Leaderboard.Found) async {
+        if let name = await lb.addFriend(id: f.id) {
+            note = "\(name) is now your friend."
+            if let i = results.firstIndex(of: f) { results[i].friend = true }
+        } else {
+            note = lb.lastError ?? "Couldn't add \(f.name)."
+        }
+    }
+
+    private func remove(_ f: Leaderboard.Friend) async {
+        await lb.removeFriend(f)
+        removed = f
+        note = nil
+        if let i = results.firstIndex(where: { $0.id == f.id }) { results[i].friend = false }
     }
 }
