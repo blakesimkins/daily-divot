@@ -49,8 +49,7 @@ test('players, friends, verified holes and the leaderboard', async () => {
   assert.deepEqual((await call('GET', '/v1/me', null, blake.token)).body.friends.map(f => f.name), ['Sam']);
 
   const date = rounds[0].date, r = rounds[0], r2 = rounds[1];
-  // Holes must come in order, and must replay to the claimed score.
-  assert.equal((await call('PUT', `/v1/rounds/${date}/2`, { shots: r.shots[1] }, blake.token)).status, 409);
+  // Holes must replay to the claimed score. A refused hole doesn't block the ones after it.
   assert.equal((await call('PUT', `/v1/rounds/${date}/1`, { shots: r.shots[0].slice(0, -1) }, blake.token)).status, 422);
   assert.equal((await call('PUT', `/v1/rounds/${date}/1`, { shots: r.shots[0], strokes: r.scores[0] + 1 }, blake.token)).status, 422);
   let total = 0;
@@ -71,6 +70,11 @@ test('players, friends, verified holes and the leaderboard', async () => {
       assert.equal(res.status, 200);
     }
   }
+  // Holes 3 and 4 never arrived (lost), yet hole 5 still counts: a gap doesn't block later holes.
+  const late = await call('PUT', `/v1/rounds/${date}/5`, { shots: r.shots[4] }, stranger.token);
+  assert.equal(late.status, 200, JSON.stringify(late.body));
+  assert.equal(late.body.round.thru, 3);
+  assert.equal(late.body.round.strokes, r.scores[0] + r.scores[1] + r.scores[4]);
 
   const fr = (await call('GET', `/v1/leaderboard/${date}`, null, blake.token)).body;
   assert.equal(fr.total, 2);

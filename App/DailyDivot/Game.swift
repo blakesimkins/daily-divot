@@ -165,24 +165,71 @@ final class Game {
         let c = Game.makeCourse(w)
         course = c
         play = HolePlay(hole: c.hole(0))
-        if w == "daily", !autoplay, let saved = Game.savedDaily(c.date) { cards = saved; holeIndex = saved.count }
-        startHole()
+        if w == "daily", !autoplay { restoreDaily() } else { startHole() }
     }
 
-    // MARK: today's round, kept across app restarts
+    // MARK: today's round: played once, kept across app restarts
 
-    /// Finished holes of today's round on the daily course (nil if none, or the round is done).
-    static func savedDaily(_ date: String) -> [Int]? {
+    /// Today's daily course is the real round: you get one go. Finished holes and the shots of the
+    /// hole in play are saved, so closing the app (or starting over) can't give you a second try.
+    private var dailyLocked: Bool { worldID == "daily" && !autoplay }
+
+    static func dailyCards(_ date: String) -> [Int] {
         let d = UserDefaults.standard
-        guard d.string(forKey: "dd.dailyDate") == date, let c = d.array(forKey: "dd.dailyCards") as? [Int],
-              !c.isEmpty, c.count < 9 else { return nil }
-        return c
+        guard d.string(forKey: "dd.dailyDate") == date else { return [] }
+        return d.array(forKey: "dd.dailyCards") as? [Int] ?? []
     }
 
-    private func saveDaily() {
-        guard worldID == "daily", !autoplay else { return }
+    private static func dailyShots(_ date: String) -> [[Double]] {
+        let d = UserDefaults.standard
+        guard d.string(forKey: "dd.dailyDate") == date else { return [] }
+        return d.array(forKey: "dd.dailyShots") as? [[Double]] ?? []
+    }
+
+    /// Finished holes of today's round while it's part-way through (nil if not started or done).
+    static func savedDaily(_ date: String) -> [Int]? {
+        let c = dailyCards(date)
+        return c.isEmpty || c.count >= 9 ? (c.isEmpty && !dailyShots(date).isEmpty ? [] : nil) : c
+    }
+
+    /// Today's round is finished: no replays until tomorrow's course.
+    var dailyDoneToday: Bool { Game.dailyCards(CourseDate.today()).count >= 9 }
+
+    /// `holeDone`: the hole in play just ended, so its shots are no longer "in progress".
+    private func saveDaily(holeDone: Bool = false) {
+        guard dailyLocked else { return }
         UserDefaults.standard.set(course.date, forKey: "dd.dailyDate")
         UserDefaults.standard.set(cards, forKey: "dd.dailyCards")
+        UserDefaults.standard.set(holeDone ? [] : shots, forKey: "dd.dailyShots")
+    }
+
+    /// Put today's round back exactly where it was: finished holes, then the shots already hit on
+    /// the current hole are replayed so the ball sits where it stopped.
+    private func restoreDaily() {
+        let saved = Game.dailyCards(course.date)
+        let hit = Game.dailyShots(course.date)
+        cards = Array(saved.prefix(9))
+        if cards.count >= 9 {
+            holeIndex = 8
+            startHole()
+            inIntro = false
+            introT = 0
+            phase = .finished
+            return
+        }
+        holeIndex = cards.count
+        startHole()
+        guard !hit.isEmpty else { return }
+        for s in hit where !play.finished {
+            guard s.count == 3, let club = Club(rawValue: Int(s[0])) else { continue }
+            play.play(club: club, power: s[1], yaw: s[2])
+            shots.append(s)
+        }
+        saveDaily()
+        ballDraw = play.ball.position
+        aimYaw = Shots.suggestedYaw(hole, ball)
+        choice = ClubChoice(Shots.suggestedClub(hole, ball))
+        if play.finished { finishHole(play.strokes) }
     }
 
     /// Today's round is part-way through, so the menu offers Resume instead of a fresh start.
@@ -192,7 +239,7 @@ final class Game {
     }
 
     /// Holes finished in today's round (for the Resume button).
-    var dailyThru: Int { worldID == "daily" ? cards.count : (Game.savedDaily(CourseDate.today())?.count ?? 0) }
+    var dailyThru: Int { worldID == "daily" ? cards.count : Game.dailyCards(CourseDate.today()).count }
 
     /// Back to today's round where it was left.
     func resumeDaily() {
@@ -200,9 +247,7 @@ final class Game {
         worldID = "daily"
         if !autoplay { UserDefaults.standard.set("daily", forKey: "dd.world") }
         course = Game.makeCourse("daily")
-        cards = Game.savedDaily(course.date) ?? []
-        holeIndex = cards.count
-        startHole()
+        restoreDaily()
     }
 
     // MARK: flow
@@ -258,10 +303,12 @@ final class Game {
         worldID = world
         if !autoplay { UserDefaults.standard.set(world, forKey: "dd.world") }
         course = Game.makeCourse(world)
-        newRound()
+        if dailyLocked { restoreDaily() } else { newRound() }
     }
 
     func newRound() {
+        // Today's course can't be started over: go back to where the round is instead.
+        if dailyLocked { if phase != .finished { restoreDaily() }; return }
         holeIndex = 0
         cards = []
         saveDaily()
@@ -270,7 +317,7 @@ final class Game {
 
     private func finishHole(_ n: Int) {
         cards.append(n)
-        saveDaily()
+        saveDaily(holeDone: true)
         if !autoplay {
             let before = Set(ClubStyle.allCases.filter { $0.unlocked(stats) })
             stats.holes += 1
@@ -424,6 +471,7 @@ final class Game {
         shotStart = play.ball.position
         play.strike(club: club, power: p, yaw: aimYaw)
         shots.append([Double(club.rawValue), min(max(p, 0), 1), aimYaw])
+        saveDaily()
         Haptics.strike(power: p, putt: club == .putter)
         if let sand = hole.theme.bunker, play.ball.lie == sand, club != .putter {
             puff = Puff(x: play.ball.position.x, z: play.ball.position.z, kind: .sand, t0: time)

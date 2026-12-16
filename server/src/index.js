@@ -177,16 +177,17 @@ async function postHole(db, me, date, hole, body) {
     if (existing.shots !== shotsText) fail(409, 'that hole is already on the leaderboard');
     return { hole, strokes: existing.strokes, round: await roundRow(db, me.id, date) };
   }
-  const round = await roundRow(db, me.id, date);
-  if (hole !== round.thru + 1) fail(409, `next hole to post is ${round.thru + 1}`);
-
+  // Holes may arrive in any order, and one refused hole no longer blocks the rest: each hole is
+  // checked on its own by replaying its shots, and the round is the sum of the holes that counted.
   const res = replayHole(holeFor(date, hole - 1), shots);
   if (res.error) fail(422, res.error);
   if (body.strokes != null && body.strokes !== res.strokes) fail(422, `replay scored ${res.strokes}, not ${body.strokes}`);
 
   const pars = dailyCourse(date).pars;
-  const thru = hole, strokes = round.strokes + res.strokes;
-  const toPar = strokes - pars.slice(0, thru).reduce((a, b) => a + b, 0);
+  const prior = (await db.prepare('SELECT hole, strokes FROM holes WHERE player = ? AND date = ?').bind(me.id, date).all()).results;
+  const all = [...prior, { hole, strokes: res.strokes }];
+  const thru = all.length, strokes = all.reduce((a, h) => a + h.strokes, 0);
+  const toPar = strokes - all.reduce((a, h) => a + pars[h.hole - 1], 0);
   const now = Date.now();
   await db.batch([
     db.prepare('INSERT INTO holes (player, date, hole, strokes, shots, created) VALUES (?, ?, ?, ?, ?, ?)').bind(me.id, date, hole, res.strokes, shotsText, now),

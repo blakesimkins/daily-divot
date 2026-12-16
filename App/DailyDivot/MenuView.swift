@@ -19,7 +19,7 @@ struct MenuView: View {
                         dismiss()
                     } label: {
                         VStack(spacing: 2) {
-                            Text(resume ? "Resume today's round" : "Play today's course").font(.system(size: 22, weight: .black, design: .rounded))
+                            Text(resume ? "Resume today's round" : game.dailyDoneToday ? "See today's round" : "Play today's course").font(.system(size: 22, weight: .black, design: .rounded))
                             Text(Themes.forDate(CourseDate.today()).name + (resume ? " · thru \(game.dailyThru)" : ""))
                                 .font(.system(size: 14, weight: .heavy, design: .rounded)).opacity(0.75)
                         }
@@ -47,7 +47,10 @@ struct MenuView: View {
                             .font(.system(size: 14, weight: .heavy, design: .rounded))
                     }
                     .padding(.vertical, 4)
-                    Button("Start the round again") { game.newRound(); dismiss() }
+                    // Today's course is one go; other worlds can be started over.
+                    if game.worldID != "daily" {
+                        Button("Start the round again") { game.newRound(); dismiss() }
+                    }
                 }
                 Section {
                     Toggle("Sound", isOn: Binding(get: { soundOn }, set: { soundOn = $0; Sound.enabled = $0 }))
