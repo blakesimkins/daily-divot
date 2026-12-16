@@ -27,6 +27,7 @@ struct StandingLine: View {
             }
             .buttonStyle(.plain)
             .sheet(isPresented: $showBoard) { LeaderboardView(date: date) }
+            .onChange(of: Push.shared.taps) { _, _ in showBoard = false }
         }
     }
 

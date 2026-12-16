@@ -610,6 +610,17 @@ struct SettingsView: View {
                         if Leaderboard.shared.player != nil { Text("Friends see the new name straight away.") }
                     }
                 }
+                if Leaderboard.shared.player != nil {
+                    Section {
+                        Toggle("Challenge alerts", isOn: Bindable(Push.shared).enabled)
+                        if Push.shared.enabled && Push.shared.denied {
+                            Text("Notifications are off for Dimple. Turn them on in the iPhone's Settings app.")
+                                .font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(.secondary)
+                        }
+                    } footer: {
+                        Text("When a friend challenges you, when time is running out, and who won.")
+                    }
+                }
                 Section("Daily reminder") {
                     Toggle("Remind me when the new course is ready", isOn: Bindable(Reminders.shared).enabled)
                     if Reminders.shared.enabled {

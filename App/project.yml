@@ -34,6 +34,11 @@ targets:
         # Lets a test build talk to a leaderboard server running on the Mac (http://localhost).
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+    # Push notifications. Xcode switches this to "production" when it exports for TestFlight.
+    entitlements:
+      path: DailyDivot/DailyDivot.entitlements
+      properties:
+        aps-environment: development
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.blakesimkins.dailydivot

@@ -1,21 +1,24 @@
 // Daily Divot leaderboard server: a Cloudflare Worker with a D1 database.
 // Players have a nickname and a secret token (no sign-up). Each hole is posted as the list of
 // shots, replayed here with the game's own physics, and only the replayed score is stored.
-import { replayHole, holeFor, dailyCourse, validShots, challengeCourse, worldExists, holeOf } from './replay.js';
+import { replayHole, holeFor, dailyCourse, validShots, challengeCourse, worldExists, worldName, holeOf } from './replay.js';
+import { pushReady, pushTo } from './push.js';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors() });
     try {
-      return await route(req, env);
+      return await route(req, env, ctx);
     } catch (e) {
       if (e instanceof HttpError) return json({ error: e.message }, e.status);
       console.error(e);
       return json({ error: 'server error' }, 500);
     }
   },
+  // Every half hour (see wrangler.jsonc): challenges about to run out, and ones that just did.
+  async scheduled(event, env, ctx) { ctx.waitUntil(challengeTimers(env.DB, env)); },
 };
 
 class HttpError extends Error {
@@ -23,7 +26,7 @@ class HttpError extends Error {
 }
 const fail = (status, message) => { throw new HttpError(status, message); };
 
-async function route(req, env) {
+async function route(req, env, ctx) {
   const url = new URL(req.url);
   const p = url.pathname.split('/').filter(Boolean);
   const m = req.method;
@@ -47,6 +50,23 @@ async function route(req, env) {
     } else if (m !== 'GET') fail(405, 'method not allowed');
     const friends = await friendList(db, me.id);
     return json({ id: me.id, name: me.name, code: me.code, friends });
+  }
+
+  // The phone's push token: POST /v1/devices {token, sandbox, tz}; DELETE /v1/devices/:token turns alerts off.
+  if (p[1] === 'devices') {
+    const token = s => (/^[0-9a-f]{64,200}$/i.test(String(s || '')) ? String(s).toLowerCase() : fail(400, 'bad device token'));
+    if (m === 'POST' && p.length === 2) {
+      const body = await readJson(req);
+      const tz = Number.isInteger(body.tz) && Math.abs(body.tz) <= 14 * 60 ? body.tz : 0;
+      await db.prepare(`INSERT INTO devices (token, player, sandbox, tz, updated) VALUES (?, ?, ?, ?, ?) ON CONFLICT (token) DO UPDATE
+        SET player = excluded.player, sandbox = excluded.sandbox, tz = excluded.tz, updated = excluded.updated`)
+        .bind(token(body.token), me.id, body.sandbox ? 1 : 0, tz, Date.now()).run();
+      return json({ ok: true });
+    }
+    if (m === 'DELETE' && p.length === 3) {
+      await db.prepare('DELETE FROM devices WHERE token = ? AND player = ?').bind(token(p[2]), me.id).run();
+      return json({ ok: true });
+    }
   }
 
   if (p[1] === 'friends') {
@@ -112,7 +132,9 @@ async function route(req, env) {
     const ttl = Number(env.CHALLENGE_TTL_MS) || 24 * 3600e3;
     if (m === 'POST' && p.length === 2) {
       const body = await readJson(req);
-      return json({ challenge: await createChallenge(db, me, body, ttl, env.OPEN_ALL_DAYS === '1') }, 201);
+      const c = await createChallenge(db, me, body, ttl, env.OPEN_ALL_DAYS === '1');
+      ctx.waitUntil(notify(db, env, c.them.id, c, 'new', `${me.name} challenged you`, `9 holes on ${worldName(c.world)}. You have 24 hours to beat them.`));
+      return json({ challenge: c }, 201);
     }
     if (m === 'GET' && p.length === 2) return json({ challenges: await myChallenges(db, me) });
     if (m === 'POST' && p.length === 4 && p[3] === 'decline') {
@@ -127,7 +149,10 @@ async function route(req, env) {
       const c = await challengeFor(db, me, p[2]);
       const hole = Number(p[4]);
       if (!Number.isInteger(hole) || hole < 1 || hole > 9) fail(400, 'hole must be 1-9');
-      return json({ challenge: await postChallengeHole(db, me, c, hole, await readJson(req)) });
+      const view = await postChallengeHole(db, me, c, hole, await readJson(req));
+      // My last hole settled it: the friend who finished first finds out.
+      if (['won', 'lost', 'tie'].includes(view.status)) ctx.waitUntil(tellResult(db, env, c, c.from_player === me.id ? c.to_player : c.from_player));
+      return json({ challenge: view });
     }
   }
 
@@ -368,6 +393,44 @@ async function postChallengeHole(db, me, c, hole, body) {
   await db.prepare('INSERT INTO challenge_holes (challenge, player, hole, strokes, shots, created) VALUES (?, ?, ?, ?, ?, ?)')
     .bind(c.id, me.id, hole, res.strokes, shotsText, Date.now()).run();
   return challengeView(db, me, c);
+}
+
+// ---------- challenge notifications ----------
+
+/** Sends a challenge notification once per player and kind. */
+async function notify(db, env, player, c, kind, title, body, gentle = false) {
+  if (!pushReady(env)) return;
+  const first = await db.prepare('INSERT OR IGNORE INTO pushes (challenge, player, kind, created) VALUES (?, ?, ?, ?)').bind(c.id, player, kind, Date.now()).run();
+  if (!first.meta.changes) return;
+  await pushTo(db, env, player, { title, body, challenge: c.id, kind, gentle, until: kind === 'result' ? 0 : c.expires });
+}
+
+async function tellResult(db, env, c, player, gentle = false) {
+  const v = await challengeView(db, { id: player }, c);
+  const name = v.them.name, score = `${v.me.strokes} to ${v.other.strokes} on ${worldName(v.world)}.`;
+  const late = v.me.thru < 9 || v.other.thru < 9;
+  const [title, body] = {
+    won: [`You beat ${name}!`, late ? `${name} ran out of time on ${worldName(v.world)}.` : score],
+    lost: [`${name} won the challenge`, late ? `Time ran out on ${worldName(v.world)}.` : score],
+    tie: [`You tied with ${name}`, `${v.me.strokes} strokes each on ${worldName(v.world)}.`],
+  }[v.status] || [];
+  if (title) await notify(db, env, player, c, 'result', title, body, gentle);
+}
+
+/** Reminds whoever hasn't finished when 3 hours are left, and gives the result when time runs out. */
+async function challengeTimers(db, env) {
+  if (!pushReady(env)) return;
+  const now = Date.now(), HOUR = 3600e3;
+  const { results } = await db.prepare('SELECT * FROM challenges WHERE declined = 0 AND expires > ? AND expires <= ? ORDER BY expires LIMIT 200').bind(now - 6 * HOUR, now + 3 * HOUR).all();
+  for (const c of results) {
+    for (const player of [c.from_player, c.to_player]) {
+      if (c.expires <= now) { await tellResult(db, env, c, player, true); continue; }
+      const v = await challengeView(db, { id: player }, c);
+      if (v.status !== 'open' || v.me.thru === 9) continue;
+      const left = v.other.thru === 9 ? `${v.them.name} finished with ${v.other.strokes}.` : `${9 - v.me.thru} ${v.me.thru === 8 ? 'hole' : 'holes'} to go.`;
+      await notify(db, env, player, c, 'soon', `Your challenge with ${v.them.name} ends soon`, `Less than 3 hours left. ${left}`, true);
+    }
+  }
 }
 
 // ---------- invite page ----------

@@ -2,6 +2,9 @@ import SwiftUI
 
 @main
 struct DailyDivotApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @Environment(\.scenePhase) private var scenePhase
+
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -9,6 +12,8 @@ struct DailyDivotApp: App {
                 .persistentSystemOverlays(.hidden)
                 .onOpenURL { Leaderboard.shared.handle(url: $0) }
                 .task { Reminders.shared.schedule() }
+                .onChange(of: scenePhase, initial: true) { _, p in if p == .active { Push.shared.sync() } }
+                .onChange(of: Leaderboard.shared.player) { _, _ in Push.shared.sync() }
         }
     }
 }

@@ -45,3 +45,17 @@ CREATE TABLE IF NOT EXISTS challenge_holes (
   strokes INTEGER NOT NULL, shots TEXT NOT NULL, created INTEGER NOT NULL,
   PRIMARY KEY (challenge, player, hole)
 );
+-- Phones to notify: the push token Apple gives the app, and who uses that phone now.
+CREATE TABLE IF NOT EXISTS devices (
+  token TEXT PRIMARY KEY, player TEXT NOT NULL,
+  sandbox INTEGER NOT NULL DEFAULT 0,   -- 1 for builds run from Xcode, 0 for TestFlight and the App Store
+  tz INTEGER NOT NULL DEFAULT 0,        -- minutes ahead of UTC, so late reminders can arrive silently
+  updated INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS devices_player ON devices (player, updated);
+-- Challenge notifications already sent, so nobody gets the same one twice.
+CREATE TABLE IF NOT EXISTS pushes (
+  challenge TEXT NOT NULL, player TEXT NOT NULL, kind TEXT NOT NULL, created INTEGER NOT NULL,
+  PRIMARY KEY (challenge, player, kind)
+);
+CREATE INDEX IF NOT EXISTS challenges_expires ON challenges (expires);

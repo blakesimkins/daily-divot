@@ -156,12 +156,11 @@ final class Challenges {
 
 /// The clubhouse card: what's waiting, or an invitation to challenge someone.
 struct ChallengesCard: View {
-    let game: Game
-    let onPlay: () -> Void
+    let onOpen: () -> Void
     private var ch: Challenges { Challenges.shared }
 
     var body: some View {
-        NavigationLink { ChallengesView(game: game, onPlay: onPlay) } label: {
+        Button(action: onOpen) {
             HStack(spacing: 12) {
                 Image(systemName: "figure.golf").font(.system(size: 22, weight: .bold))
                     .frame(width: 40, height: 40)
@@ -230,8 +229,10 @@ struct ChallengesView: View {
         .foregroundStyle(Ink.ink)
         .background(Ink.cream.ignoresSafeArea())
         .navigationTitle("Challenges")
+        .navigationBarTitleDisplayMode(.inline)   // a large title overlaps the text when an alert opens this page
         .refreshable { await reload() }
         .task { await reload() }
+        .onChange(of: Push.shared.taps) { _, _ in making = false }
         .sheet(isPresented: $making) {
             NewChallengeView { c in
                 making = false
@@ -244,6 +245,7 @@ struct ChallengesView: View {
     private func reload() async {
         await ch.refresh()
         game.creditChallengeWins(ch.list)
+        if !ch.yourTurn.isEmpty { Push.shared.ask() }
     }
 
     private func play(_ c: Challenge) {
@@ -354,7 +356,7 @@ struct NewChallengeView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     if let s = sent {
                         Text("Challenge sent to \(s.them.name)!").font(.system(size: 24, weight: .black, design: .rounded))
-                        Text("\(s.them.name) will see it next time they open Dimple. You both have 24 hours to play it.")
+                        Text("\(s.them.name) will see it in Dimple, and get an alert if theirs are on. You both have 24 hours to play it.")
                             .font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
                         big("Play it now") { done(s) }
                         Button("Later") { done(nil) }
@@ -374,6 +376,7 @@ struct NewChallengeView: View {
                             sending = true
                             Task {
                                 sent = await Challenges.shared.create(to: f, world: world)
+                                if sent != nil { Push.shared.ask() }
                                 sending = false
                             }
                         }

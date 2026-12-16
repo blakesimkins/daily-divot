@@ -8,6 +8,7 @@ struct MenuView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showSettings = false
     @State private var showBoard = false
+    @State private var showChallenges = false
     @State private var today = Game.makeCourse("daily")
 
     var body: some View {
@@ -19,7 +20,7 @@ struct MenuView: View {
                     statsRow.padding(.horizontal, 16).padding(.top, 16)
 
                     SectionHead(title: "Challenges")
-                    ChallengesCard(game: game, onPlay: { dismiss() })
+                    ChallengesCard { showChallenges = true }
                         .padding(.horizontal, 16)
 
                     SectionHead(title: "Your bag")
@@ -73,10 +74,18 @@ struct MenuView: View {
             }
             .background(Ink.cream.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(isPresented: $showChallenges) { ChallengesView(game: game, onPlay: { dismiss() }) }
         }
         .tint(Ink.ink)
         // The clubhouse is drawn in the game's own colours, so it stays light in dark mode.
         .preferredColorScheme(.light)
+        .onChange(of: Push.shared.openChallenges, initial: true) { _, open in
+            guard open else { return }
+            Push.shared.openChallenges = false
+            showSettings = false
+            showBoard = false
+            showChallenges = true
+        }
         .sheet(isPresented: $showBoard) { LeaderboardView(date: today.date) }
         .sheet(isPresented: $showSettings) {
             SettingsView(game: game, onRestart: { dismiss() })

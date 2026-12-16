@@ -61,11 +61,25 @@ struct RootView: View {
             .onAppear { game.screenSize = geo.size }
             .onChange(of: scenePhase) { _, p in if p == .active { game.checkNewDay() } }
             .onChange(of: geo.size) { _, s in game.screenSize = s }
+            // A challenge alert was tapped: the menu opens and goes to Challenges.
+            .onChange(of: Push.shared.openChallenges, initial: true) { _, open in
+                guard open, !showMenu else { return }
+                Task {
+                    // Only one sheet can be up: let an open leaderboard finish closing first.
+                    for _ in 0..<20 where sheetIsUp { try? await Task.sleep(for: .seconds(0.1)) }
+                    showMenu = true
+                }
+            }
         }
         .background(Color(hex: "#7fd0ff"))
         .sheet(isPresented: $showMenu) {
             MenuView(game: game)
                 .presentationDetents([.large])
         }
+    }
+
+    private var sheetIsUp: Bool {
+        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }
+            .contains { $0.rootViewController?.presentedViewController != nil }
     }
 }

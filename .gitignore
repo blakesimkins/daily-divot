@@ -6,3 +6,5 @@ DerivedData/
 .DS_Store
 App/*.xcodeproj/
 App/DailyDivot/Info.plist
+App/DailyDivot/DailyDivot.entitlements
+*.p8

@@ -54,3 +54,25 @@ npm run deploy
 Replaying a hole takes about 5 ms of CPU on average and occasionally up to ~30 ms. The Workers free
 plan allows 10 ms per request but tolerates occasional overruns, and the app retries a post that gets
 cut off (error 1102). If cut-offs become common, Workers Paid ($5 a month) with `limits.cpu_ms` fixes it.
+
+## Push notifications
+
+Challenge alerts go straight from the Worker to Apple's push service (`src/push.js`): a friend challenged you,
+how a challenge ended, and less than 3 hours left. Each is sent once per player. A cron trigger runs every half
+hour for the reminder and for challenges that ran out of time; those two arrive silently from 10 PM to 8 AM.
+
+| Call | What it does |
+| --- | --- |
+| `POST /v1/devices` `{token, sandbox, tz}` | Remembers this phone for the signed-in player (`tz`: minutes ahead of UTC) |
+| `DELETE /v1/devices/:token` | Stops alerts on this phone |
+
+One-time setup: in the Apple Developer account, create a key with Apple Push Notifications service turned on and
+download the `.p8` file (Apple offers it once). Then, in `server/`:
+
+```bash
+npx wrangler secret put APNS_KEY_ID          # the 10-character Key ID
+npx wrangler secret put APNS_KEY < AuthKey_XXXXXXXXXX.p8
+```
+
+Until both secrets are set nothing is sent and everything else works as before. Run `schema.sql` before deploying:
+it adds the `devices` and `pushes` tables. Never commit the `.p8` file.

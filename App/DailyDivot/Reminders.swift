@@ -32,6 +32,7 @@ final class Reminders {
             Task { @MainActor in
                 self.denied = !ok
                 self.schedule()
+                Push.shared.sync()
             }
         }
     }

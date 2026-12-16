@@ -130,4 +130,5 @@ export function challengeCourse(id, world, date) {
 }
 
 export function worldExists(world) { return THEMES.some(t => t.id === world); }
+export function worldName(world) { return THEMES.find(t => t.id === world)?.name ?? world; }
 export { holeOf };
