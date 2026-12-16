@@ -325,9 +325,40 @@ enum WorldBuilder {
         return (world, pole, flag, props, shells)
     }
 
-    static func dir(_ a: Vec3, _ b: Vec3) -> (x: Double, z: Double) {
+    nonisolated static func dir(_ a: Vec3, _ b: Vec3) -> (x: Double, z: Double) {
         let dx = b.x - a.x, dz = b.z - a.z, l = hypot(dx, dz)
         return l > 0 ? (dx / l, dz / l) : (0, 1)
+    }
+
+    /// Where the ground's grid points are, and the ground's height as drawn: flat triangles between
+    /// those points, which on a steep bank is not quite `Hole.height`.
+    struct Grid {
+        let H: Hole
+        let D, Rt: (x: Double, z: Double)
+        let U: Double, v0 = -60.0, v1: Double
+        let nu, nv: Int
+
+        init(_ H: Hole) {
+            self.H = H
+            let D = dir(H.tee, H.cup), Rt = (x: -D.z, z: D.x)   // the same axes build() uses
+            self.D = D; self.Rt = Rt
+            U = H.path.reduce(40.0) { max($0, abs($1.x * Rt.x + $1.z * Rt.z) + H.fairwayHalfWidth + 60) }
+            v1 = hypot(H.cup.x, H.cup.z) + 60
+            nu = min(220, Int(U.rounded(.up))); nv = min(320, Int(((v1 - v0) / 2).rounded(.up)))
+        }
+
+        func height(_ x: Double, _ z: Double) -> Double {
+            let fi = (x * Rt.x + z * Rt.z + U) / (2 * U) * Double(nu), fj = (x * D.x + z * D.z - v0) / (v1 - v0) * Double(nv)
+            let i = fi.rounded(.down), j = fj.rounded(.down), s = fi - i, t = fj - j
+            func at(_ i: Double, _ j: Double) -> Double {
+                let u = -U + 2 * U * i / Double(nu), v = v0 + (v1 - v0) * j / Double(nv)
+                return H.height(D.x * v + Rt.x * u, D.z * v + Rt.z * u)
+            }
+            let b = at(i + 1, j), c = at(i, j + 1)
+            if s + t <= 1 { let a = at(i, j); return a + (b - a) * s + (c - a) * t }
+            let d = at(i + 1, j + 1)
+            return d + (c - d) * (1 - s) + (b - d) * (1 - t)
+        }
     }
 
     /// The ground, as a grid aligned with the hole (same grid as the web game), smooth-shaded
@@ -335,10 +366,8 @@ enum WorldBuilder {
     static func terrain(_ H: Hole, D: (x: Double, z: Double), Rt: (x: Double, z: Double)) -> ModelEntity? {
         let levels = pondLevels(H)
         let th = H.theme
-        var U = 40.0
-        for p in H.path { U = max(U, abs(p.x * Rt.x + p.z * Rt.z) + H.fairwayHalfWidth + 60) }
-        let v0 = -60.0, v1 = hypot(H.cup.x, H.cup.z) + 60
-        let nu = min(220, Int(U.rounded(.up))), nv = min(320, Int(((v1 - v0) / 2).rounded(.up)))
+        let grid = Grid(H)
+        let U = grid.U, v0 = grid.v0, v1 = grid.v1, nu = grid.nu, nv = grid.nv
         let stride = nu + 1
 
         var pos = [SIMD3<Float>](repeating: .zero, count: stride * (nv + 1))
@@ -394,7 +423,9 @@ enum WorldBuilder {
                 for bd in H.bands where bd.kind != .void && abs((cx - bd.x) * bd.tx + (cz - bd.z) * bd.tz) < bd.halfWidth && h < bd.base - 1 {
                     key = bd.kind == .lava ? "#3a1a1a" : "#2d6f9a"
                 }
-                for (i, p) in H.ponds.enumerated() where hypot(cx - p.x, cz - p.z) < p.r + 2 && h < levels[i] { key = "#2d6f9a" }
+                // Only squares wholly under water: a half-dry one would show as a dark tooth on the bank.
+                let top = Double(max(pa.y, pb.y, pc.y, pd.y))
+                for (i, p) in H.ponds.enumerated() where hypot(cx - p.x, cz - p.z) < p.r + 2 && top < levels[i] { key = "#2d6f9a" }
                 // Mown stripes on the fairway.
                 let stripe = s == th.fair && Int((v / 11).rounded(.down)) % 2 != 0
                 let m = material("\(key)/\(stripe)", stripe ? UIColor(hex: key).mixed(with: .white, 0.13) : UIColor(hex: key))
@@ -416,8 +447,8 @@ enum WorldBuilder {
     // MARK: cartoon outlines
 
     /// A thin ink ribbon laid on the ground along a line of (x, z) points: the drawn outline
-    /// round the fairway, green, ponds and bunkers.
-    static func inkLine(_ H: Hole, _ pts: [(x: Double, z: Double)], width: Double = 0.55, closed: Bool) -> ModelEntity? {
+    /// round the fairway, green, ponds and bunkers. `flat` draws it level at that height (a waterline).
+    static func inkLine(_ H: Hole, _ pts: [(x: Double, z: Double)], width: Double = 0.55, closed: Bool, flat: Double? = nil) -> ModelEntity? {
         guard pts.count > 1 else { return nil }
         var ps = pts
         if closed { ps.append(pts[0]) }
@@ -428,7 +459,7 @@ enum WorldBuilder {
             let l = max(1e-6, hypot(tx, tz)); tx /= l; tz /= l
             let nx = -tz * width / 2, nz = tx * width / 2
             for (x, z) in [(p.x + nx, p.z + nz), (p.x - nx, p.z - nz)] {
-                pos.append(SIMD3(Float(x), Float(H.height(x, z) + 0.12), Float(z)))
+                pos.append(SIMD3(Float(x), Float(flat ?? (H.height(x, z) + 0.12)), Float(z)))
             }
             if k > 0 {
                 let b = UInt32(k * 2)
@@ -495,10 +526,13 @@ enum WorldBuilder {
             (0..<n).map { let a = Double($0) / Double(n) * 2 * .pi; return (x + sin(a) * r, z + cos(a) * r) }
         }
         add(ring(H.cup.x, H.cup.z, green, 72), closed: true) { x, z in !inBunkerOrPond(x, z, pad: 0.6) }
-        // Pond outlines trace the real shoreline, and stop where two ponds run into each other.
+        // Pond outlines are drawn on the water, right against the bank, so a steep bank can't hide
+        // parts of them. They stop where two ponds run into each other.
         for (i, w) in ws.enumerated() {
-            add(w.edge(0), closed: true) { x, z in
-                !ws.indices.contains { $0 != i && ws[$0].level == w.level && ws[$0].contains(x, z, inset: 0.3) }
+            for (r, c) in runs(w.edge(-0.05), closed: true, { x, z in
+                !ws.indices.contains { $0 != i && ws[$0].level == w.level && ws[$0].contains(x, z, inset: 0.2) }
+            }) {
+                if let e = inkLine(H, r, width: 0.8, closed: c, flat: w.level + 0.06) { g.addChild(e) }
             }
         }
         for b in H.bunkers {
@@ -545,17 +579,17 @@ enum WorldBuilder {
     }
 
     static func waters(_ H: Hole) -> [Water] {
-        let levels = pondLevels(H), n = 96
+        let levels = pondLevels(H), grid = Grid(H), n = 240
         return H.ponds.enumerated().map { i, p in
             let level = levels[i]
             let shore: [Double] = (0..<n).map { k in
                 let a = Double(k) / Double(n) * 2 * .pi
-                var d = max(0, p.r - 3)
-                while d < p.r + 4 && H.height(p.x + sin(a) * d, p.z + cos(a) * d) < level { d += 0.15 }
+                var d = 0.0
+                while d < p.r + 4 && grid.height(p.x + sin(a) * d, p.z + cos(a) * d) < level { d += 0.1 }
                 return d
             }
-            // Smooth out single-step wobbles so the edge reads as one soft curve.
-            let soft = (0..<n).map { k in (shore[(k + n - 1) % n] + 2 * shore[k] + shore[(k + 1) % n]) / 4 }
+            // Smooth out the corners of the ground's grid so the edge reads as one soft curve.
+            let soft = (0..<n).map { k in (-4...4).reduce(0.0) { $0 + shore[(k + $1 + n) % n] * Double(5 - abs($1)) } / 25 }
             return Water(x: p.x, z: p.z, level: level, shore: soft)
         }
     }
@@ -563,7 +597,7 @@ enum WorldBuilder {
     /// A flat fan of water that reaches just under the banks, so the ground hides its edge.
     static func waterMesh(_ w: Water) -> ModelEntity? {
         var pos: [SIMD3<Float>] = [SIMD3(Float(w.x), Float(w.level), Float(w.z))], idx: [UInt32] = []
-        for p in w.edge(0.5) { pos.append(SIMD3(Float(p.x), Float(w.level), Float(p.z))) }
+        for p in w.edge(0.2) { pos.append(SIMD3(Float(p.x), Float(w.level), Float(p.z))) }
         let n = UInt32(w.shore.count)
         for k in 0..<n {
             let a = k + 1, b = (k + 1) % n + 1

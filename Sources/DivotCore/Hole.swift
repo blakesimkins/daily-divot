@@ -64,6 +64,21 @@ public final class Hole: @unchecked Sendable {
     /// Off: flat greens and the old bunkers, so earlier days replay exactly as they were played.
     public internal(set) var greenBreaks = false
 
+    /// Ponds close enough for their banks to meet get the lowest of their levels, so they are one pond
+    /// in the rules, the ground and the drawing. Same as core.js `joinPonds`.
+    func joinPonds() {
+        var changed = true
+        while changed {
+            changed = false
+            for i in ponds.indices { for j in ponds.indices where j > i {
+                let a = ponds[i], b = ponds[j]
+                if hyp(a.x - b.x, a.z - b.z) < a.r + b.r + 8 && a.base != b.base {
+                    let m = min(a.base, b.base); ponds[i].base = m; ponds[j].base = m; changed = true
+                }
+            } }
+        }
+    }
+
     init(theme: Theme, par: Int, path: [(x: Double, z: Double)]) {
         self.theme = theme
         self.par = par

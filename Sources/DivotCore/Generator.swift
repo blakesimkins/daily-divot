@@ -41,6 +41,8 @@ public final class Course: @unchecked Sendable {
         let h = HoleGenerator.generate(theme: theme, par: pars[i], rng: &r)
         // Sloped greens start on a set day, so rounds already played (and older app versions) keep replaying the same.
         h.greenBreaks = theme.kind == .terrain && CourseDate.dayNumber(date) >= HoleGenerator.breaksFromDay
+        // Ponds that run into each other share one water level from a set day (same reason).
+        if theme.kind == .terrain && CourseDate.dayNumber(date) >= HoleGenerator.pondsFromDay { h.joinPonds() }
         built[i] = h
         return h
     }
@@ -49,6 +51,9 @@ public final class Course: @unchecked Sendable {
 enum HoleGenerator {
     /// First course day with sloped greens: 2026-12-18 (day 18). Same constant as core.js `BRK_DAY`.
     public static let breaksFromDay = 18
+    /// First course day where touching ponds share one (the lowest) water level: 2026-12-20 (day 20).
+    /// Same constant as core.js `POND_DAY`.
+    public static let pondsFromDay = 20
     static func generate(theme th: Theme, par: Int, rng r: inout SeededRandom) -> Hole {
         let L: Double = par == 3 ? 115 + r.next() * 55 : (par == 4 ? 255 + r.next() * 75 : 390 + r.next() * 70)
         let nSeg = par == 3 ? 1 : (par == 4 ? 2 : 3)
