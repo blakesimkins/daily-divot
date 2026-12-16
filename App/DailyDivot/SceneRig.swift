@@ -645,7 +645,6 @@ final class SceneRig {
         for i in 0..<(240 * 12) {
             if Physics.step(g.hole, &ball) != nil { break }
             if i % 12 == 0 { pts.append(ball.position) }
-            if hypot(ball.velocity.x, ball.velocity.z) < 0.05 && !ball.airborne { break }
         }
         pts.append(ball.position)
         puttCache = pts

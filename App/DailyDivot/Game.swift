@@ -356,7 +356,6 @@ final class Game {
         Shots.strike(hole, &b, club: .putter, power: power, yaw: aimYaw)
         for _ in 0..<(240 * 12) {
             if Physics.step(hole, &b) != nil { break }
-            if hypot(b.velocity.x, b.velocity.z) < 0.05 && !b.airborne { break }
         }
         return Int(hypot(b.position.x - start.x, b.position.z - start.z).rounded())
     }
