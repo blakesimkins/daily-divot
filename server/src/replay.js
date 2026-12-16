@@ -1,7 +1,7 @@
 // Server-side score check. Mirrors DivotCore's HolePlay / Shots / Replay (Sources/DivotCore)
 // on top of the web game's own physics (core.gen.js), so a posted hole only counts if its
 // shots really produce that score.
-import { hash, makeCourse, holeOf, hAt, topAt, closestPath, pointAt, phys, ball, R, CLUBS, G0, ROUGHISH } from './core.gen.js';
+import { hash, THEMES, makeCourse, holeOf, hAt, topAt, closestPath, pointAt, phys, ball, R, CLUBS, G0, ROUGHISH } from './core.gen.js';
 
 const MAX_STROKES = 10, TAP_IN = 2.6, STEP = 1 / 240, MAX_STEPS = 240 * 40;
 const cl = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -114,3 +114,20 @@ export function validShots(shots) {
 }
 
 export function holeFor(date, i) { return holeOf(dailyCourse(date), i); }
+
+/** A friend challenge's course: the chosen world, a layout of its own (same as Swift `Challenge.course`). */
+export function challengeCourse(id, world, date) {
+  const key = 'ch:' + id;
+  let co = cache.get(key);
+  if (!co) {
+    const th = THEMES.find(t => t.id === world);
+    if (!th) return null;
+    co = makeCourse(date, hash('challenge:' + id), th);
+    if (cache.size > 8) cache.clear();
+    cache.set(key, co);
+  }
+  return co;
+}
+
+export function worldExists(world) { return THEMES.some(t => t.id === world); }
+export { holeOf };

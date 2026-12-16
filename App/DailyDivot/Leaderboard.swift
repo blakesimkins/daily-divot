@@ -225,14 +225,15 @@ final class Leaderboard {
 
     // MARK: plumbing
 
-    private func call<T: Decodable>(_ method: String, _ path: String, body: [String: Any]? = nil, auth: Bool = true) async -> T? {
+    /// Also used by Challenges, which shares this player and server.
+    func call<T: Decodable>(_ method: String, _ path: String, body: [String: Any]? = nil, auth: Bool = true) async -> T? {
         let (status, value): (Int, T?) = await send(method, path, body: body, auth: auth)
         return (200..<300).contains(status) ? value : nil
     }
 
     private struct Err: Decodable { var error: String }
 
-    private func send<T: Decodable>(_ method: String, _ path: String, body: [String: Any]? = nil, auth: Bool = true) async -> (Int, T?) {
+    func send<T: Decodable>(_ method: String, _ path: String, body: [String: Any]? = nil, auth: Bool = true) async -> (Int, T?) {
         guard let base = Leaderboard.server, let url = URL(string: path, relativeTo: base) else { return (0, nil) }
         var req = URLRequest(url: url, timeoutInterval: 15)
         req.httpMethod = method

@@ -12,6 +12,8 @@ enum Badge: String, CaseIterable, Identifiable, Codable {
     case firstNine, underPar, cleanCard, regular, grinder, worldTour
     // Daily streak
     case streak3, streak7, streak30
+    // Friends
+    case champ
 
     var id: String { rawValue }
 
@@ -33,6 +35,7 @@ enum Badge: String, CaseIterable, Identifiable, Codable {
         case .streak3: return "On a Roll"
         case .streak7: return "Hot Week"
         case .streak30: return "Every Day"
+        case .champ: return "Champ"
         }
     }
 
@@ -55,6 +58,7 @@ enum Badge: String, CaseIterable, Identifiable, Codable {
         case .streak3: return "Finish today's course 3 days in a row"
         case .streak7: return "Finish today's course 7 days in a row"
         case .streak30: return "Finish today's course 30 days in a row"
+        case .champ: return "Win a challenge against a friend"
         }
     }
 
@@ -74,13 +78,14 @@ enum Badge: String, CaseIterable, Identifiable, Codable {
         case .grinder: return "figure.walk"
         case .worldTour: return "globe.americas.fill"
         case .streak3, .streak7, .streak30: return "flame.fill"
+        case .champ: return "trophy.fill"
         }
     }
 
     /// The medal's color once earned.
     var color: Color {
         switch self {
-        case .ace, .eagle, .streak30, .worldTour: return Color(hex: "#ffd23f")
+        case .ace, .eagle, .streak30, .worldTour, .champ: return Color(hex: "#ffd23f")
         case .flagHit, .streak3, .streak7: return Color(hex: "#ff6b2c")
         case .chipIn, .dart, .longPutt: return Color(hex: "#7be0c3")
         case .birdie, .underPar, .cleanCard: return Color(hex: "#8fb8ff")
@@ -106,6 +111,8 @@ struct BadgeBook: Codable, Equatable {
     private(set) var entries: [String: Entry] = [:]
     /// Worlds (theme ids) with a finished round, for World Tour.
     var worldsFinished: Set<String> = []
+    /// Challenges already counted for Champ (optional so older saved books still load).
+    var champs: Set<String>?
 
     func has(_ b: Badge) -> Bool { entries[b.rawValue] != nil }
     func entry(_ b: Badge) -> Entry? { entries[b.rawValue] }

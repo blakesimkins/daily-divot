@@ -1,7 +1,7 @@
 // Daily Divot leaderboard server: a Cloudflare Worker with a D1 database.
 // Players have a nickname and a secret token (no sign-up). Each hole is posted as the list of
 // shots, replayed here with the game's own physics, and only the replayed score is stored.
-import { replayHole, holeFor, dailyCourse, validShots } from './replay.js';
+import { replayHole, holeFor, dailyCourse, validShots, challengeCourse, worldExists, holeOf } from './replay.js';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -103,6 +103,31 @@ async function route(req, env) {
           .bind(me.id, date, hole, e.status, e.message, JSON.stringify(body.shots ?? null).slice(0, 4000), Date.now()).run().catch(() => {});
       }
       throw e;
+    }
+  }
+
+  // Friend challenges: POST /v1/challenges {to, world, date}; GET /v1/challenges;
+  // PUT /v1/challenges/:id/holes/:n {shots, strokes}; POST /v1/challenges/:id/decline
+  if (p[1] === 'challenges') {
+    const ttl = Number(env.CHALLENGE_TTL_MS) || 24 * 3600e3;
+    if (m === 'POST' && p.length === 2) {
+      const body = await readJson(req);
+      return json({ challenge: await createChallenge(db, me, body, ttl, env.OPEN_ALL_DAYS === '1') }, 201);
+    }
+    if (m === 'GET' && p.length === 2) return json({ challenges: await myChallenges(db, me) });
+    if (m === 'POST' && p.length === 4 && p[3] === 'decline') {
+      const c = await challengeFor(db, me, p[2]);
+      if (c.to_player !== me.id) fail(403, 'only the friend who was challenged can decline');
+      const played = await db.prepare('SELECT COUNT(*) AS n FROM challenge_holes WHERE challenge = ? AND player = ?').bind(c.id, me.id).first();
+      if (played.n > 0) fail(409, "you've already started this challenge");
+      await db.prepare('UPDATE challenges SET declined = 1 WHERE id = ?').bind(c.id).run();
+      return json({ challenge: await challengeView(db, me, { ...c, declined: 1 }) });
+    }
+    if (m === 'PUT' && p.length === 5 && p[3] === 'holes') {
+      const c = await challengeFor(db, me, p[2]);
+      const hole = Number(p[4]);
+      if (!Number.isInteger(hole) || hole < 1 || hole > 9) fail(400, 'hole must be 1-9');
+      return json({ challenge: await postChallengeHole(db, me, c, hole, await readJson(req)) });
     }
   }
 
@@ -258,6 +283,91 @@ async function leaderboard(db, me, date, scope) {
     standing = { rank: mine.rank, of: total, ahead: ahead ? { name: ahead.name, by: mine.toPar - ahead.toPar } : null };
   }
   return { date, scope, par: pars.reduce((a, b) => a + b, 0), pars, total, standing, rows: rows.map(({ updated, ...r }) => r) };
+}
+
+// ---------- friend challenges ----------
+
+async function createChallenge(db, me, body, ttl, anyDay) {
+  const to = String(body.to || '');
+  const world = String(body.world || '');
+  if (!worldExists(world)) fail(400, 'no such world');
+  const date = checkDate(String(body.date || ''), false, anyDay);
+  const friend = await db.prepare('SELECT p.id FROM friends f JOIN players p ON p.id = f.b WHERE f.a = ? AND f.b = ?').bind(me.id, to).first();
+  if (!friend) fail(403, 'you can only challenge friends');
+  const now = Date.now();
+  const open = await db.prepare('SELECT COUNT(*) AS n FROM challenges WHERE from_player = ? AND created > ?').bind(me.id, now - 24 * 3600e3).first();
+  if (open.n >= 20) fail(429, 'that is a lot of challenges for one day');
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const id = randomString(10, 'abcdefghijkmnopqrstuvwxyz23456789');
+    try {
+      await db.prepare('INSERT INTO challenges (id, from_player, to_player, world, date, created, expires) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .bind(id, me.id, to, world, date, now, now + ttl).run();
+      return challengeView(db, me, { id, from_player: me.id, to_player: to, world, date, created: now, expires: now + ttl, declined: 0 });
+    } catch (e) {
+      if (!String(e.message).includes('UNIQUE')) throw e;
+    }
+  }
+  fail(500, 'could not create challenge');
+}
+
+async function challengeFor(db, me, id) {
+  const c = await db.prepare('SELECT * FROM challenges WHERE id = ?').bind(String(id)).first();
+  if (!c || (c.from_player !== me.id && c.to_player !== me.id)) fail(404, 'no such challenge');
+  return c;
+}
+
+/** The last week's challenges, newest first. */
+async function myChallenges(db, me) {
+  const { results } = await db.prepare('SELECT * FROM challenges WHERE (from_player = ? OR to_player = ?) AND created > ? ORDER BY created DESC LIMIT 50')
+    .bind(me.id, me.id, Date.now() - 7 * 24 * 3600e3).all();
+  return Promise.all(results.map(c => challengeView(db, me, c)));
+}
+
+/** One challenge from my side: my card, theirs, and how it stands. */
+async function challengeView(db, me, c) {
+  const themId = c.from_player === me.id ? c.to_player : c.from_player;
+  const them = await db.prepare('SELECT id, name FROM players WHERE id = ?').bind(themId).first();
+  const { results } = await db.prepare('SELECT player, hole, strokes FROM challenge_holes WHERE challenge = ?').bind(c.id).all();
+  const pars = challengeCourse(c.id, c.world, c.date).pars;
+  const side = id => {
+    const holes = results.filter(h => h.player === id);
+    const cards = Array(9).fill(null);
+    for (const h of holes) cards[h.hole - 1] = h.strokes;
+    const strokes = holes.reduce((a, h) => a + h.strokes, 0);
+    const toPar = strokes - holes.reduce((a, h) => a + pars[h.hole - 1], 0);
+    return { thru: holes.length, strokes, toPar, cards };
+  };
+  const mine = side(me.id), theirs = side(themId);
+  const now = Date.now();
+  let status = 'open';
+  if (c.declined) status = 'declined';
+  else if (mine.thru === 9 && theirs.thru === 9) status = mine.strokes < theirs.strokes ? 'won' : mine.strokes > theirs.strokes ? 'lost' : 'tie';
+  else if (now > c.expires) status = mine.thru === 9 ? 'won' : theirs.thru === 9 ? 'lost' : 'expired';
+  return {
+    id: c.id, world: c.world, date: c.date, created: c.created, expires: c.expires,
+    mine: c.from_player === me.id,
+    them: { id: themId, name: them ? them.name : 'Someone' },
+    me: mine, other: theirs, par: pars.reduce((a, b) => a + b, 0), pars, status,
+  };
+}
+
+async function postChallengeHole(db, me, c, hole, body) {
+  const shots = body.shots;
+  if (!validShots(shots)) fail(400, 'shots must be 1-10 [club, power, yaw] entries');
+  if (c.declined) fail(410, 'that challenge was declined');
+  const shotsText = JSON.stringify(shots);
+  const existing = await db.prepare('SELECT shots FROM challenge_holes WHERE challenge = ? AND player = ? AND hole = ?').bind(c.id, me.id, hole).first();
+  if (existing) {
+    if (existing.shots !== shotsText) fail(409, 'that hole is already played');
+    return challengeView(db, me, c);
+  }
+  if (Date.now() > c.expires) fail(410, 'that challenge is over');
+  const res = replayHole(holeOf(challengeCourse(c.id, c.world, c.date), hole - 1), shots);
+  if (res.error) fail(422, res.error);
+  if (body.strokes != null && body.strokes !== res.strokes) fail(422, `replay scored ${res.strokes}, not ${body.strokes}`);
+  await db.prepare('INSERT INTO challenge_holes (challenge, player, hole, strokes, shots, created) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(c.id, me.id, hole, res.strokes, shotsText, Date.now()).run();
+  return challengeView(db, me, c);
 }
 
 // ---------- invite page ----------

@@ -142,6 +142,8 @@ final class Game {
     private(set) var holeVersion = 0
     /// This hole is part of the player's first round on today's course, so it goes on the leaderboard.
     private(set) var holeCounts = false
+    /// The friend challenge being played (worldID is then "challenge").
+    private(set) var challenge: Challenge?
     /// Every shot of this hole, for the leaderboard's replay check. Kept here, not in the shared Leaderboard:
     /// SwiftUI can make spare Game objects at any time, and those must not wipe the shots of the real one.
     @ObservationIgnored private var shots: [[Double]] = []
@@ -205,6 +207,10 @@ final class Game {
 
     /// `holeDone`: the hole in play just ended, so its shots are no longer "in progress".
     private func saveDaily(holeDone: Bool = false) {
+        if let c = challenge, !autoplay {
+            Challenges.shared.saveProgress(c.id, cards: cards, shots: holeDone ? [] : shots)
+            return
+        }
         guard dailyLocked else { return }
         UserDefaults.standard.set(course.date, forKey: "dd.dailyDate")
         UserDefaults.standard.set(cards, forKey: "dd.dailyCards")
@@ -214,8 +220,19 @@ final class Game {
     /// Put today's round back exactly where it was: finished holes, then the shots already hit on
     /// the current hole are replayed so the ball sits where it stopped.
     private func restoreDaily() {
-        let saved = Game.dailyCards(course.date)
-        let hit = Game.dailyShots(course.date)
+        restoreRound(saved: Game.dailyCards(course.date), hit: Game.dailyShots(course.date))
+    }
+
+    /// Same for a friend challenge: one go at each hole, kept across app restarts.
+    private func restoreChallenge() {
+        guard let c = challenge else { return }
+        let p = Challenges.shared.progress(c.id)
+        // After a reinstall only the server knows the holes already played.
+        if p.cards.count < c.me.thru { restoreRound(saved: c.me.cards.prefix(c.me.thru).compactMap { $0 }, hit: []) }
+        else { restoreRound(saved: p.cards, hit: p.shots) }
+    }
+
+    private func restoreRound(saved: [Int], hit: [[Double]]) {
         cards = Array(saved.prefix(9))
         if cards.count >= 9 {
             holeIndex = 8
@@ -260,6 +277,7 @@ final class Game {
     /// Back to today's round where it was left.
     func resumeDaily() {
         if worldID == "daily" { return }
+        challenge = nil
         worldID = "daily"
         if !autoplay { UserDefaults.standard.set("daily", forKey: "dd.world") }
         course = Game.makeCourse("daily")
@@ -316,13 +334,38 @@ final class Game {
 
     /// Switch world (or back to today's) and start a fresh round there.
     func playWorld(_ world: String) {
+        challenge = nil
         worldID = world
         if !autoplay { UserDefaults.standard.set(world, forKey: "dd.world") }
         course = Game.makeCourse(world)
         if dailyLocked { restoreDaily() } else { newRound() }
     }
 
+    /// Play (or carry on with) a friend challenge.
+    func playChallenge(_ c: Challenge) {
+        challenge = c
+        worldID = "challenge"
+        course = c.course
+        restoreChallenge()
+    }
+
+    /// Counts the Champ badge once for each challenge won.
+    func creditChallengeWins(_ list: [Challenge]) {
+        guard !autoplay else { return }
+        var done = badges.champs ?? []
+        var changed = false
+        for c in list where c.status == "won" && !done.contains(c.id) {
+            done.insert(c.id)
+            badges.champs = done
+            earn(.champ)
+            changed = true
+        }
+        if changed { badges.save() }
+    }
+
     func newRound() {
+        // A challenge can't be started over either.
+        if challenge != nil { if phase != .finished { restoreChallenge() }; return }
         // Today's course can't be started over: go back to where the round is instead.
         if dailyLocked { if phase != .finished { restoreDaily() }; return }
         holeIndex = 0
@@ -373,6 +416,7 @@ final class Game {
         }
         phase = cards.count >= 9 ? .finished : .holeCard
         if holeCounts { Leaderboard.shared.holeFinished(date: course.date, hole: cards.count - 1, strokes: n, shots: shots) }
+        if let c = challenge, !autoplay { Challenges.shared.holeFinished(c.id, hole: cards.count - 1, strokes: n, shots: shots) }
     }
 
     // MARK: input

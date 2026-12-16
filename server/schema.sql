@@ -28,3 +28,20 @@ CREATE TABLE IF NOT EXISTS refusals (
   player TEXT NOT NULL, date TEXT NOT NULL, hole INTEGER NOT NULL,
   status INTEGER NOT NULL, error TEXT NOT NULL, shots TEXT, created INTEGER NOT NULL
 );
+-- Friend challenges: two players, one world, the same 9 holes, 24 hours to play.
+CREATE TABLE IF NOT EXISTS challenges (
+  id TEXT PRIMARY KEY,
+  from_player TEXT NOT NULL, to_player TEXT NOT NULL,
+  world TEXT NOT NULL,              -- theme id, e.g. "links"
+  date TEXT NOT NULL,               -- course day (sets greens), the challenger's local date
+  created INTEGER NOT NULL, expires INTEGER NOT NULL,
+  declined INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS challenges_from ON challenges (from_player, created);
+CREATE INDEX IF NOT EXISTS challenges_to ON challenges (to_player, created);
+-- One row per challenge hole played, checked by replaying its shots like the daily holes.
+CREATE TABLE IF NOT EXISTS challenge_holes (
+  challenge TEXT NOT NULL, player TEXT NOT NULL, hole INTEGER NOT NULL,
+  strokes INTEGER NOT NULL, shots TEXT NOT NULL, created INTEGER NOT NULL,
+  PRIMARY KEY (challenge, player, hole)
+);
