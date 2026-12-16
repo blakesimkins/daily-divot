@@ -54,6 +54,14 @@ final class Game {
     }
     /// Holes, rounds, birdies and eagles so far, for unlocking club looks.
     private(set) var stats = PlayerStats.load()
+    /// Finished rounds, for the menu's past rounds and best scores.
+    private(set) var roundLog: RoundLog = {
+        #if DEBUG
+        // Test builds: `-sampleRounds` shows a few made-up rounds in the menu (not saved).
+        if ProcessInfo.processInfo.arguments.contains("-sampleRounds") { return RoundLog.sample() }
+        #endif
+        return RoundLog.load()
+    }()
     /// A club look unlocked by the hole just finished, to announce on the hole card.
     private(set) var newlyUnlocked: ClubStyle?
     /// Badges the player has (looks and bragging only), and the ones first earned on this hole.
@@ -327,6 +335,10 @@ final class Game {
             if cards.count == 9 {
                 stats.rounds += 1
                 if worldID == "daily" { _ = stats.finishedDaily(course.date) }
+                roundLog.add(RoundRecord(date: course.date, world: worldID, theme: course.theme.id,
+                                         strokes: cards.reduce(0, +), par: course.pars.reduce(0, +),
+                                         cards: cards, finished: Date()))
+                roundLog.save()
                 Reminders.shared.askAfterFirstRound()
             }
             stats.save()
