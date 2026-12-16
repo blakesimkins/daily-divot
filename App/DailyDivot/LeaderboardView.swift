@@ -50,7 +50,8 @@ struct StandingLine: View {
 struct LeaderboardView: View {
     let date: String
     @Environment(\.dismiss) private var dismiss
-    @State private var everyone = false
+    // Open on Everyone until you have friends, so there's always someone to see.
+    @State private var everyone = Leaderboard.shared.friends.isEmpty
     @State private var board: Leaderboard.Board?
     @State private var loading = false
     @State private var addingFriend = false
