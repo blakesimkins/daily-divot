@@ -258,16 +258,19 @@ struct ScoreCardView: View {
             if game.worldID == "daily" {
                 StandingLine(date: game.course.date, counted: game.holeCounts)
             }
+            let oneGo = finished && game.worldID == "daily"
             Button {
                 if finished { game.newRound() } else { game.nextHole() }
             } label: {
-                Text(finished ? "Play again" : "Hole \(game.cards.count + 1)")
+                Text(oneGo ? "New course tomorrow" : finished ? "Play again" : "Hole \(game.cards.count + 1)")
                     .font(.system(size: 24, weight: .black, design: .rounded))
                     .frame(maxWidth: .infinity, minHeight: 56)
                     .background(Ink.yellow, in: RoundedRectangle(cornerRadius: 16))
                     .overlay(RoundedRectangle(cornerRadius: 16).stroke(Ink.ink, lineWidth: 3))
             }
             .buttonStyle(.plain)
+            .disabled(oneGo)
+            .opacity(oneGo ? 0.6 : 1)
         }
         .foregroundStyle(Ink.ink)
         .padding(20)

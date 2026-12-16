@@ -85,6 +85,7 @@ struct LeaderboardView: View {
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color(hex: "#bfe8ff").ignoresSafeArea())
+        .preferredColorScheme(.light)
         .task(id: everyone) {
             // Load now, then keep it fresh every 10 seconds while the board is open.
             await load()
@@ -250,7 +251,8 @@ struct NicknameForm: View {
             Text("Pick a nickname").font(.system(size: 22, weight: .black, design: .rounded))
             Text("It's the name your friends and everyone else see. No sign-up needed.")
                 .font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
-            TextField("e.g. Sandtrap Sam", text: $name)
+            TextField("", text: $name, prompt: Text("e.g. Sandtrap Sam").foregroundStyle(Ink.muted))
+                .foregroundStyle(Ink.ink)
                 .font(.system(size: 20, weight: .bold, design: .rounded))
                 .textInputAutocapitalization(.words)
                 .autocorrectionDisabled()
@@ -298,7 +300,7 @@ struct FriendsView: View {
                 Section {
                     HStack {
                         Image(systemName: "magnifyingglass").foregroundStyle(Ink.muted)
-                        TextField("Search by nickname or code", text: $query)
+                        TextField("", text: $query, prompt: Text("Search by nickname or code").foregroundStyle(Ink.muted))
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .focused($focused)
@@ -361,6 +363,11 @@ struct FriendsView: View {
                 }
             }
             .font(.system(size: 16, weight: .semibold, design: .rounded))
+            .foregroundStyle(Ink.ink)
+            .tint(Color(hex: "#d1243f"))
+            // Same bright look as the leaderboard, even when the phone is in dark mode.
+            .scrollContentBackground(.hidden)
+            .background(Color(hex: "#bfe8ff").ignoresSafeArea())
             .navigationTitle("Friends")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .task(id: query) {
@@ -374,6 +381,7 @@ struct FriendsView: View {
             }
             .task { await lb.refreshFriends() }
         }
+        .preferredColorScheme(.light)
     }
 
     private func add(_ f: Leaderboard.Found) async {

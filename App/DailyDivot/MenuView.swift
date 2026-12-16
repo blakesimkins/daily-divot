@@ -87,7 +87,9 @@ struct MenuView: View {
     private var todayCard: some View {
         let theme = today.theme
         let resume = game.dailyInProgress
-        let done = resume ? nil : game.roundLog.daily(on: today.date)
+        // One go a day: once today's nine is in, the button only shows the finished card.
+        let doneCards = game.dailyDoneToday && !resume ? Game.dailyCards(today.date) : []
+        let done: Int? = doneCards.isEmpty ? nil : doneCards.reduce(0, +)
         return VStack(alignment: .leading, spacing: 0) {
             CourseArt(theme: theme)
                 .frame(height: 160)
@@ -107,16 +109,20 @@ struct MenuView: View {
                     .font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
                 }
                 if let done {
-                    // One go a day: once today's nine is in, the course waits for tomorrow.
-                    HStack(spacing: 10) {
-                        Image(systemName: "checkmark.circle.fill")
-                        Text("Done for today · \(done.strokes) (\(RoundLog.toParText(done.toPar)))")
+                    Button {
+                        game.playWorld("daily")
+                        dismiss()
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "checkmark.circle.fill")
+                            Text("See today's round · \(done) (\(RoundLog.toParText(done - today.totalPar)))")
+                        }
+                        .font(.system(size: 19, weight: .black, design: .rounded))
+                        .foregroundStyle(Ink.ink)
+                        .frame(maxWidth: .infinity, minHeight: 60)
+                        .clay(Color(hex: "#e3f5df"), radius: 18)
                     }
-                    .font(.system(size: 19, weight: .black, design: .rounded))
-                    .foregroundStyle(Ink.ink)
-                    .frame(maxWidth: .infinity, minHeight: 60)
-                    .clay(Color(hex: "#e3f5df"), radius: 18)
-                    .accessibilityElement(children: .combine)
+                    .buttonStyle(.plain)
                 } else {
                     Button {
                         if resume { game.resumeDaily() } else { game.playWorld("daily") }

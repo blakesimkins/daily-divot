@@ -60,4 +60,20 @@ struct RoundLog: Codable, Equatable {
 
     /// "−3", "E", "+2".
     static func toParText(_ n: Int) -> String { n == 0 ? "E" : n < 0 ? "−\(-n)" : "+\(n)" }
+
+    #if DEBUG
+    static func sample() -> RoundLog {
+        let today = CourseDate.dayNumber(CourseDate.today())
+        var log = RoundLog()
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
+        func date(_ ago: Int) -> String { f.string(from: Date().addingTimeInterval(Double(-ago) * 86400)) }
+        _ = today
+        for (ago, world, theme, strokes, par) in [(6, "daily", "links", 33, 31), (4, "lava", "lava", 28, 31), (3, "daily", "moon", 31, 31),
+                                                  (2, "city", "city", 34, 32), (1, "daily", "cove", 34, 31)] {
+            log.add(RoundRecord(date: date(ago), world: world, theme: theme, strokes: strokes, par: par,
+                                cards: [], finished: Date().addingTimeInterval(Double(-ago) * 86400)))
+        }
+        return log
+    }
+    #endif
 }
