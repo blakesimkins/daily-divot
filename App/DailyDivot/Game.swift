@@ -355,7 +355,8 @@ final class Game {
         let start = b.position
         Shots.strike(hole, &b, club: .putter, power: power, yaw: aimYaw)
         for _ in 0..<(240 * 12) {
-            if Physics.step(hole, &b) != nil { break }
+            // Roll on over the cup: stopping there would hold the yards at the pin, then leap once the putt is too firm to drop.
+            if let r = Physics.step(hole, &b), r != .holed { break }
         }
         return Int(hypot(b.position.x - start.x, b.position.z - start.z).rounded())
     }
