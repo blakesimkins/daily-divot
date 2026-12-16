@@ -274,7 +274,16 @@ struct ScoreCardView: View {
                     if !oneGo {
                         cardButton("Play again", fill: Ink.card) { game.newRound() }
                     }
-                    cardButton("Main menu", icon: "house.fill", fill: Ink.yellow) { showMenu = true }
+                    if game.worldID == "daily" && game.cards.count == 9 {
+                        // Wordle-style: coloured squares for the nine holes, opens the share sheet.
+                        ShareLink(item: ShareText.round(date: game.course.date, course: game.course.theme.name,
+                                                        cards: game.cards, pars: game.course.pars,
+                                                        streak: game.stats.streak, link: Leaderboard.shared.inviteURL)) {
+                            cardLabel("Share", icon: "square.and.arrow.up", fill: Ink.yellow)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    cardButton("Main menu", icon: "house.fill", fill: game.worldID == "daily" ? Ink.card : Ink.yellow) { showMenu = true }
                 }
             } else {
                 cardButton("Hole \(game.cards.count + 1)", fill: Ink.yellow) { game.nextHole() }
@@ -291,18 +300,21 @@ struct ScoreCardView: View {
 
 extension ScoreCardView {
     func cardButton(_ title: String, icon: String? = nil, fill: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                if let icon { Image(systemName: icon).font(.system(size: 20, weight: .bold)) }
-                Text(title).lineLimit(1).minimumScaleFactor(0.7)
-            }
-            .font(.system(size: 22, weight: .black, design: .rounded))
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, minHeight: 56)
-            .background(fill, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Ink.ink, lineWidth: 3))
+        Button(action: action) { cardLabel(title, icon: icon, fill: fill) }
+            .buttonStyle(.plain)
+    }
+
+    func cardLabel(_ title: String, icon: String? = nil, fill: Color) -> some View {
+        HStack(spacing: 8) {
+            if let icon { Image(systemName: icon).font(.system(size: 20, weight: .bold)) }
+            Text(title).lineLimit(1).minimumScaleFactor(0.7)
         }
-        .buttonStyle(.plain)
+        .font(.system(size: 22, weight: .black, design: .rounded))
+        .foregroundStyle(Ink.ink)
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, minHeight: 56)
+        .background(fill, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Ink.ink, lineWidth: 3))
     }
 }
 
