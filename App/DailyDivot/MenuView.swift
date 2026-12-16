@@ -7,6 +7,7 @@ struct MenuView: View {
     let game: Game
     @Environment(\.dismiss) private var dismiss
     @State private var showSettings = false
+    @State private var showBoard = false
     @State private var today = Game.makeCourse("daily")
 
     var body: some View {
@@ -33,6 +34,26 @@ struct MenuView: View {
                     PastRoundsList(rounds: Array(game.roundLog.rounds.prefix(3)))
                         .padding(.horizontal, 16)
 
+                    if Leaderboard.shared.enabled {
+                        Button { showBoard = true } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "trophy.fill").font(.system(size: 22, weight: .bold))
+                                    .foregroundStyle(Color(hex: "#e0a21a"))
+                                    .frame(width: 30)
+                                Text("Leaderboard").font(.system(size: 18, weight: .heavy, design: .rounded))
+                                Spacer()
+                                Text("Today and past days")
+                                    .font(.system(size: 15, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted)
+                                Image(systemName: "chevron.right").font(.system(size: 15, weight: .black))
+                            }
+                            .foregroundStyle(Ink.ink)
+                            .padding(.horizontal, 14).frame(minHeight: 58)
+                            .clay()
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 16).padding(.top, 14)
+                    }
+
                     NavigationLink { BadgesView(game: game) } label: {
                         HStack(spacing: 12) {
                             BadgeMedal(badge: .ace, earned: true, size: 30)
@@ -56,6 +77,7 @@ struct MenuView: View {
         .tint(Ink.ink)
         // The clubhouse is drawn in the game's own colours, so it stays light in dark mode.
         .preferredColorScheme(.light)
+        .sheet(isPresented: $showBoard) { LeaderboardView(date: today.date) }
         .sheet(isPresented: $showSettings) {
             SettingsView(game: game, onRestart: { dismiss() })
                 .presentationDetents([.large])
