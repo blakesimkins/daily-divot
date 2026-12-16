@@ -175,6 +175,9 @@ final class Leaderboard {
 
     // MARK: posting
 
+    /// Why a hole's score was refused, shown on the board (nil when all is well).
+    private(set) var postProblem: String?
+
     func flush() async {
         guard player != nil, !flushing else { return }
         flushing = true
@@ -184,6 +187,10 @@ final class Leaderboard {
             let body: [String: Any] = ["shots": p.shots, "strokes": p.strokes]
             let (status, _): (Int, Posted?) = await send("PUT", "v1/rounds/\(p.date)/\(p.hole)", body: body)
             if status == 0 || status >= 500 { return }        // offline or server trouble: try later
+            if !(200..<300).contains(status) {
+                // Refused for good: say so on the board instead of dropping it silently.
+                postProblem = "Hole \(p.hole) didn't count: \(lastError ?? "refused (\(status))")"
+            }
             queue.removeFirst()                                 // accepted, or refused for good (logged)
             save()
         }

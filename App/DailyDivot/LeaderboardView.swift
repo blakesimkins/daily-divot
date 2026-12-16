@@ -72,6 +72,9 @@ struct LeaderboardView: View {
             } else {
                 tabs
                 list
+                if let p = lb.postProblem, note == nil {
+                    Text(p).font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(Color(hex: "#c0392b"))
+                }
                 if let note { Text(note).font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted) }
                 buttons
             }
@@ -82,7 +85,15 @@ struct LeaderboardView: View {
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color(hex: "#bfe8ff").ignoresSafeArea())
-        .task(id: everyone) { await load() }
+        .task(id: everyone) {
+            // Load now, then keep it fresh every 10 seconds while the board is open.
+            await load()
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(10))
+                if Task.isCancelled { break }
+                await load()
+            }
+        }
         .onChange(of: lb.player) { _, _ in Task { await load() } }
         .alert("Add a friend", isPresented: $addingFriend) {
             TextField("6-letter code", text: $code).textInputAutocapitalization(.characters).autocorrectionDisabled()
