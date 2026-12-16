@@ -251,6 +251,9 @@ struct ScoreCardView: View {
                     }
                 }
             }
+            if !game.newBadges.isEmpty {
+                NewBadgesRow(badges: game.newBadges)
+            }
             ScoreGrid(cards: game.cards, pars: game.course.pars)
             if game.worldID == "daily" {
                 StandingLine(date: game.course.date, counted: game.holeCounts)
