@@ -4,6 +4,7 @@ import DivotCore
 
 struct RootView: View {
     @State private var game = Game()
+    @Environment(\.scenePhase) private var scenePhase
     @State private var rig = SceneRig()
     @State private var updates: EventSubscription?
     @State private var touching = false
@@ -58,6 +59,7 @@ struct RootView: View {
                 }
             }
             .onAppear { game.screenSize = geo.size }
+            .onChange(of: scenePhase) { _, p in if p == .active { game.checkNewDay() } }
             .onChange(of: geo.size) { _, s in game.screenSize = s }
         }
         .background(Color(hex: "#7fd0ff"))

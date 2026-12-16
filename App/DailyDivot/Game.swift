@@ -222,6 +222,7 @@ final class Game {
             startHole()
             inIntro = false
             introT = 0
+            holeCounts = true   // the finished card shows "today's round", not "practice"
             phase = .finished
             return
         }
@@ -248,6 +249,13 @@ final class Game {
 
     /// Holes finished in today's round (for the Resume button).
     var dailyThru: Int { worldID == "daily" ? cards.count : Game.dailyCards(CourseDate.today()).count }
+
+    /// Called when the app comes back to the front: past midnight, a finished (or untouched)
+    /// daily round moves on to the new day's course.
+    func checkNewDay() {
+        guard dailyLocked, course.date != Game.makeCourse("daily").date else { return }
+        if phase == .finished || (cards.isEmpty && play.strokes == 0) { playWorld("daily") }
+    }
 
     /// Back to today's round where it was left.
     func resumeDaily() {
