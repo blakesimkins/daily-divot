@@ -168,8 +168,8 @@ public final class Hole: @unchecked Sendable {
         if !greenBreaks { return 0 }
         let dx = x - cup.x, dz = z - cup.z
         let a = phase[0] + phase[3]
-        let tilt = 0.03 * (dx * sin(a) + dz * cos(a))
-        let roll = 0.16 * sin(dx * 0.3 + phase[1]) * cos(dz * 0.26 + phase[2])
+        let tilt = 0.06 * (dx * sin(a) + dz * cos(a))
+        let roll = 0.32 * sin(dx * 0.3 + phase[1]) * cos(dz * 0.26 + phase[2])
         return (tilt + roll) * smoothstep(1.2, 3.5, hyp(dx, dz))
     }
 

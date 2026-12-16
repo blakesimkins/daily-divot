@@ -19,7 +19,7 @@ final class GreenGrid {
     private static let reach = 26.0
     private static let step = 1.6
     /// Slope (rise per yard) above which a line counts as steep.
-    private static let steepAt = 0.035
+    private static let steepAt = 0.07
 
     init() {
         root.addChild(flat)
@@ -70,11 +70,11 @@ final class GreenGrid {
         let pale = ["glacier", "moon"].contains(H.theme.id)
         let ink = UIColor(hex: "#2b2541")
         let lineColor = pale ? ink : .white
-        let hot = pale ? UIColor(hex: "#3a86ff") : UIColor(hex: "#ffd23f")
+        let hot = pale ? UIColor(hex: "#3a86ff") : UIColor(hex: "#ffc21a")
 
         var fp: [SIMD3<Float>] = [], fi: [UInt32] = []
         var sp: [SIMD3<Float>] = [], si: [UInt32] = []
-        let R = Self.reach, st = Self.step, half = 0.045
+        let R = Self.reach, st = Self.step, half = 0.055
         let cx = H.cup.x, cz = H.cup.z
         let n = Int(R / st)
         // Lines both ways, cut into short pieces so each can follow the ground and be judged on its own slope.
@@ -108,7 +108,7 @@ final class GreenGrid {
             }
         }
         flat.model = Self.model(fp, fi, Self.mat(lineColor, pale ? 0.35 : 0.22))
-        steep.model = Self.model(sp, si, Self.mat(hot, pale ? 0.8 : 0.7))
+        steep.model = Self.model(sp, si, Self.mat(hot, pale ? 0.85 : 0.9))
 
         // Places where flow dots can start: anywhere in reach that tilts enough to roll.
         var x = cx - R

@@ -281,7 +281,7 @@ const BRK_DAY=18;
 function holeOf(co,i){const h=co.holes[i];if(!h.built){h.built=genHole(co.th,rng(h.seed),h.p);h.built.brk=co.th.kind==='terrain'&&dayNum(co.date)>=BRK_DAY}return h.built}
 // The green's gentle tilt and roll, flat right around the cup (DivotCore Hole.greenBreak).
 function gBrk(H,x,z){if(!H.brk)return 0;const dx=x-H.cup.x,dz=z-H.cup.z,p=H.ph,a=p[0]+p[3];
- return(.03*(dx*Math.sin(a)+dz*Math.cos(a))+.16*Math.sin(dx*.3+p[1])*Math.cos(dz*.26+p[2]))*sstep(1.2,3.5,Math.hypot(dx,dz))}
+ return(.06*(dx*Math.sin(a)+dz*Math.cos(a))+.32*Math.sin(dx*.3+p[1])*Math.cos(dz*.26+p[2]))*sstep(1.2,3.5,Math.hypot(dx,dz))}
 
 /* ---------- physics ---------- */
 function groundInfo(H,x,z){const h=hAt(H,x,z),e=.4;const nx=hAt(H,x-e,z)-hAt(H,x+e,z),nz=hAt(H,x,z-e)-hAt(H,x,z+e),ny=2*e;const l=Math.hypot(nx,ny,nz);return{h,nx:nx/l,ny:ny/l,nz:nz/l}}
