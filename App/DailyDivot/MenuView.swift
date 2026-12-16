@@ -17,6 +17,10 @@ struct MenuView: View {
                     todayCard.padding(.horizontal, 16).padding(.top, 8)
                     statsRow.padding(.horizontal, 16).padding(.top, 16)
 
+                    SectionHead(title: "Challenges")
+                    ChallengesCard(game: game, onPlay: { dismiss() })
+                        .padding(.horizontal, 16)
+
                     SectionHead(title: "Your bag")
                     NavigationLink { BagView(game: game) } label: { bagCard }
                         .buttonStyle(.plain)
