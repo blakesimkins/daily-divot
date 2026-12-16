@@ -158,7 +158,7 @@ struct MenuView: View {
             StatTile(label: "Best", value: best.map { RoundLog.toParText($0.toPar) } ?? "–",
                      sub: best.map { Themes.byID($0.theme)?.name ?? "" }, good: (best?.toPar ?? 0) < 0)
             StatTile(label: "Streak", value: "\(game.stats.streak)", sub: "best \(max(game.stats.bestStreak ?? 0, game.stats.streak))")
-            StatTile(label: "Rounds", value: "\(game.stats.rounds)", sub: "\(game.stats.holes) holes")
+            StatTile(label: "Rounds", value: "\(game.stats.rounds)", sub: "\(game.stats.holes) \(game.stats.holes == 1 ? "hole" : "holes")")
             NavigationLink { BadgesView(game: game) } label: {
                 StatTile(label: "Badges", value: "\(game.badges.earnedCount)", sub: "of \(Badge.allCases.count)")
             }
