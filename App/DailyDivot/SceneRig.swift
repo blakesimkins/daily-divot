@@ -25,6 +25,8 @@ final class SceneRig {
     private let arcDown = ModelEntity()
     private let arcEdge = ModelEntity()
     private var rollDots: [ModelEntity] = []
+    /// Slope grid and downhill dots around the cup while putting.
+    private let greenGrid = GreenGrid()
     private let stopDot: ModelEntity
     private let landMark = Entity()
     private let ballShadow: ModelEntity
@@ -72,6 +74,7 @@ final class SceneRig {
         sun.light.color = UIColor(hex: "#fff2dd")
         sun.shadow = DirectionalLightComponent.Shadow(maximumDistance: 90, depthBias: 2)
         root.addChild(sun)
+        root.addChild(greenGrid.root)
 
         ball = ModelEntity(mesh: BallTexture.mesh(radius: 0.45), materials: [SimpleMaterial(color: .white, roughness: 0.6, isMetallic: false)])
         stripe = ModelEntity(mesh: .generateCylinder(height: 0.07, radius: 0.452), materials: [WorldBuilder.matte("#ff4d4d")])
@@ -344,6 +347,7 @@ final class SceneRig {
         // While you pull it follows the real roll, bending with the slope, and fades out before the end
         // so the last few feet are still yours to judge.
         arrow.isEnabled = false
+        greenGrid.update(show: aiming && g.club == .putter, dt: dt)
         if aiming && g.club == .putter {
             let path = puttPath(g)
             var used = 0
@@ -515,6 +519,7 @@ final class SceneRig {
             return (e, Double(e.position.x), Double(e.position.z), max(1.5, 3.2 * s), 1.0)
         }
         shells = built.shells
+        greenGrid.build(g.hole)
         builtVersion = g.holeVersion
         pinUp = 0
         let o = overviewPose(g.hole)
