@@ -297,6 +297,7 @@ extension ScoreCardView {
                 Text(title).lineLimit(1).minimumScaleFactor(0.7)
             }
             .font(.system(size: 22, weight: .black, design: .rounded))
+            .padding(.horizontal, 12)
             .frame(maxWidth: .infinity, minHeight: 56)
             .background(fill, in: RoundedRectangle(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(Ink.ink, lineWidth: 3))
