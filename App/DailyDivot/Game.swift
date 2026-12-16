@@ -150,6 +150,43 @@ final class Game {
         let c = Game.makeCourse(w)
         course = c
         play = HolePlay(hole: c.hole(0))
+        if w == "daily", !autoplay, let saved = Game.savedDaily(c.date) { cards = saved; holeIndex = saved.count }
+        startHole()
+    }
+
+    // MARK: today's round, kept across app restarts
+
+    /// Finished holes of today's round on the daily course (nil if none, or the round is done).
+    static func savedDaily(_ date: String) -> [Int]? {
+        let d = UserDefaults.standard
+        guard d.string(forKey: "dd.dailyDate") == date, let c = d.array(forKey: "dd.dailyCards") as? [Int],
+              !c.isEmpty, c.count < 9 else { return nil }
+        return c
+    }
+
+    private func saveDaily() {
+        guard worldID == "daily", !autoplay else { return }
+        UserDefaults.standard.set(course.date, forKey: "dd.dailyDate")
+        UserDefaults.standard.set(cards, forKey: "dd.dailyCards")
+    }
+
+    /// Today's round is part-way through, so the menu offers Resume instead of a fresh start.
+    var dailyInProgress: Bool {
+        if worldID == "daily" { return phase != .finished && (!cards.isEmpty || play.strokes > 0) }
+        return Game.savedDaily(CourseDate.today()) != nil
+    }
+
+    /// Holes finished in today's round (for the Resume button).
+    var dailyThru: Int { worldID == "daily" ? cards.count : (Game.savedDaily(CourseDate.today())?.count ?? 0) }
+
+    /// Back to today's round where it was left.
+    func resumeDaily() {
+        if worldID == "daily" { return }
+        worldID = "daily"
+        if !autoplay { UserDefaults.standard.set("daily", forKey: "dd.world") }
+        course = Game.makeCourse("daily")
+        cards = Game.savedDaily(course.date) ?? []
+        holeIndex = cards.count
         startHole()
     }
 
@@ -206,11 +243,13 @@ final class Game {
     func newRound() {
         holeIndex = 0
         cards = []
+        saveDaily()
         startHole()
     }
 
     private func finishHole(_ n: Int) {
         cards.append(n)
+        saveDaily()
         if !autoplay {
             let before = Set(ClubStyle.allCases.filter { $0.unlocked(stats) })
             stats.holes += 1

@@ -13,10 +13,15 @@ struct MenuView: View {
             List {
                 // The main thing: today's course, one big button.
                 Section {
-                    Button { game.playWorld("daily"); dismiss() } label: {
+                    let resume = game.dailyInProgress
+                    Button {
+                        if resume { game.resumeDaily() } else { game.playWorld("daily") }
+                        dismiss()
+                    } label: {
                         VStack(spacing: 2) {
-                            Text("Play today's course").font(.system(size: 22, weight: .black, design: .rounded))
-                            Text(Themes.forDate(CourseDate.today()).name).font(.system(size: 14, weight: .heavy, design: .rounded)).opacity(0.75)
+                            Text(resume ? "Resume today's round" : "Play today's course").font(.system(size: 22, weight: .black, design: .rounded))
+                            Text(Themes.forDate(CourseDate.today()).name + (resume ? " · thru \(game.dailyThru)" : ""))
+                                .font(.system(size: 14, weight: .heavy, design: .rounded)).opacity(0.75)
                         }
                         .foregroundStyle(Ink.ink)
                         .frame(maxWidth: .infinity, minHeight: 64)
