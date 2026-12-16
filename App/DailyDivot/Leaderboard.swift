@@ -57,9 +57,8 @@ final class Leaderboard {
     var enabled: Bool { Leaderboard.server != nil }
     var inviteURL: URL? { player.flatMap { p in Leaderboard.server?.appendingPathComponent("f/\(p.code)") } }
 
-    // Shots of the hole being played, and finished holes waiting to be posted.
+    // Finished holes waiting to be posted.
     private struct Pending: Codable { var date: String; var hole: Int; var strokes: Int; var shots: [[Double]] }
-    @ObservationIgnored private var shots: [[Double]] = []
     @ObservationIgnored private var queue: [Pending] = []
     /// Per day: holes already accepted (or queued). A replayed day course is practice.
     @ObservationIgnored private var counted: [String: Int] = [:]
@@ -89,15 +88,8 @@ final class Leaderboard {
     /// Is this hole of today's course the player's first time through it (so it counts)?
     func counts(date: String, hole: Int) -> Bool { enabled && (counted[date] ?? 0) == hole }
 
-    func startHole() { shots = [] }
-
-    func recordShot(club: Club, power: Double, yaw: Double) {
-        shots.append([Double(club.rawValue), min(max(power, 0), 1), yaw])
-    }
-
-    /// Call when a hole of today's course ends. `hole` is 0-based.
-    func holeFinished(date: String, hole: Int, strokes: Int) {
-        defer { shots = [] }
+    /// Call when a hole of today's course ends. `hole` is 0-based; `shots` is every [club, power, yaw] hit on it.
+    func holeFinished(date: String, hole: Int, strokes: Int, shots: [[Double]]) {
         guard counts(date: date, hole: hole), !shots.isEmpty else { return }
         counted[date] = hole + 1
         counted = counted.filter { $0.key >= CourseDate.today(Date().addingTimeInterval(-3 * 86400)) }
