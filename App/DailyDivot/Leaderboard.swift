@@ -219,7 +219,10 @@ final class Leaderboard {
             lastError = nil
             return (status, try? JSONDecoder().decode(T.self, from: data))
         } catch {
-            lastError = "Can't reach the leaderboard right now."
+            // Keep the system's error code visible, so a screenshot tells us why (e.g. -1009 offline, -1003 host not found).
+            let code = (error as NSError).code
+            lastError = "Can't reach the leaderboard right now (\(code))."
+            print("Leaderboard \(method) \(path): \(error)")
             return (0, nil)
         }
     }
