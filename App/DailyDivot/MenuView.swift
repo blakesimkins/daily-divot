@@ -64,6 +64,19 @@ struct MenuView: View {
                     }
                 }
                 .buttonStyle(.plain)
+                Section {
+                    NavigationLink {
+                        BadgesView(game: game)
+                    } label: {
+                        HStack(spacing: 12) {
+                            BadgeMedal(badge: .ace, earned: true, size: 34)
+                            Text("Badges").font(.system(size: 17, weight: .heavy, design: .rounded))
+                            Spacer()
+                            Text("\(game.badges.earnedCount) of \(Badge.allCases.count)")
+                                .font(.system(size: 15, weight: .heavy, design: .rounded)).foregroundStyle(.secondary)
+                        }
+                    }
+                }
                 Section("Your ball") {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 12) {
                         ForEach(BallStyle.allCases) { style in

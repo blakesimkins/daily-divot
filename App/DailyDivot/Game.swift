@@ -56,6 +56,14 @@ final class Game {
     private(set) var stats = PlayerStats.load()
     /// A club look unlocked by the hole just finished, to announce on the hole card.
     private(set) var newlyUnlocked: ClubStyle?
+    /// Badges the player has (looks and bragging only), and the ones first earned on this hole.
+    private(set) var badges: BadgeBook = {
+        var b = BadgeBook.load()
+        b.backfill(from: PlayerStats.load(), on: CourseDate.today())
+        b.save()
+        return b
+    }()
+    private(set) var newBadges: [Badge] = []
     /// A comic-book word that pops up on a big hit ("WHACK!"), replaced by each new one.
     private(set) var comic: Comic?
     @ObservationIgnored private var comicT = 0.0
@@ -201,6 +209,7 @@ final class Game {
 
     private func startHole() {
         newlyUnlocked = nil
+        newBadges = []
         // Autoplay only posts when pointed at a test server (-leaderboard URL).
         holeCounts = worldID == "daily" && (!autoplay || Leaderboard.testServer) && Leaderboard.shared.counts(date: course.date, hole: holeIndex)
         shots = []
@@ -274,6 +283,24 @@ final class Game {
                 Reminders.shared.askAfterFirstRound()
             }
             stats.save()
+            if n == 1 { earn(.ace) }
+            if d == -1 { earn(.birdie) }
+            if n == 1 || d <= -2 { earn(.eagle) }
+            if stats.holes >= 27 { earn(.grinder, again: false) }
+            if cards.count == 9 {
+                let toPar = cards.reduce(0, +) - course.pars.reduce(0, +)
+                earn(.firstNine, again: false)
+                if toPar < 0 { earn(.underPar) }
+                if zip(cards, course.pars).allSatisfy({ $0 <= $1 }) { earn(.cleanCard) }
+                if stats.rounds >= 3 { earn(.regular, again: false) }
+                badges.worldsFinished.insert(course.theme.id)
+                if Set(Themes.all.map(\.id)).isSubset(of: badges.worldsFinished) { earn(.worldTour, again: false) }
+                let streak = stats.streak
+                if streak >= 3 { earn(.streak3, again: false) }
+                if streak >= 7 { earn(.streak7, again: false) }
+                if streak >= 30 { earn(.streak30, again: false) }
+            }
+            badges.save()
             newlyUnlocked = ClubStyle.allCases.first { $0.unlocked(stats) && !before.contains($0) }
             if let u = newlyUnlocked { clubStyle = u }
         }
@@ -459,6 +486,8 @@ final class Game {
                 Sound.play(.pin)
                 pinWobble = 1
                 pop(Quips.pin)
+                earn(.flagHit)
+                badges.save()
             }
             if wasAir && !play.ball.airborne && !landed {
                 landed = true
@@ -572,6 +601,9 @@ final class Game {
             else if d <= -2 { celebrate(.eagle) }
             else if d == -1 { celebrate(.birdie) }
             else if !ev.tapIn && lastSwing != .putter && shotLength >= 15 { celebrate(.great) }   // chip-in
+            if lastSwing != .putter && !ev.tapIn && n > 1 { earn(.chipIn) }
+            if lastSwing == .putter && shotStartToCup >= 10 { earn(.longPutt) }
+            badges.save()
             if n == 1 { pop(Quips.ace) }
             else if lastSwing != .putter && !ev.tapIn { pop(Quips.chipIn) }
             else if puttsThisHole >= 3 { pop(Quips.threePutt) }
@@ -592,6 +624,10 @@ final class Game {
             return
         }
         if outcome == .rest {
+            if !ev.penalty && lastSwing != .putter && ev.yards >= 40 && ev.yardsToPin <= 3, !autoplay {
+                earn(.dart)
+                badges.save()
+            }
             if !ev.penalty && lastSwing != .putter && ev.yards >= 40 && ev.yardsToPin <= 8 {
                 showToast("Great shot!", "\(ev.yards) yds · \(ev.yardsToPin) to the pin")
                 celebrate(.great)
@@ -606,6 +642,14 @@ final class Game {
         }
         pendingAim = 0.5
         choice = ClubChoice(Shots.suggestedClub(hole, ball))
+    }
+
+    /// Counts a badge (not in autoplay). The first time, it's shown on the hole card.
+    /// `again: false` for milestone badges that shouldn't add to their count every time.
+    private func earn(_ b: Badge, again: Bool = true) {
+        guard !autoplay else { return }
+        if !again && badges.has(b) { return }
+        if badges.earn(b, on: CourseDate.today()), !newBadges.contains(b) { newBadges.append(b) }
     }
 
     private func celebrate(_ kind: Celebration.Kind) {
