@@ -39,12 +39,16 @@ public final class Course: @unchecked Sendable {
         if let h = built[i] { return h }
         var r = SeededRandom(seed: seeds[i])
         let h = HoleGenerator.generate(theme: theme, par: pars[i], rng: &r)
+        // Sloped greens start on a set day, so rounds already played (and older app versions) keep replaying the same.
+        h.greenBreaks = theme.kind == .terrain && CourseDate.dayNumber(date) >= HoleGenerator.breaksFromDay
         built[i] = h
         return h
     }
 }
 
 enum HoleGenerator {
+    /// First course day with sloped greens: 2026-12-18 (day 18). Same constant as core.js `BRK_DAY`.
+    public static let breaksFromDay = 18
     static func generate(theme th: Theme, par: Int, rng r: inout SeededRandom) -> Hole {
         let L: Double = par == 3 ? 115 + r.next() * 55 : (par == 4 ? 255 + r.next() * 75 : 390 + r.next() * 70)
         let nSeg = par == 3 ? 1 : (par == 4 ? 2 : 3)

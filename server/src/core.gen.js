@@ -1,4 +1,4 @@
-// GENERATED from tools/core.js by server/scripts/make-core.js. Do not edit.
+// GENERATED from tools/core.js by server/scripts/make-core.cjs. Do not edit.
 const cl=(v,a,b)=>v<a?a:v>b?b:v;
 const sstep=(a,b,x)=>{const t=cl((x-a)/(b-a),0,1);return t*t*(3-2*t)};
 const lerp=(a,b,t)=>a+(b-a)*t;
@@ -97,7 +97,7 @@ function hAt(H,x,z){
  const th=H.th;if(th.kind==='platform')return th.floorY;
  let h=baseH(H,x,z);
  h=lerp(H.teeY??h,h,sstep(5,12,Math.hypot(x,z)));
- h=lerp(H.cupBase??h,h,sstep(H.gr,H.gr+8,Math.hypot(x-H.cup.x,z-H.cup.z)));
+ h=lerp((H.cupBase??h)+gBrk(H,x,z),h,sstep(H.gr,H.gr+8,Math.hypot(x-H.cup.x,z-H.cup.z)));
  for(const b of H.bunkers){const d=Math.hypot(x-b.x,z-b.z);if(d<b.r)h-=b.dep*(1-(d/b.r)**2)}
  for(const c of H.craters){const d=Math.hypot(x-c.x,z-c.z);if(d<c.r)h-=c.dep*(1-(d/c.r)**2);else if(d<c.r+3)h+=.6*Math.sin((d-c.r)/3*Math.PI)}
  for(const p of H.ponds){const d=Math.hypot(x-p.x,z-p.z);if(d<p.r+4)h=lerp(h,p.base-4,1-sstep(p.r-2,p.r+4,d))}
@@ -141,7 +141,12 @@ function placeProps(H,r,along,okT){
 }
 function makeCourse(date,seed,theme){const r=rng(seed);const th=theme||themeFor(date);const pars=PARS.slice();for(let i=pars.length-1;i>0;i--){const j=(r()*(i+1))|0;[pars[i],pars[j]]=[pars[j],pars[i]]}
  return{date,th,pars,holes:pars.map(p=>({p,seed:(r()*4e9)|0}))}}
-function holeOf(co,i){const h=co.holes[i];return h.built||(h.built=genHole(co.th,rng(h.seed),h.p))}
+// Sloped greens from course day BRK_DAY on (same as DivotCore HoleGenerator.breaksFromDay).
+const BRK_DAY=18;
+function holeOf(co,i){const h=co.holes[i];if(!h.built){h.built=genHole(co.th,rng(h.seed),h.p);h.built.brk=co.th.kind==='terrain'&&dayNum(co.date)>=BRK_DAY}return h.built}
+// The green's gentle tilt and roll, flat right around the cup (DivotCore Hole.greenBreak).
+function gBrk(H,x,z){if(!H.brk)return 0;const dx=x-H.cup.x,dz=z-H.cup.z,p=H.ph,a=p[0]+p[3];
+ return(.03*(dx*Math.sin(a)+dz*Math.cos(a))+.16*Math.sin(dx*.3+p[1])*Math.cos(dz*.26+p[2]))*sstep(1.2,3.5,Math.hypot(dx,dz))}
 
 /* ---------- physics ---------- */
 function groundInfo(H,x,z){const h=hAt(H,x,z),e=.4;const nx=hAt(H,x-e,z)-hAt(H,x+e,z),nz=hAt(H,x,z-e)-hAt(H,x,z+e),ny=2*e;const l=Math.hypot(nx,ny,nz);return{h,nx:nx/l,ny:ny/l,nz:nz/l}}

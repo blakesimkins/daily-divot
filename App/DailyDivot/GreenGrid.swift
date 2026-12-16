@@ -19,7 +19,7 @@ final class GreenGrid {
     private static let reach = 26.0
     private static let step = 1.6
     /// Slope (rise per yard) above which a line counts as steep.
-    private static let steepAt = 0.06
+    private static let steepAt = 0.035
 
     init() {
         root.addChild(flat)

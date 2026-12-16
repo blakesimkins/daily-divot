@@ -232,7 +232,12 @@ final class Game {
     }
 
     static func makeCourse(_ world: String) -> Course {
-        let today = CourseDate.today()
+        var today = CourseDate.today()
+        #if DEBUG
+        // Test builds: `-date 2026-12-18` plays another day's course.
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "-date"), i + 1 < args.count { today = args[i + 1] }
+        #endif
         if world != "daily", let th = Themes.byID(world) {
             return Course(date: today, seed: divotHash(world + ":" + today), theme: th)
         }

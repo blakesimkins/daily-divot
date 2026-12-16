@@ -60,6 +60,8 @@ public final class Hole: @unchecked Sendable {
     var freq: [Double] = []
     var teeY: Double?
     var cupBase: Double?
+    /// Greens have gentle breaks (courses from `HoleGenerator.breaksFromDay` on). Off: flat greens, as before.
+    public internal(set) var greenBreaks = false
 
     init(theme: Theme, par: Int, path: [(x: Double, z: Double)]) {
         self.theme = theme
@@ -132,7 +134,7 @@ public final class Hole: @unchecked Sendable {
         if theme.kind == .platform { return theme.floorY! }
         var h = baseHeight(x, z)
         h = lerp(teeY ?? h, h, smoothstep(5, 12, hyp(x, z)))
-        h = lerp(cupBase ?? h, h, smoothstep(greenRadius, greenRadius + 8, hyp(x - cup.x, z - cup.z)))
+        h = lerp((cupBase ?? h) + greenBreak(x, z), h, smoothstep(greenRadius, greenRadius + 8, hyp(x - cup.x, z - cup.z)))
         for b in bunkers {
             let d = hyp(x - b.x, z - b.z)
             if d < b.r { h -= b.depth * (1 - (d / b.r) * (d / b.r)) }
@@ -158,6 +160,17 @@ public final class Hole: @unchecked Sendable {
             h = lerp(h, sea - 4, min(smoothstep(land, land + 8, c.distance), smoothstep(greenRadius + 20, greenRadius + 28, dc)))
         }
         return h
+    }
+
+    /// The green's own rise and fall: a gentle tilt plus a soft roll, flat right around the cup.
+    /// Built from the hole's terrain phases so no extra random numbers are drawn. Same formula as core.js `gBrk`.
+    func greenBreak(_ x: Double, _ z: Double) -> Double {
+        if !greenBreaks { return 0 }
+        let dx = x - cup.x, dz = z - cup.z
+        let a = phase[0] + phase[3]
+        let tilt = 0.03 * (dx * sin(a) + dz * cos(a))
+        let roll = 0.16 * sin(dx * 0.3 + phase[1]) * cos(dz * 0.26 + phase[2])
+        return (tilt + roll) * smoothstep(1.2, 3.5, hyp(dx, dz))
     }
 
     func inBand(_ b: Band, _ x: Double, _ z: Double) -> Bool {
