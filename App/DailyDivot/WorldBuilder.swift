@@ -546,16 +546,11 @@ enum WorldBuilder {
 
     // MARK: water
 
-    /// Ponds that touch share one water level (the lowest), so they read as one pond instead of
-    /// flat discs stacked at different heights.
+    /// Each pond's water level, as the rules have it.
     static func pondLevels(_ H: Hole) -> [Double] {
-        let ps = H.ponds
-        var group = Array(ps.indices)
-        func root(_ i: Int) -> Int { var i = i; while group[i] != i { i = group[i] }; return i }
-        for i in ps.indices { for j in ps.indices where j > i && hypot(ps[i].x - ps[j].x, ps[i].z - ps[j].z) < ps[i].r + ps[j].r + 8 {
-            group[root(j)] = root(i)
-        } }
-        return ps.indices.map { i in ps.indices.filter { root($0) == root(i) }.map { ps[$0].base - 1 }.min()! }
+        // Follows the rules: from course day 20 DivotCore gives touching ponds one level (Hole.joinPonds),
+        // so the drawing never shows dry-looking bank that still counts as water.
+        H.ponds.map { $0.base - 1 }
     }
 
     /// One pond's water: its level and, for each direction, how far out the ground stays below it.
