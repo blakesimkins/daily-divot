@@ -68,3 +68,7 @@ CREATE TABLE IF NOT EXISTS pushes (
   PRIMARY KEY (challenge, player, kind)
 );
 CREATE INDEX IF NOT EXISTS challenges_expires ON challenges (expires);
+-- What Apple answered for each alert sent (200 = accepted for delivery), so we can tell whether alerts work.
+CREATE TABLE IF NOT EXISTS push_log (
+  created INTEGER NOT NULL, player TEXT NOT NULL, kind TEXT, challenge TEXT, status INTEGER NOT NULL, reason TEXT
+);
