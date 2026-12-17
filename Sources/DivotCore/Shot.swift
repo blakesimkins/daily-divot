@@ -80,7 +80,7 @@ public enum Shots {
             return H.top(x, z, groundOnly: true) != nil && !H.boxes.contains { !$0.ground && hyp(x - $0.x, z - $0.z) < $0.hx + $0.hz + 1 }
         }
         let h = H.height(x, z)
-        if h < -20 { return false }
+        if h < H.lostBelow + 5 { return false }
         if let sea = H.theme.sea, h < sea + 0.3 { return false }
         if H.ponds.contains(where: { hyp(x - $0.x, z - $0.z) < $0.r + 4 }) { return false }
         if H.bands.contains(where: { abs((x - $0.x) * $0.tx + (z - $0.z) * $0.tz) < $0.halfWidth + 4 }) { return false }

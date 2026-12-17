@@ -456,7 +456,7 @@ def build():
                         gw.append((X, Z, R))
             # The real ground around this hole, clipped to the part Dimple draws.
             xs = [p[0] for p in gpath]; zs = [p[1] for p in gpath]
-            win = (min(xs) - 75, -45, max(xs) + 75, max(zs) + 50)
+            win = (min(xs) - 110, -75, max(xs) + 110, max(zs) + 80)
             enc = []
             for k in KINDS:
                 for kk, pts in shapes:
@@ -490,7 +490,7 @@ def build():
                 # Real ground heights on a 5-yard grid in the hole's frame, scaled like the distances,
                 # relative to the tee. "x0,z0,step,nx,nz|" + base64 of little-endian int16 in 1/20 yard.
                 import base64, struct
-                hx0, hx1, hz0, hz1, st = min(xs) - 95, max(xs) + 95, -70.0, max(zs) + 70, 5.0
+                hx0, hx1, hz0, hz1, st = min(xs) - 115, max(xs) + 115, -80.0, max(zs) + 85, 5.0
                 nx, nz = int((hx1 - hx0) / st) + 2, int((hz1 - hz0) / st) + 2
 
                 def G(gx, gz):   # game frame -> real yards

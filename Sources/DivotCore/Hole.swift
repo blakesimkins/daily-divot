@@ -220,6 +220,8 @@ public final class Hole: @unchecked Sendable {
 
     /// What the ground is made of on a real course: the top outline at (x, z), or the world's outside ground.
     func realSurface(_ x: Double, _ z: Double) -> Surface {
+        // The teeing ground is always a good lie, even where the map has no tee box drawn.
+        if hyp(x, z) < 6 { return theme.fair }
         for s in shapes where s.contains(x, z) {
             switch s.kind {
             case .green: return theme.green

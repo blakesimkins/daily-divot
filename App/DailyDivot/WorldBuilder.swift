@@ -227,7 +227,8 @@ enum WorldBuilder {
             let m = ModelEntity(mesh: .generatePlane(width: 4000, depth: 4000), materials: [matte("#2fa8e0")])
             world.addChild(at(m, 0, sea, 0))
         }
-        for w in waters(H) { if let m = waterMesh(w) { world.addChild(m) } }
+        let ws = waters(H)
+        for w in ws { if let m = waterMesh(w) { world.addChild(m) } }
         for b in H.bands where b.kind != .void {
             let lava = b.kind == .lava
             let m = ModelEntity(mesh: .generateBox(width: Float((H.fairwayHalfWidth + 60) * 2), height: 0.1, depth: Float(b.halfWidth * 2 + 6)),
@@ -286,7 +287,7 @@ enum WorldBuilder {
             props.append(g)
         }
 
-        world.addChild(outlines(H))
+        world.addChild(outlines(H, ws: ws))
         backdrop(H, world: world, D: D)
 
         // Cup, pin and flag.
@@ -381,6 +382,8 @@ enum WorldBuilder {
                 pos[j * stride + i] = SIMD3(Float(x), Float(H.height(x, z)), Float(z))
             }
         }
+        // Real courses: one picture of the mapped ground, drawn with smooth edges, laid over the grid.
+        if !H.shapes.isEmpty { return realTerrain(H, pos: pos, grid: grid, D: D, Rt: Rt) }
         // Smooth normals from neighbouring heights.
         var nrm = [SIMD3<Float>](repeating: [0, 1, 0], count: pos.count)
         for j in 0...nv {
@@ -422,7 +425,7 @@ enum WorldBuilder {
                 let grassy = th.rough == .rough && H.shapes.isEmpty
                 if grassy && s == th.rough && H.closestPath(cx, cz).distance < H.fairwayHalfWidth + 5 { key = SurfaceColor.firstCut }
                 if grassy && s != th.green && hypot(cx - H.cup.x, cz - H.cup.z) < H.greenRadius + 3 && s != (th.bunker ?? th.green) { key = SurfaceColor.fringe }
-                if h < -20 { key = "#1b1530" }
+                if h < H.lostBelow + 5 { key = "#1b1530" }
                 else if let sea = th.sea, h < sea - 0.2 { key = "#e8c98a" }
                 for bd in H.bands where bd.kind != .void && abs((cx - bd.x) * bd.tx + (cz - bd.z) * bd.tz) < bd.halfWidth && h < bd.base - 1 {
                     key = bd.kind == .lava ? "#3a1a1a" : "#2d6f9a"
@@ -446,6 +449,104 @@ enum WorldBuilder {
         desc.materials = .perFace(faceMat)
         guard let mesh = try? MeshResource.generate(from: [desc]) else { return nil }
         return ModelEntity(mesh: mesh, materials: colors.map { matte($0) })
+    }
+
+    /// Colour of one kind of mapped ground on a real course.
+    static func realColor(_ k: RealShape.Kind, _ th: Theme) -> String {
+        switch k {
+        case .green: return SurfaceColor.of(th.green, in: th)
+        case .tee, .fairway: return SurfaceColor.of(th.fair, in: th)
+        case .bunker: return SurfaceColor.of(th.bunker ?? th.rough, in: th)
+        case .water: return "#2d6f9a"
+        case .rough: return SurfaceColor.of(th.rough, in: th)
+        case .woods: return "#469a52"
+        case .scrub: return th.id == "redrock" ? "#b9a066" : "#5aa458"
+        case .rock: return "#4a4146"
+        }
+    }
+
+    /// Ground for a real course: the same grid of heights, coloured by a picture of the mapped
+    /// ground so edges follow the real outlines instead of the grid's squares.
+    static func realTerrain(_ H: Hole, pos: [SIMD3<Float>], grid: Grid, D: (x: Double, z: Double), Rt: (x: Double, z: Double)) -> ModelEntity? {
+        let th = H.theme
+        let U = grid.U, v0 = grid.v0, v1 = grid.v1, nu = grid.nu, nv = grid.nv, stride = nu + 1
+        // About 2.5 pixels a yard, within texture limits.
+        let ppy = min(2.5, 4096 / (v1 - v0), 2048 / (2 * U))
+        let W = Int((2 * U * ppy).rounded()), Hp = Int(((v1 - v0) * ppy).rounded())
+        let space = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(data: nil, width: W, height: Hp, bitsPerComponent: 8, bytesPerRow: W * 4, space: space,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        // Outside the mapped ground: a shade darker than rough on grass worlds, desert on Red Rock.
+        let outside = th.id == "redrock" ? SurfaceColor.of(th.oob, in: th) : "#3f9450"
+        ctx.setFillColor(UIColor(hex: outside).cgColor)
+        ctx.fill(CGRect(x: 0, y: 0, width: W, height: Hp))
+        // World (x, z) to picture pixels: across the hole (u) to x, along it (v) to y.
+        let sx = Double(W) / (2 * U), sy = Double(Hp) / (v1 - v0)
+        ctx.concatenate(CGAffineTransform(a: Rt.x * sx, b: D.x * sy, c: Rt.z * sx, d: D.z * sy, tx: U * sx, ty: -v0 * sy))
+        func path(_ pts: [(x: Double, z: Double)]) -> CGPath {
+            let p = CGMutablePath()
+            p.addLines(between: pts.map { CGPoint(x: $0.x, y: $0.z) })
+            p.closeSubpath()
+            return p
+        }
+        // Lowest priority first, so the top outline wins where they overlap (same order as the rules).
+        for sh in H.shapes.reversed() {
+            ctx.addPath(path(sh.pts))
+            ctx.setFillColor(UIColor(hex: realColor(sh.kind, th)).cgColor)
+            ctx.fillPath()
+            if sh.kind == .fairway {
+                // Mown stripes across the hole every 11 yards, clipped to the fairway.
+                ctx.saveGState()
+                ctx.addPath(path(sh.pts)); ctx.clip()
+                ctx.setFillColor(UIColor(hex: realColor(.fairway, th)).mixed(with: .white, 0.13).cgColor)
+                var v = (v0 / 22).rounded(.down) * 22 + 11
+                while v < v1 {
+                    let a = (x: D.x * v + Rt.x * -U, z: D.z * v + Rt.z * -U), b = (x: D.x * v + Rt.x * U, z: D.z * v + Rt.z * U)
+                    let c = (x: b.x + D.x * 11, z: b.z + D.z * 11), d = (x: a.x + D.x * 11, z: a.z + D.z * 11)
+                    ctx.addPath(path([a, b, c, d])); ctx.fillPath()
+                    v += 22
+                }
+                ctx.restoreGState()
+            }
+        }
+        guard let img = ctx.makeImage(),
+              let tex = try? TextureResource(image: img, options: .init(semantic: .color, mipmapsMode: .allocateAndGenerateAll)) else { return nil }
+
+        var nrm = [SIMD3<Float>](repeating: [0, 1, 0], count: pos.count)
+        var uv = [SIMD2<Float>](repeating: .zero, count: pos.count)
+        for j in 0...nv {
+            for i in 0...nu {
+                let l = pos[j * stride + max(0, i - 1)], r = pos[j * stride + min(nu, i + 1)]
+                let d = pos[max(0, j - 1) * stride + i], u = pos[min(nv, j + 1) * stride + i]
+                var n = simd_cross(u - d, r - l)
+                if n.y < 0 { n = -n }
+                let len = simd_length(n)
+                nrm[j * stride + i] = len > 0 ? n / len : [0, 1, 0]
+                // The picture's first row is its top (largest v), so flip v.
+                uv[j * stride + i] = SIMD2(Float(i) / Float(nu), Float(j) / Float(nv))
+            }
+        }
+        var idx: [UInt32] = []
+        idx.reserveCapacity(nu * nv * 6)
+        for j in 0..<nv {
+            for i in 0..<nu {
+                let a = UInt32(j * stride + i), b = a + 1, c = a + UInt32(stride), d = c + 1
+                let pa = pos[Int(a)], pb = pos[Int(b)], pc = pos[Int(c)], pd = pos[Int(d)]
+                let cx = Double(pa.x + pb.x + pc.x + pd.x) / 4, cz = Double(pa.z + pb.z + pc.z + pd.z) / 4
+                if hypot(cx - H.cup.x, cz - H.cup.z) < cupGap { continue }
+                let n1 = simd_cross(pb - pa, pc - pa)
+                if n1.y >= 0 { idx += [a, b, c, b, d, c] } else { idx += [a, c, b, b, c, d] }
+            }
+        }
+        var desc = MeshDescriptor(name: "terrain")
+        desc.positions = MeshBuffers.Positions(pos)
+        desc.normals = MeshBuffers.Normals(nrm)
+        desc.textureCoordinates = MeshBuffers.TextureCoordinates(uv)
+        desc.primitives = .triangles(idx)
+        guard let mesh = try? MeshResource.generate(from: [desc]) else { return nil }
+        var m = SimpleMaterial(color: .white, roughness: 1, isMetallic: false)
+        m.color = .init(tint: .white, texture: .init(tex))
+        return ModelEntity(mesh: mesh, materials: [m])
     }
 
     // MARK: cartoon outlines
@@ -477,11 +578,10 @@ enum WorldBuilder {
         return ModelEntity(mesh: mesh, materials: [bright(UIColor(hex: SurfaceColor.ink))])
     }
 
-    static func outlines(_ H: Hole) -> Entity {
+    static func outlines(_ H: Hole, ws: [Water]) -> Entity {
         let g = Entity()
         guard H.theme.kind == .terrain else { return g }
         let fw = H.fairwayHalfWidth
-        let ws = waters(H)
         /// Splits a line into the runs where `keep` holds, so a line never crosses into a bunker,
         /// pond or the inside of a bend.
         func runs(_ pts: [(x: Double, z: Double)], closed: Bool, _ keep: (Double, Double) -> Bool) -> [([(x: Double, z: Double)], Bool)] {
@@ -600,9 +700,16 @@ enum WorldBuilder {
             let level = levels[i]
             let shore: [Double] = (0..<n).map { k in
                 let a = Double(k) / Double(n) * 2 * .pi
+                // Walk out in half-yard steps, then narrow the crossing down (same edge, far fewer height lookups).
+                let sx = sin(a), cz = cos(a), lim = p.r + 4
+                func wet(_ d: Double) -> Bool { grid.height(p.x + sx * d, p.z + cz * d) < level }
+                if !wet(0) { return 0 }
                 var d = 0.0
-                while d < p.r + 4 && grid.height(p.x + sin(a) * d, p.z + cos(a) * d) < level { d += 0.1 }
-                return d
+                while d < lim && wet(min(d + 0.5, lim)) { d += 0.5 }
+                if d >= lim { return lim }
+                var lo = d, hi = min(d + 0.5, lim)
+                for _ in 0..<5 { let m = (lo + hi) / 2; if wet(m) { lo = m } else { hi = m } }
+                return lo
             }
             // Smooth out the corners of the ground's grid so the edge reads as one soft curve.
             let soft = (0..<n).map { k in (-4...4).reduce(0.0) { $0 + shore[(k + $1 + n) % n] * Double(5 - abs($1)) } / 25 }
