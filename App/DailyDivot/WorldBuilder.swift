@@ -214,7 +214,8 @@ enum WorldBuilder {
             if let ground = terrain(H, D: D, Rt: Rt) { world.addChild(ground) }
             // Real courses sit on real ground that can drop well below the tee: keep the endless ground plane under it.
             let baseY: Double = th.sea != nil ? th.sea! - 4 : (th.id == "house" ? -0.8 : min(-6, (H.dem?.lowest ?? 0) - 6))
-            let baseColor = th.sea != nil ? "#e8c98a" : (th.id == "house" ? "#b77a4b" : SurfaceColor.of(th.oob, in: th))
+            let baseColor = th.sea != nil ? "#e8c98a" : (th.id == "house" ? "#b77a4b"
+                : (!H.shapes.isEmpty && th.id == "wasatch" ? "#3f9450" : SurfaceColor.of(th.oob, in: th)))   // real courses: same as the unmapped ground
             let base = ModelEntity(mesh: .generatePlane(width: 4000, depth: 4000), materials: [matte(baseColor)])
             world.addChild(at(base, 0, baseY, 0))
         } else {

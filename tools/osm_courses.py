@@ -199,7 +199,7 @@ def shape_kind(t):
     g, n, lu = t.get("golf"), t.get("natural"), t.get("landuse")
     if g == "green": return "g"
     if g == "tee": return "t"
-    if g == "bunker" or n == "sand": return "b"
+    if g == "bunker": return "b"   # natural=sand is desert, not a bunker: it falls back to the outside ground
     if g in ("water_hazard", "lateral_water_hazard") or n == "water": return "w"
     if g == "fairway": return "f"
     if g == "rough" or lu == "grass": return "r"
