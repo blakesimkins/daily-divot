@@ -91,6 +91,10 @@ test('players, friends, verified holes and the leaderboard', async () => {
   const page = await (await fetch(`${BASE}/f/${blake.code}`)).text();
   assert.match(page, /testflight\.apple\.com\/join\/jFPg9Bgt/);
   assert.match(page, /Blake wants you/);
+  assert.match(await (await fetch(`${BASE}/get`)).text(), /Get Dimple/);
+  const icon = await fetch(`${BASE}/img/icon.png`);
+  assert.equal(icon.headers.get('content-type'), 'image/png');
+  assert.ok((await icon.arrayBuffer()).byteLength > 20000);
 });
 
 // A simple bot for a challenge course: each shot, try every club at a few powers straight at the
