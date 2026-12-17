@@ -464,7 +464,11 @@ async function invitePage(db, rawCode, origin = '') {
 <a class="btn" href="dailydivot://friend/${esc(code)}">I have Dimple: add ${who}</a>
 <p class="small">New here? Tap Get Dimple and install it through Apple's TestFlight app. Then come back to this page and tap the button above, or type the code under Add friend in the app.</p></section>`
     : code ? '<section class="card invite"><p>That invite code was not found, but you can still get Dimple.</p></section>' : '';
-  const shots = SHOTS.map((_, i) => `<img src="/img/shot-${i}.jpg" alt="Dimple screenshot ${i + 1}" loading="lazy">`).join('');
+  // Pictures drift slowly across the full width in a loop: the set is repeated so the strip never runs
+  // out, and the second half is a copy so the loop is seamless (CSS moves it by exactly half).
+  const one = SHOTS.map((_, i) => `<img src="/img/shot-${i}.jpg" alt="">`).join('');
+  const set = SHOTS.length ? one.repeat(Math.max(2, Math.ceil(6 / SHOTS.length))) : '';
+  const shots = set ? `<div class="track">${set}${set}</div>` : '';
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title}</title>
 <meta property="og:title" content="${title}"><meta property="og:description" content="A new nine-hole golf course every day. Same course for everyone. Beat your friends.">
@@ -479,7 +483,11 @@ h2{font-size:21px;margin:0 0 6px}.code{font-size:38px;font-weight:900;letter-spa
 a.btn{display:block;background:#ff4d6d;color:#fff;font-weight:900;font-size:19px;text-decoration:none;padding:16px;border-radius:16px;margin-top:12px;border:3px solid #22163a}
 a.btn.get{background:#ffd23f;color:#22163a}.small{font-size:14px;color:#6d5f86;margin:12px 0 0}
 ul{list-style:none;padding:0;margin:0;text-align:left;font-weight:700;font-size:16px}li{padding:7px 0;border-bottom:2px dashed #eadff5}li:last-child{border:0}
-.shots{display:flex;gap:12px;overflow-x:auto;padding:6px 2px 14px;scroll-snap-type:x mandatory}.shots img{width:62%;flex:none;border-radius:22px;border:4px solid #22163a;scroll-snap-align:center}
+.shots{width:100vw;margin:6px 0 4px calc(50% - 50vw);overflow:hidden;padding:8px 0 16px}
+.track{display:flex;gap:14px;width:max-content;animation:drift 60s linear infinite}
+.track img{width:min(46vw,210px);flex:none;border-radius:22px;border:4px solid #22163a;box-shadow:0 6px 0 #22163a}
+@keyframes drift{from{transform:translateX(0)}to{transform:translateX(calc(-50% - 7px))}}
+@media (prefers-reduced-motion:reduce){.shots{overflow-x:auto}.track{animation:none}}
 footer{font-size:13px;color:#6d5f86;margin-top:22px}footer a{color:#6d5f86}
 </style></head>
 <body><main>
@@ -489,7 +497,7 @@ footer{font-size:13px;color:#6d5f86;margin-top:22px}footer a{color:#6d5f86}
 ${invite}
 <a class="btn get" href="${TESTFLIGHT}">Get Dimple</a>
 <p class="small">Free on iPhone while in beta, through Apple's TestFlight.</p>
-${shots ? `<div class="shots">${shots}</div>` : ''}
+${shots ? `<div class="shots" role="img" aria-label="Pictures from the game">${shots}</div>` : ''}
 <section class="card"><ul>
 <li>⛳️ One new course a day, the same for everyone</li>
 <li>🏆 Daily leaderboard with your friends</li>
