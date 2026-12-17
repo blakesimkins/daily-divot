@@ -685,11 +685,13 @@ enum WorldBuilder {
             }
         case "wasatch":
             // The Wasatch: snow-capped peaks, far off so they sit low on the horizon (about 5 to 10 degrees up).
-            ring(16) { x, z, r in
-                let h = 70 + r.next() * 70, k = 2.1 + r.next() * 0.5
+            // Many overlapping peaks make one continuous range, so some always shows between the score boxes.
+            ring(44) { x, z, r in
+                let h = 60 + r.next() * 80, k = 2.0 + r.next() * 0.6
                 let px = mx + (x - mx) * k, pz = mz + (z - mz) * k
-                world.addChild(at(cone(h * 0.9, h, th.farColor), px, h / 2 - 12, pz))
-                world.addChild(at(cone(h * 0.9 * 0.3, h * 0.3, "#f4f7fb"), px, h - 12 - h * 0.15 + 0.4, pz))
+                world.addChild(at(cone(h * 1.1, h, th.farColor), px, h / 2 - 12, pz))
+                let snow = ModelEntity(mesh: .generateCone(height: Float(h * 0.32), radius: Float(h * 1.1 * 0.32)), materials: [bright(.white)])
+                world.addChild(at(snow, px, h - 12 - h * 0.16 + 0.4, pz))
             }
         case "redrock":
             // Red mesas: low and layered (a wide base with a narrower cap), out past the course.
