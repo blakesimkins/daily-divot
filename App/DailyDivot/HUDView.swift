@@ -267,7 +267,7 @@ struct ScoreCardView: View {
             if !game.newBadges.isEmpty {
                 NewBadgesRow(badges: game.newBadges)
             }
-            ScoreGrid(cards: game.cards, pars: game.course.pars)
+            ScoreGrid(cards: game.cards, pars: game.course.pars, others: challengeRows)
             if game.worldID == "daily" {
                 StandingLine(date: game.course.date, counted: game.holeCounts)
             }
@@ -311,6 +311,12 @@ struct ScoreCardView: View {
 }
 
 extension ScoreCardView {
+    /// During a challenge: the opponent's scores, hole by hole, from the server.
+    var challengeRows: [(name: String, cards: [Int?])] {
+        guard let id = game.challenge?.id, let c = Challenges.shared.challenge(id) else { return [] }
+        return [(String(c.them.name.prefix(8)), c.other.cards)]
+    }
+
     func cardButton(_ title: String, icon: String? = nil, fill: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) { cardLabel(title, icon: icon, fill: fill) }
             .buttonStyle(.plain)
@@ -333,40 +339,59 @@ extension ScoreCardView {
 struct ScoreGrid: View {
     let cards: [Int]
     let pars: [Int]
+    /// Other players on the same holes (a challenge opponent): name and score per hole, nil where not played yet.
+    var others: [(name: String, cards: [Int?])] = []
 
     var body: some View {
+        let wide = !others.isEmpty
         Grid(horizontalSpacing: 0, verticalSpacing: 0) {
             GridRow {
-                cell("#", header: true)
+                cell("#", header: true, minWidth: wide ? 58 : nil)
                 ForEach(0..<9, id: \.self) { cell("\($0 + 1)", header: true) }
+                if wide { cell("Tot", header: true) }
             }
             GridRow {
                 cell("Par")
                 ForEach(0..<9, id: \.self) { cell("\(pars[$0])") }
+                if wide { cell("\(pars.reduce(0, +))") }
             }
-            GridRow {
-                cell("You")
-                ForEach(0..<9, id: \.self) { i in
-                    if i < cards.count {
-                        Text("\(cards[i])")
-                            .padding(.horizontal, 4)
-                            .background(Self.color(cards[i], pars[i]), in: RoundedRectangle(cornerRadius: 6))
-                            .frame(maxWidth: .infinity, minHeight: 28)
-                            .border(Ink.ink, width: 1)
-                    } else {
-                        cell("")
-                    }
-                }
+            row("You", cards.map { Optional($0) }, wide: wide)
+            ForEach(others.indices, id: \.self) { k in
+                row(others[k].name, others[k].cards, wide: wide)
             }
         }
         .font(.system(size: 14, weight: .black, design: .rounded))
     }
 
-    private func cell(_ s: String, header: Bool = false) -> some View {
+    @ViewBuilder
+    private func row(_ name: String, _ cs: [Int?], wide: Bool) -> some View {
+        GridRow {
+            cell(name)
+            ForEach(0..<9, id: \.self) { i in
+                if i < cs.count, let n = cs[i] {
+                    Text("\(n)")
+                        .padding(.horizontal, 4)
+                        .background(Self.color(n, pars[i]), in: RoundedRectangle(cornerRadius: 6))
+                        .frame(maxWidth: .infinity, minHeight: 28)
+                        .border(Ink.ink, width: 1)
+                } else {
+                    cell("")
+                }
+            }
+            if wide {
+                // Running total against par for the holes played.
+                let played = cs.indices.filter { $0 < pars.count && cs[$0] != nil }
+                cell(played.isEmpty ? "–" : Game.fmtPar(played.reduce(0) { $0 + cs[$1]! - pars[$1] }))
+            }
+        }
+    }
+
+    private func cell(_ s: String, header: Bool = false, minWidth: CGFloat? = nil) -> some View {
         Text(s)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
-            .frame(maxWidth: .infinity, minHeight: 28)
+            .padding(.horizontal, minWidth == nil ? 0 : 4)
+            .frame(minWidth: minWidth, maxWidth: .infinity, minHeight: 28)
             .background(header ? Color(hex: "#f1e8d6") : .clear)
             .border(Ink.ink, width: 1)
     }

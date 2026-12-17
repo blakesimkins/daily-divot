@@ -428,8 +428,14 @@ struct ChallengeLine: View {
         HStack(spacing: 8) {
             Image(systemName: "figure.golf").font(.system(size: 15, weight: .bold))
             if let c {
+                // The hole-by-hole scores are on the card above; this line just says where it stands.
                 let mine = game.cards.count, myPar = game.cards.reduce(0, +) - c.pars.prefix(mine).reduce(0, +)
-                Text("You \(Game.fmtPar(myPar)) thru \(mine) · \(c.them.name) \(c.other.thru == 0 ? "hasn't started" : "\(Game.fmtPar(c.other.toPar)) thru \(c.other.thru)")")
+                let both = min(mine, c.other.thru) == 0 ? nil : (0..<9).filter { $0 < game.cards.count && c.other.cards[$0] != nil }
+                let lead = both.map { ix in ix.reduce(0) { $0 + c.other.cards[$1]! - game.cards[$1] } }
+                Text(c.other.thru == 0 ? "\(c.them.name) hasn't started"
+                     : lead == nil || both!.isEmpty ? "You \(Game.fmtPar(myPar)) · \(c.them.name) \(Game.fmtPar(c.other.toPar))"
+                     : lead! == 0 ? "All square on the same holes"
+                     : lead! > 0 ? "You're \(lead!) up on the same holes" : "\(c.them.name) is \(-lead!) up on the same holes")
                     .font(.system(size: 15, weight: .heavy, design: .rounded))
                 if !c.isOpen { ChallengeResult(c: c) }
             }
