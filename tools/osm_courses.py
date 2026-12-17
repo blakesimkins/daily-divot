@@ -25,6 +25,13 @@ COURSES = [
     # OSM tags hole 9 as a par 3, but it is a 568-yard par 5 (the course is a par 73).
     dict(key="stgorge", name="St. Gorge", city="St. George", theme="redrock", osm=("relation", 3580118),
          holes=[str(i) for i in range(1, 10)], par={"9": 5}),
+    dict(key="pillowcreek", name="Pillow Creek", city="Salt Lake City", theme="wasatch", osm=("relation", 3580055),
+         holes=[str(i) for i in range(1, 10)]),
+    dict(key="blackdessert", name="Black Dessert", city="St. George", theme="redrock", osm=("way", 1180990815),
+         holes=["Black Desert %d" % i for i in range(1, 10)]),
+    # Sand Hollow has two courses mapped (1-9 twice); its Championship back nine has the red cliff holes.
+    dict(key="sandswallow", name="Sand Swallow", city="Hurricane", theme="redrock", osm=("relation", 3580189),
+         holes=[str(i) for i in range(10, 19)]),
 ]
 
 SCALE = 0.75          # real yards -> Dimple yards

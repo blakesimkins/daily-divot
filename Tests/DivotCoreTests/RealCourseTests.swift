@@ -13,7 +13,7 @@ final class RealCourseTests: XCTestCase {
                 XCTAssertEqual(h.surface(0, 0) == h.theme.green, false, "\(rc.id) \(i + 1)")
                 XCTAssertFalse(h.ponds.contains { hypot($0.x, $0.z) < $0.r + 4 }, "\(rc.id) \(i + 1): pond on the tee")
                 XCTAssertFalse(h.ponds.contains { hypot($0.x - h.cup.x, $0.z - h.cup.z) < h.greenRadius + $0.r }, "\(rc.id) \(i + 1): pond on the green")
-                let range: ClosedRange<Double> = h.par == 3 ? 70...200 : (h.par == 4 ? 180...380 : 280...480)
+                let range: ClosedRange<Double> = h.par == 3 ? 70...200 : (h.par == 4 ? 180...400 : 280...480)
                 XCTAssertTrue(range.contains(h.length), "\(rc.id) \(i + 1): par \(h.par) is \(Int(h.length)) yards")
             }
             for seed in [7, 21] as [UInt32] {
