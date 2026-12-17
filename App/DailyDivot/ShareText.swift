@@ -18,7 +18,7 @@ enum ShareText {
     /// Course number counted from the first daily course (2026-12-14 is #1).
     static func number(_ date: String) -> Int { CourseDate.dayNumber(date) - CourseDate.dayNumber("2026-12-14") + 1 }
 
-    static func round(date: String, course: String, cards: [Int], pars: [Int], streak: Int, link: URL?) -> String {
+    @MainActor static func round(date: String, course: String, cards: [Int], pars: [Int], streak: Int, link: URL?) -> String {
         let total = cards.reduce(0, +), toPar = total - pars.prefix(cards.count).reduce(0, +)
         let squares = zip(cards, pars).map { square($0, par: $1) }
         var lines = [
