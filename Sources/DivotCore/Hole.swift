@@ -66,15 +66,6 @@ public final class Hole: @unchecked Sendable {
 
     /// Ponds close enough for their banks to meet get the lowest of their levels, so they are one pond
     /// in the rules, the ground and the drawing. Same as core.js `joinPonds`.
-    /// Stretches the hole's wind: the old range was 0 to 3.5 x theme wind; now 0 to 7 x, weighted so
-    /// most holes are light and a few are really windy. Same as core.js `widenWind`.
-    func widenWind() {
-        let top = 3.5 * theme.wind, w = hyp(wind.x, wind.z)
-        guard top > 0, w > 0 else { return }
-        let k = 2 * top * pow(w / top, 1.5) / w
-        wind = (wind.x * k, wind.z * k)
-    }
-
     func joinPonds() {
         var changed = true
         while changed {

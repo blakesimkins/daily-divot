@@ -146,11 +146,8 @@ function makeCourse(date,seed,theme){const r=rng(seed);const th=theme||themeFor(
 const BRK_DAY=18;
 // Touching ponds share one (the lowest) water level from course day POND_DAY on (DivotCore HoleGenerator.pondsFromDay).
 const POND_DAY=20;
-// Wider wind from course day WIND_DAY on (DivotCore HoleGenerator.windFromDay).
-const WIND_DAY=21;
-function widenWind(H,th){const top=3.5*th.wind,w=Math.hypot(H.wind.x,H.wind.z);if(!(top>0)||!(w>0))return;const k=2*top*Math.pow(w/top,1.5)/w;H.wind={x:H.wind.x*k,z:H.wind.z*k}}
 function joinPonds(H){let ch=true;while(ch){ch=false;const P=H.ponds;for(let i=0;i<P.length;i++)for(let j=i+1;j<P.length;j++){const a=P[i],b=P[j];if(Math.hypot(a.x-b.x,a.z-b.z)<a.r+b.r+8&&a.base!==b.base){const m=Math.min(a.base,b.base);a.base=m;b.base=m;ch=true}}}}
-function holeOf(co,i){const h=co.holes[i];if(!h.built){h.built=genHole(co.th,rng(h.seed),h.p);h.built.brk=co.th.kind==='terrain'&&dayNum(co.date)>=BRK_DAY;if(co.th.kind==='terrain'&&dayNum(co.date)>=POND_DAY)joinPonds(h.built);if(dayNum(co.date)>=WIND_DAY)widenWind(h.built,co.th)}return h.built}
+function holeOf(co,i){const h=co.holes[i];if(!h.built){h.built=genHole(co.th,rng(h.seed),h.p);h.built.brk=co.th.kind==='terrain'&&dayNum(co.date)>=BRK_DAY;if(co.th.kind==='terrain'&&dayNum(co.date)>=POND_DAY)joinPonds(h.built)}return h.built}
 // The green's gentle tilt and roll, flat right around the cup (DivotCore Hole.greenBreak).
 function gBrk(H,x,z){if(!H.brk)return 0;const dx=x-H.cup.x,dz=z-H.cup.z,p=H.ph,a=p[0]+p[3];
  return(.06*(dx*Math.sin(a)+dz*Math.cos(a))+.32*Math.sin(dx*.3+p[1])*Math.cos(dz*.26+p[2]))*sstep(1.2,3.5,Math.hypot(dx,dz))}
