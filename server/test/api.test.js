@@ -175,6 +175,83 @@ test('friend challenges: same course, replay-checked, won / lost / expired / dec
   assert.equal((await call('GET', '/v1/challenges', null, a.token)).body.challenges.find(x => x.id === ch3.id).status, 'lost');
 });
 
+test('group challenges: up to 6 friends, decliners and no-shows drop off, ties', async () => {
+  const mk = async name => (await call('POST', '/v1/players', { name })).body;
+  const [ann, ben, cat, dee, eve] = [await mk('Ann'), await mk('Ben'), await mk('Cat'), await mk('Dee'), await mk('Eve')];
+  for (const f of [ben, cat, dee]) await call('POST', '/v1/friends', { code: f.code }, ann.token);
+  const date = rounds[0].date;
+  const put = (ch, who, h, shots) => call('PUT', `/v1/challenges/${ch.id}/holes/${h}`, { shots }, who.token);
+  const view = async (ch, who) => (await call('GET', '/v1/challenges', null, who.token)).body.challenges.find(x => x.id === ch.id);
+
+  assert.equal((await call('POST', '/v1/challenges', { to: Array(7).fill(0).map((_, i) => 'p' + i), world: 'links', date }, ann.token)).status, 400);
+  assert.equal((await call('POST', '/v1/challenges', { to: [ben.id, eve.id], world: 'links', date }, ann.token)).status, 403, 'Eve is not a friend');
+  assert.equal((await call('POST', '/v1/challenges', { to: [], world: 'links', date }, ann.token)).status, 400);
+  const made = await call('POST', '/v1/challenges', { to: [ben.id, cat.id, dee.id, ben.id], world: 'links', date }, ann.token);
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const ch = made.body.challenge;
+  assert.deepEqual(ch.players.map(p => [p.name, p.host, p.me]), [['Ann', true, true], ['Ben', false, false], ['Cat', false, false], ['Dee', false, false]]);
+  assert.equal(ch.status, 'open');
+  assert.equal((await view(ch, dee)).players.length, 4);
+  assert.equal(await view(ch, eve), undefined);
+
+  // Cat says no; Ann can't. Cat is out, everyone else carries on.
+  assert.equal((await call('POST', `/v1/challenges/${ch.id}/decline`, {}, ann.token)).status, 403);
+  assert.equal((await call('POST', `/v1/challenges/${ch.id}/decline`, {}, cat.token)).body.challenge.status, 'declined');
+  assert.equal((await put(ch, cat, 1, dawdle)).status, 410);
+  assert.equal((await view(ch, ann)).status, 'open');
+
+  // Ann plays one good hole then dawdles, Ben dawdles all 9 (90), Dee gives up after 3.
+  const co = challengeCourse(ch.id, 'links', date);
+  const good = botHole(holeOf(co, 0));
+  assert.equal((await put(ch, ann, 1, good)).status, 200);
+  for (let h = 2; h <= 9; h++) await put(ch, ann, h, dawdle);
+  for (let h = 1; h <= 9; h++) await put(ch, ben, h, dawdle);
+  for (let h = 1; h <= 3; h++) await put(ch, dee, h, dawdle);
+  const annNow = await view(ch, ann);
+  assert.equal(annNow.status, 'open', 'Dee still has time');
+  assert.equal(annNow.them.name, 'Dee', 'older apps see the rival doing best against par');
+  assert.ok(annNow.me.strokes < 90);
+
+  // Time runs out: Dee drops off, Ann wins, Ben and Dee lose, Cat declined.
+  await new Promise(r => setTimeout(r, Math.max(0, ch.expires - Date.now()) + 500));
+  const end = await view(ch, ann);
+  assert.deepEqual(end.players.map(p => [p.name, p.place]), [['Ann', 1], ['Ben', 2], ['Cat', null], ['Dee', null]]);
+  assert.deepEqual([await view(ch, ann), await view(ch, ben), await view(ch, cat), await view(ch, dee)].map(v => v.status), ['won', 'lost', 'declined', 'lost']);
+
+  // A three-way tie, settled the moment the last one finishes.
+  const tie = (await call('POST', '/v1/challenges', { to: [ben.id, dee.id], world: 'moon', date }, ann.token)).body.challenge;
+  for (const who of [ann, ben]) for (let h = 1; h <= 9; h++) await put(tie, who, h, dawdle);
+  assert.equal((await view(tie, ann)).status, 'open');
+  let last;
+  for (let h = 1; h <= 9; h++) last = await put(tie, dee, h, dawdle);
+  assert.equal(last.body.challenge.status, 'tie');
+  assert.equal((await view(tie, ben)).status, 'tie');
+
+  // Everyone else says no: the whole challenge is off.
+  const no = (await call('POST', '/v1/challenges', { to: [ben.id, dee.id], world: 'city', date }, ann.token)).body.challenge;
+  await call('POST', `/v1/challenges/${no.id}/decline`, {}, ben.token);
+  assert.equal((await view(no, ann)).status, 'open');
+  await call('POST', `/v1/challenges/${no.id}/decline`, {}, dee.token);
+  assert.equal((await view(no, ann)).status, 'declined');
+  assert.equal((await put(no, ann, 1, dawdle)).status, 410);
+});
+
+test('challenges made before groups still work', async () => {
+  const mk = async name => (await call('POST', '/v1/players', { name })).body;
+  const [old1, old2] = [await mk('Oldie'), await mk('Goldie')];
+  const now = Date.now();
+  const id = 'legacy' + String(now).slice(-6);
+  // Written the way the server did before challenge_players existed.
+  execFileSync('npx', ['wrangler', 'd1', 'execute', 'daily-divot', '--local', '--persist-to', persist, '--command',
+    `INSERT INTO challenges (id, from_player, to_player, world, date, created, expires) VALUES ('${id}', '${old1.id}', '${old2.id}', 'links', '${rounds[0].date}', ${now}, ${now + 3600e3})`], { stdio: 'ignore' });
+  const v = (await call('GET', '/v1/challenges', null, old2.token)).body.challenges.find(x => x.id === id);
+  assert.equal(v.them.name, 'Oldie');
+  assert.deepEqual(v.players.map(p => p.name), ['Oldie', 'Goldie']);
+  for (let h = 1; h <= 9; h++) assert.equal((await call('PUT', `/v1/challenges/${id}/holes/${h}`, { shots: dawdle }, old1.token)).status, 200);
+  const r = await call('POST', `/v1/challenges/${id}/decline`, {}, old2.token);
+  assert.equal(r.body.challenge.status, 'declined');
+});
+
 test('privacy policy page is served', async () => {
   const res = await fetch(BASE + '/privacy');
   assert.equal(res.status, 200);
