@@ -582,8 +582,11 @@ async function invitePage(db, rawCode, origin = '') {
     : code ? '<section class="card invite"><p>That invite code was not found, but you can still get Dimple.</p></section>' : '';
   // Pictures drift slowly across the full width in a loop: repeated to about 18 pictures so the strip never
   // runs out, even on a 1920 px screen, and the second half is a copy so the loop is seamless (CSS moves it by exactly half).
-  const one = SHOTS.map((_, i) => `<img src="/img/shot-${i}.jpg" alt="">`).join('');
-  const set = SHOTS.length ? one.repeat(Math.ceil(18 / SHOTS.length)) : '';
+  // ?v= changes with the picture, so browsers that kept an old shot-0.jpg fetch the new one.
+  const one = SHOTS.map((b, i) => `<img src="/img/shot-${i}.jpg?v=${b.length}" alt="">`).join('');
+  const times = SHOTS.length ? Math.ceil(18 / SHOTS.length) : 0;
+  const set = one.repeat(times);
+  const seconds = SHOTS.length * times * 10;   // 10 s per picture, so the speed doesn't depend on how many there are
   const shots = set ? `<div class="track">${set}${set}</div>` : '';
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title}</title>
@@ -600,7 +603,7 @@ a.btn{display:block;background:#ff4d6d;color:#fff;font-weight:900;font-size:19px
 a.btn.get{background:#ffd23f;color:#22163a}.small{font-size:14px;color:#6d5f86;margin:12px 0 0}
 ul{list-style:none;padding:0;margin:0;text-align:left;font-weight:700;font-size:16px}li{padding:7px 0;border-bottom:2px dashed #eadff5}li:last-child{border:0}
 .shots{width:100vw;margin:6px 0 4px calc(50% - 50vw);overflow:hidden;padding:8px 0 16px}
-.track{display:flex;gap:14px;width:max-content;animation:drift 180s linear infinite}
+.track{display:flex;gap:14px;width:max-content;animation:drift ${seconds}s linear infinite}
 .track img{width:min(46vw,210px);flex:none;border-radius:22px;border:4px solid #22163a;box-shadow:0 6px 0 #22163a}
 @keyframes drift{from{transform:translateX(0)}to{transform:translateX(calc(-50% - 7px))}}
 @media (prefers-reduced-motion:reduce){.shots{overflow-x:auto}.track{animation:none}}
