@@ -1,7 +1,7 @@
 // Server-side score check. Mirrors DivotCore's HolePlay / Shots / Replay (Sources/DivotCore)
 // on top of the web game's own physics (core.gen.js), so a posted hole only counts if its
 // shots really produce that score.
-import { hash, THEMES, makeCourse, holeOf, hAt, topAt, closestPath, pointAt, phys, ball, R, CLUBS, G0, ROUGHISH } from './core.gen.js';
+import { hash, THEMES, makeCourse, holeOf, hAt, topAt, closestPath, pointAt, phys, ball, R, CLUBS, G0, ROUGHISH, clubSpin, swipe } from './core.gen.js';
 
 const MAX_STROKES = 10, TAP_IN = 2.6, STEP = 1 / 240, MAX_STEPS = 240 * 40;
 const cl = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -19,7 +19,7 @@ export function dailyCourse(date) {
 }
 
 function resetBall(x, y, z) {
-  Object.assign(ball, { x, y, z, vx: 0, vy: 0, vz: 0, spin: 0, air: false, pinHits: 0, lie: 'fair', nx: 0, ny: 1, nz: 0, restT: 0, flyT: 0, moving: false });
+  Object.assign(ball, { x, y, z, vx: 0, vy: 0, vz: 0, spin: 0, sw: 0, land: false, air: false, pinHits: 0, lie: 'fair', nx: 0, ny: 1, nz: 0, restT: 0, flyT: 0, moving: false });
 }
 
 function settle(H) {
@@ -77,22 +77,24 @@ function drop(H, last) {
 }
 
 /**
- * Replays one hole. `shots` is a list of [club 0-3, power 0-1, yaw radians].
+ * Replays one hole. `shots` is a list of [club 0-3, power 0-1, yaw radians], plus, when the player swiped
+ * spin mid-air, [..., dir (1 backspin, -1 topspin), step (physics steps after the strike when the swipe came)].
  * Returns { strokes } when the shots finish the hole exactly, or { error }.
  */
 export function replayHole(H, shots) {
   resetBall(H.tee.x, H.tee.y + R, H.tee.z);
   settle(H);
   let strokes = 0, finished = false;
-  for (const [club, power, yaw] of shots) {
+  for (const [club, power, yaw, spinDir, spinStep] of shots) {
     if (finished) return { error: 'shots after the hole was finished' };
     const last = { x: ball.x, y: ball.y, z: ball.z };
     const v = launch(H, club, cl(power, 0, 1), yaw);
-    Object.assign(ball, { vx: v[0], vy: v[1], vz: v[2], restT: 0, flyT: 0, air: club !== 3, spin: [0.08, 0.3, 0.6, 0][club] });
+    Object.assign(ball, { vx: v[0], vy: v[1], vz: v[2], restT: 0, flyT: 0, air: club !== 3, spin: clubSpin(H, club), sw: 0, land: false });
     ball.y += 0.02;
     strokes++;
     let res = null;
     for (let n = 0; !res; n++) {
+      if (spinDir && n === spinStep) swipe(H, club, spinDir);
       res = phys(H, STEP);
       if (!res && n + 1 > MAX_STEPS) res = 'rest';
     }
@@ -109,7 +111,7 @@ export function replayHole(H, shots) {
 /** Checks the shape of posted shots before replaying them. */
 export function validShots(shots) {
   return Array.isArray(shots) && shots.length >= 1 && shots.length <= MAX_STROKES &&
-    shots.every(s => Array.isArray(s) && s.length === 3 && Number.isInteger(s[0]) && s[0] >= 0 && s[0] <= 3 &&
+    shots.every(s => Array.isArray(s) && (s.length === 3 || (s.length === 5 && (s[3] === 1 || s[3] === -1) && Number.isInteger(s[4]) && s[4] >= 0)) && Number.isInteger(s[0]) && s[0] >= 0 && s[0] <= 3 &&
       Number.isFinite(s[1]) && Number.isFinite(s[2]) && Math.abs(s[2]) < 100);
 }
 

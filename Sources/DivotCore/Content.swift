@@ -19,6 +19,9 @@ public enum Surface: String, Codable, Sendable, CaseIterable {
         }
     }
 
+    /// Rough under the softer roll-out rules (`Hole.spinRules`): it grabs the ball. Same as core.js `ROUGH2`.
+    static let softRough: [Surface: (e: Double, mu: Double)] = [.rough: (0.12, 2.2), .oob: (0.12, 2.4)]
+
     static let table: [Surface: (e: Double, mu: Double)] = [
         .fair: (0.25, 0.62), .rough: (0.2, 1.3), .sand: (0.04, 4), .green: (0.25, 0.2),
         .wood: (0.42, 0.5), .bounce: (0.72, 0.4), .ice: (0.3, 0.08), .snow: (0.08, 1.9),
@@ -38,6 +41,11 @@ public enum Club: Int, CaseIterable, Codable, Sendable {
     public var loft: Double { [18, 33, 50, 0][rawValue] }
     /// Backspin that bleeds speed on the first hard bounces.
     public var spin: Double { [0.08, 0.3, 0.6, 0][rawValue] }
+    /// Natural spin under the softer roll-out rules (`Hole.spinRules`): drives run about a third less,
+    /// irons land softer. Same as core.js `SPIN2`.
+    public var softSpin: Double { [0.27, 0.4, 0.6, 0][rawValue] }
+    /// How hard a full mid-air swipe works for this club (the putter gets none). Same as core.js `SWIPE`.
+    public var swipeStrength: Double { [24, 8, 3, 0][rawValue] }
     public var carryLabel: String { ["~180", "~130", "~75", "roll"][rawValue] }
     /// Carry the aim helper plans for.
     var planCarry: Double { [175, 125, 70, 40][rawValue] }

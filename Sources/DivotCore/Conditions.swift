@@ -22,15 +22,15 @@ public struct Conditions: Codable, Equatable, Sendable {
         switch wind { case .calm: 0; case .normal: 1; case .strong: 1.8; case .wild: 2.6 }
     }
 
-    func bounce(_ s: Surface) -> Double {
-        var e = s.bounce
+    func bounce(_ s: Surface, base: Double? = nil) -> Double {
+        var e = base ?? s.bounce
         if s == .green { e *= greens == .soft ? 0.6 : greens == .firm ? 1.45 : 1 }
         if rain { e *= 0.55 }
         return e
     }
 
-    func friction(_ s: Surface) -> Double {
-        var mu = s.friction
+    func friction(_ s: Surface, base: Double? = nil) -> Double {
+        var mu = base ?? s.friction
         if s == .green { mu *= greens == .soft ? 1.25 : greens == .firm ? 0.78 : 1 }
         if rain { mu *= 1.3 }
         return mu

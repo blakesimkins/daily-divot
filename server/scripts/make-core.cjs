@@ -4,5 +4,5 @@
 const fs = require('fs'), path = require('path');
 const src = fs.readFileSync(path.join(__dirname, '..', '..', 'tools', 'core.js'), 'utf8');
 const out = '// GENERATED from tools/core.js by server/scripts/make-core.cjs. Do not edit.\n' + src +
-  '\nexport { hash, THEMES, makeCourse, holeOf, hAt, topAt, closestPath, pointAt, phys, ball, R, CLUBS, G0, ROUGHISH };\n';
+  '\nexport { hash, THEMES, makeCourse, holeOf, hAt, topAt, closestPath, pointAt, phys, ball, R, CLUBS, G0, ROUGHISH, clubSpin, swipe };\n';
 fs.writeFileSync(path.join(__dirname, '..', 'src', 'core.gen.js'), out);

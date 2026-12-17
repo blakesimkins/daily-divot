@@ -60,6 +60,19 @@ struct HUDView: View {
                     .padding(.bottom, 300)
             }
 
+            if game.showSpinHint && game.canSwipe {
+                Text("While it flies: swipe down for backspin, up for topspin")
+                    .font(.system(size: 15, weight: .heavy, design: .rounded))
+                    .multilineTextAlignment(.center)
+                    .padding(12)
+                    .pill()
+                    .frame(maxWidth: 300)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .padding(.top, 220)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+
             if game.showHint && game.phase == .aiming && !game.inIntro {
                 Text("Put your finger anywhere and pull down to swing. Pull a little left or right to aim. Swipe sideways to turn. Let go to shoot.")
                     .font(.system(size: 15, weight: .heavy, design: .rounded))
