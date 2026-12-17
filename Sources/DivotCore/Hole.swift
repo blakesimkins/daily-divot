@@ -69,6 +69,8 @@ public final class Hole: @unchecked Sendable {
     /// Courses from `HoleGenerator.spinFromDay` on: softer roll-out (more natural spin on the driver and
     /// iron, rough that grabs the ball) and mid-air swipe spin. Off: earlier days replay exactly as played.
     public internal(set) var spinRules = false
+    /// Practice worlds (not scored online) get the spin rules on any date.
+    public func useSpinRules() { spinRules = true }
 
     /// Bounciness and rolling friction of a surface on this hole, with its rules and conditions.
     func bounce(_ s: Surface) -> Double { conditions.bounce(s, base: spinRules ? Surface.softRough[s]?.e : nil) }

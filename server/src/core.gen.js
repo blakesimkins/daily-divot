@@ -147,7 +147,7 @@ const BRK_DAY=18;
 // Touching ponds share one (the lowest) water level from course day POND_DAY on (DivotCore HoleGenerator.pondsFromDay).
 const POND_DAY=20;
 // Softer roll-out and mid-air swipe spin from course day SPIN_DAY on (DivotCore HoleGenerator.spinFromDay).
-const SPIN_DAY=22;
+const SPIN_DAY=17;
 // Under those rules: rough grabs the ball, and each club's natural spin (driver, iron, wedge, putter).
 const ROUGH2={rough:{e:.12,mu:2.2},oob:{e:.12,mu:2.4}};
 const SPIN2=[.27,.4,.6,0];

@@ -318,6 +318,8 @@ final class Game {
         // mid-round can't turn an easy round into a "normal" one.
         if holeIndex == 0 || cards.isEmpty { roundConditions = practiceConditions }
         h.apply(worldID == "daily" || worldID == "challenge" ? .standard : roundConditions)
+        // Spin and the softer roll-out are on in practice at once; online courses follow the course date.
+        if worldID != "daily" && worldID != "challenge" { h.useSpinRules() }
         play = HolePlay(hole: h)
         trail = []
         ballDraw = play.ball.position
