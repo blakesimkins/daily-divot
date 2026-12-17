@@ -288,7 +288,7 @@ struct ScoreCardView: View {
                     }
                     if game.worldID == "daily" && game.cards.count == 9 {
                         // Wordle-style: coloured squares for the nine holes, opens the share sheet.
-                        ShareLink(item: ShareText.round(date: game.course.date, course: game.course.theme.name,
+                        ShareLink(item: ShareText.round(date: game.course.date, course: game.course.real?.name ?? game.course.theme.name,
                                                         cards: game.cards, pars: game.course.pars,
                                                         streak: game.stats.streak, link: Leaderboard.shared.inviteURL)) {
                             cardLabel("Share", icon: "square.and.arrow.up", fill: Ink.yellow)
