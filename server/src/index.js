@@ -35,10 +35,10 @@ async function route(req, env, ctx) {
   const db = env.DB;
 
   if (m === 'GET' && p.length === 0) return json({ ok: true, game: 'Dimple' });
-  if (m === 'GET' && p[0] === 'f' && p.length === 2) return invitePage(db, p[1]);
+  if (m === 'GET' && p[0] === 'f' && p.length === 2) return invitePage(db, p[1], url.origin);
   if (m === 'GET' && p[0] === 'privacy' && p.length === 1) return privacyPage();
   if (m === 'GET' && p[0] === 'img' && p.length === 2) return image(p[1]);
-  if (m === 'GET' && p[0] === 'get' && p.length === 1) return invitePage(db, '');
+  if (m === 'GET' && p[0] === 'get' && p.length === 1) return invitePage(db, '', url.origin);
   if (p[0] !== 'v1') fail(404, 'not found');
 
   if (m === 'POST' && p[1] === 'players' && p.length === 2) {
@@ -443,7 +443,7 @@ async function challengeTimers(db, env) {
 // Public TestFlight link (beta testers join here until Dimple is on the App Store).
 const TESTFLIGHT = 'https://testflight.apple.com/join/jFPg9Bgt';
 
-async function invitePage(db, rawCode) {
+async function invitePage(db, rawCode, origin = '') {
   const code = String(rawCode).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
   const f = code ? await db.prepare('SELECT name FROM players WHERE code = ?').bind(code).first() : null;
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -459,7 +459,7 @@ async function invitePage(db, rawCode) {
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title}</title>
 <meta property="og:title" content="${title}"><meta property="og:description" content="A new nine-hole golf course every day. Same course for everyone. Beat your friends.">
-<meta property="og:image" content="/img/icon.png"><link rel="icon" href="/img/icon.png"><link rel="apple-touch-icon" href="/img/icon.png">
+<meta property="og:image" content="${origin}/img/icon.png"><link rel="icon" href="/img/icon.png"><link rel="apple-touch-icon" href="/img/icon.png">
 <style>
 *{box-sizing:border-box}body{font-family:ui-rounded,-apple-system,system-ui,sans-serif;background:linear-gradient(#bfe8ff,#e6f7ff 60%,#d8f3c8);color:#22163a;margin:0;min-height:100vh}
 main{max-width:420px;margin:0 auto;padding:28px 18px 40px;text-align:center}
