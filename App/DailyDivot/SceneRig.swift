@@ -217,6 +217,44 @@ final class SceneRig {
         }
     }
 
+    // MARK: rain
+
+    private static let dropCount = 90
+    private var drops: [(e: ModelEntity, p: SIMD3<Double>)] = []
+
+    /// Rain on practice holes set to rain: thin streaks falling round the camera, leaning with the wind.
+    private func updateRain(_ g: Game, _ H: Hole, dt: Double) {
+        if drops.isEmpty {
+            var m = UnlitMaterial(applyPostProcessToneMap: false)
+            m.color = .init(tint: UIColor(white: 0.92, alpha: 1))
+            m.blending = .transparent(opacity: .init(floatLiteral: 0.45))
+            let mesh = MeshResource.generateBox(width: 0.05, height: 1.4, depth: 0.05)
+            for _ in 0..<Self.dropCount {
+                let e = ModelEntity(mesh: mesh, materials: [m])
+                e.isEnabled = false
+                root.addChild(e)
+                drops.append((e, [0, -999, 0]))
+            }
+        }
+        let on = H.conditions.rain
+        let fall = 38.0, lean = 0.6
+        for i in drops.indices {
+            var d = drops[i]
+            guard on else { d.e.isEnabled = false; drops[i] = d; continue }
+            d.p.y -= fall * dt
+            d.p.x += H.wind.x * lean * dt; d.p.z += H.wind.z * lean * dt
+            let far = hypot(d.p.x - camPos.x, d.p.z - camPos.z) > 34
+            if d.p.y < groundY(g, d.p.x, d.p.z) || far {
+                let a = rand() * 2 * .pi, r = 3 + rand() * 28
+                let x = camPos.x + sin(a) * r, z = camPos.z + cos(a) * r
+                d.p = [x, camPos.y + 4 + rand() * 14, z]
+            }
+            d.e.isEnabled = true
+            d.e.position = f3(d.p.x, d.p.y, d.p.z)
+            drops[i] = d
+        }
+    }
+
     // MARK: wind you can see
 
     private static let gustCount = 16
@@ -443,6 +481,7 @@ final class SceneRig {
 
         fadeProps(g, ball: b, dt: dt)
         updateGusts(g, H, ball: b, dt: dt)
+        updateRain(g, H, dt: dt)
         hideShellsAroundCamera()
 
         // Flag pops up when the ball is close, like a caddie pulling the pin.

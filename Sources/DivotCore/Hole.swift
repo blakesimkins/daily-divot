@@ -47,6 +47,9 @@ public final class Hole: @unchecked Sendable {
     public let greenRadius: Double = 12
     public var gravity: Double { theme.gravity }
     public internal(set) var wind: (x: Double, z: Double) = (0, 0)
+    /// Practice-round conditions (see `Conditions`); `.standard` for the daily and challenges.
+    public internal(set) var conditions = Conditions.standard
+    var baseWind: (x: Double, z: Double)?
 
     public internal(set) var boxes: [Box] = []
     public internal(set) var cylinders: [Cylinder] = []

@@ -54,6 +54,17 @@ final class Game {
     }
     /// Holes, rounds, birdies and eagles so far, for unlocking club looks.
     private(set) var stats = PlayerStats.load()
+    /// Practice conditions (wind, greens, rain), picked on the Courses screen. Never used on the
+    /// daily course or a challenge: those always play standard so everyone's round is the same.
+    var practiceConditions: Conditions = {
+        guard let d = UserDefaults.standard.data(forKey: "dd.conditions"),
+              let c = try? JSONDecoder().decode(Conditions.self, from: d) else { return .standard }
+        return c
+    }() {
+        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(practiceConditions), forKey: "dd.conditions") }
+    }
+    /// Conditions on the hole being played.
+    var conditions: Conditions { hole.conditions }
     /// Finished rounds, for the menu's past rounds and best scores.
     private(set) var roundLog: RoundLog = {
         #if DEBUG
@@ -293,7 +304,9 @@ final class Game {
         holeCounts = worldID == "daily" && (!autoplay || Leaderboard.testServer) && Leaderboard.shared.counts(date: course.date, hole: holeIndex)
         shots = []
         puttsThisHole = 0
-        play = HolePlay(hole: course.hole(holeIndex))
+        let h = course.hole(holeIndex)
+        h.apply(worldID == "daily" || worldID == "challenge" ? .standard : practiceConditions)
+        play = HolePlay(hole: h)
         trail = []
         ballDraw = play.ball.position
         ballVisible = true
@@ -310,6 +323,7 @@ final class Game {
         holeVersion += 1
         let w = hypot(hole.wind.x, hole.wind.z)
         let windText = w > 0.3 ? " · wind \(Game.mph(w)) mph" : ""
+            + (hole.conditions.rain ? " · rain" : "") + (hole.conditions.greens == .firm ? " · firm greens" : hole.conditions.greens == .soft ? " · soft greens" : "")
         showToast("Hole \(holeIndex + 1)", "Par \(hole.par) · \(Int(hole.length.rounded())) yards" + windText)
     }
 

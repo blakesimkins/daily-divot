@@ -458,6 +458,7 @@ struct CoursesView: View {
                 Text("The daily course changes every day and counts for the leaderboard. Worlds are for practice and fun.")
                     .font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
                     .padding(.horizontal, 4)
+                ConditionsCard(game: game)
                 ForEach(Themes.all, id: \.id) { th in
                     Button { game.playWorld(th.id); onPlay() } label: { card(th) }
                         .buttonStyle(.plain)
@@ -738,6 +739,56 @@ struct NicknameView: View {
             let ok = await Leaderboard.shared.rename(trimmed)
             saving = false
             if ok { dismiss() } else { error = Leaderboard.shared.lastError ?? "Couldn't save. Try again in a moment." }
+        }
+    }
+}
+
+/// Practice conditions: how hard the wind blows, how firm the greens are, and rain.
+/// The daily course and challenges always play standard, so this says so.
+struct ConditionsCard: View {
+    let game: Game
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Conditions").font(.system(size: 19, weight: .black, design: .rounded))
+                Spacer()
+                if !game.practiceConditions.isStandard {
+                    Button("Reset") { game.practiceConditions = .standard }
+                        .font(.system(size: 14, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted)
+                }
+            }
+            row("Wind", Conditions.Wind.allCases, game.practiceConditions.wind) { game.practiceConditions.wind = $0 }
+            row("Greens", Conditions.Greens.allCases, game.practiceConditions.greens) { game.practiceConditions.greens = $0 }
+            row("Rain", [false, true], game.practiceConditions.rain) { game.practiceConditions.rain = $0 }
+            Text("For worlds only. The daily course and challenges always play the same for everyone.")
+                .font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+        }
+        .foregroundStyle(Ink.ink)
+        .padding(14)
+        .clay()
+    }
+
+    private func label<T>(_ v: T) -> String {
+        if let b = v as? Bool { return b ? "On" : "Off" }
+        return "\(v)".capitalized
+    }
+
+    private func row<T: Hashable>(_ title: String, _ options: [T], _ current: T, _ set: @escaping (T) -> Void) -> some View {
+        HStack(spacing: 8) {
+            Text(title).font(.system(size: 15, weight: .heavy, design: .rounded)).frame(width: 62, alignment: .leading)
+            ForEach(options, id: \.self) { o in
+                Button { set(o) } label: {
+                    Text(label(o))
+                        .font(.system(size: 14, weight: .black, design: .rounded))
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                        .background(o == current ? Ink.yellow : Color.white, in: RoundedRectangle(cornerRadius: 10))
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Ink.ink, lineWidth: o == current ? 2.5 : 1.2))
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(o == current ? .isSelected : [])
+            }
         }
     }
 }

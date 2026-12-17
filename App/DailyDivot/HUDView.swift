@@ -8,6 +8,10 @@ struct HUDView: View {
 
     var body: some View {
         ZStack {
+            // A grey wash over the course when it's raining (practice conditions).
+            if game.conditions.rain {
+                Color(hex: "#3a4a5c").opacity(0.2).ignoresSafeArea().allowsHitTesting(false)
+            }
             if game.phase == .holeCard || game.phase == .finished {
                 Color(hex: "#22163a").opacity(0.28).ignoresSafeArea()
                 ScoreCardView(game: game, showMenu: $showMenu)
