@@ -34,9 +34,8 @@ async function route(req, env, ctx) {
   const m = req.method;
   const db = env.DB;
 
-  // http -> https and www -> bare on Dimple's own domain, so links always show one secure address.
-  if ((url.hostname === 'www.dailydimple.com' || url.hostname === 'dailydimple.com') && (url.hostname.startsWith('www.') || url.protocol === 'http:')) {
-    url.protocol = 'https:';
+  // www.dailydimple.com -> dailydimple.com, so links always show one address.
+  if (url.hostname === 'www.dailydimple.com') {
     url.hostname = 'dailydimple.com';
     return Response.redirect(url.toString(), 301);
   }
