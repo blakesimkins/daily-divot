@@ -40,6 +40,7 @@ COURSES = [
 ]
 
 SCALE = 0.75          # real yards -> Dimple yards
+SIDE, BACK, PAST = 110, 75, 80   # drawn ground: yards beside the widest point, behind the tee, past the cup (Grid in WorldBuilder.swift)
 GREEN_R = 12          # Dimple's green radius (Hole.greenRadius)
 YD = 0.9144
 
@@ -290,6 +291,22 @@ def inside(p, poly):
     return c
 
 
+def green_middle(poly):
+    """A point well inside a green: the deepest spot on a 1-yard grid, so curved greens still get the cup on them."""
+    xs = [p[0] for p in poly]; zs = [p[1] for p in poly]
+    best, bd = None, -1
+    x = min(xs)
+    while x <= max(xs):
+        z = min(zs)
+        while z <= max(zs):
+            if inside((x, z), poly):
+                d = edge_dist((x, z), poly)
+                if d > bd: best, bd = (x, z), d
+            z += 1
+        x += 1
+    return best or (sum(xs) / len(xs), sum(zs) / len(zs))
+
+
 def edge_dist(p, poly):
     return min(dist_seg(p, poly[i - 1], poly[i]) for i in range(len(poly)))
 
@@ -408,7 +425,8 @@ def build():
             if near:
                 end = min(near, key=lambda p: math.hypot(p[0] - end[0], p[1] - end[1]))
             elif g:
-                gp = g[0]; end = (sum(p[0] for p in gp) / len(gp), sum(p[1] for p in gp) / len(gp))
+                gp = min(g, key=lambda q: -1 if inside(end, q) else edge_dist(end, q))
+                end = green_middle(gp)
             path = path[:-1] + [end]
             path = simplify(path, 6)
             while len(path) > 4:   # Dimple holes have at most three legs: drop the straightest bend
@@ -433,6 +451,10 @@ def build():
                 return all(dm <= dist_path((x, z), o) + 15 for o in others)
 
             cup = gpath[-1]
+            # The part of the real ground Dimple draws round this hole (the app's ground grid uses the same box).
+            xs = [p[0] for p in gpath]; zs = [p[1] for p in gpath]
+            m = max(abs(x) for x in xs)
+            win = (-m - SIDE, -BACK, m + SIDE, max(zs) + PAST)
             gb, gw = [], []
             for cs in bunker_c:
                 if not any(mine(x, z, r) for x, z, r in cs):
@@ -447,7 +469,8 @@ def build():
                         continue
                     gb.append((X, Z, R))
             for cs in water_c:
-                if not any(mine(x, z, r) for x, z, r in cs):
+                # Every pond on the drawn ground plays as water, even one that belongs to a neighbouring hole.
+                if not any(win[0] < T((x, z))[0] < win[2] and win[1] < T((x, z))[1] < win[3] for x, z, r in cs):
                     continue
                 for x, z, r in cs:
                     X, Z = T((x, z)); R = r * SCALE
@@ -455,8 +478,6 @@ def build():
                     if R > 3:
                         gw.append((X, Z, R))
             # The real ground around this hole, clipped to the part Dimple draws.
-            xs = [p[0] for p in gpath]; zs = [p[1] for p in gpath]
-            win = (min(xs) - 110, -75, max(xs) + 110, max(zs) + 80)
             enc = []
             for k in KINDS:
                 for kk, pts in shapes:
@@ -466,6 +487,9 @@ def build():
                     q = simplify_ring(q, 0.7)
                     if len(q) < 3 or abs(sum(q[i-1][0]*q[i][1]-q[i][0]*q[i-1][1] for i in range(len(q)))) < 4: continue
                     enc.append(k + " ".join(f"{n(x)},{n(z)}" for x, z in q))
+                if k == "t" and not any(e[0] == "t" and inside((0, 0), [tuple(map(float, v.split(","))) for v in e[1:].split(" ")]) for e in enc):
+                    # The map has no tee box under this tee: paint a small one so the ball doesn't sit on bare ground.
+                    enc.append("t" + " ".join(f"{n(x)},{n(z)}" for x, z in [(-5, -4), (5, -4), (5, 5), (-5, 5)]))
             if canopy:
                 # Tree tops from the canopy height map, kept off fairways, greens, tees, bunkers and water.
                 clear = []
@@ -490,7 +514,7 @@ def build():
                 # Real ground heights on a 5-yard grid in the hole's frame, scaled like the distances,
                 # relative to the tee. "x0,z0,step,nx,nz|" + base64 of little-endian int16 in 1/20 yard.
                 import base64, struct
-                hx0, hx1, hz0, hz1, st = min(xs) - 115, max(xs) + 115, -80.0, max(zs) + 85, 5.0
+                hx0, hx1, hz0, hz1, st = win[0] - 5, win[2] + 5, win[1] - 5, win[3] + 5, 5.0
                 nx, nz = int((hx1 - hx0) / st) + 2, int((hz1 - hz0) / st) + 2
 
                 def G(gx, gz):   # game frame -> real yards

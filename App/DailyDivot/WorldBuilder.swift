@@ -339,15 +339,22 @@ enum WorldBuilder {
     struct Grid {
         let H: Hole
         let D, Rt: (x: Double, z: Double)
-        let U: Double, v0 = -60.0, v1: Double
+        let U, v0, v1: Double
         let nu, nv: Int
 
         init(_ H: Hole) {
             self.H = H
             let D = dir(H.tee, H.cup), Rt = (x: -D.z, z: D.x)   // the same axes build() uses
             self.D = D; self.Rt = Rt
-            U = H.path.reduce(40.0) { max($0, abs($1.x * Rt.x + $1.z * Rt.z) + H.fairwayHalfWidth + 60) }
-            v1 = hypot(H.cup.x, H.cup.z) + 60
+            if H.shapes.isEmpty {
+                U = H.path.reduce(40.0) { max($0, abs($1.x * Rt.x + $1.z * Rt.z) + H.fairwayHalfWidth + 60) }
+                v0 = -60; v1 = hypot(H.cup.x, H.cup.z) + 60
+            } else {
+                // Real courses: exactly the box the map was clipped to, so no outline, pond or tree sits past the ground.
+                U = H.path.reduce(0.0) { max($0, abs($1.x * Rt.x + $1.z * Rt.z)) } + RealCourses.side
+                v0 = -RealCourses.back
+                v1 = H.path.reduce(0.0) { max($0, $1.x * D.x + $1.z * D.z) } + RealCourses.past
+            }
             nu = min(220, Int(U.rounded(.up))); nv = min(320, Int(((v1 - v0) / 2).rounded(.up)))
         }
 

@@ -113,6 +113,9 @@ public enum RealCourses {
     public static func byID(_ id: String) -> RealCourse? { data.first { $0.id == id } }
     /// OpenStreetMap's licence asks for this wherever the data is shown.
     public static let credit = "Map data © OpenStreetMap contributors"
+    /// How much real ground is drawn round a hole, in game yards: beside the path's widest point,
+    /// behind the tee and past the cup. tools/osm_courses.py clips the map to the same box (SIDE, BACK, PAST).
+    public static let side = 110.0, back = 75.0, past = 80.0
 }
 
 extension HoleGenerator {
