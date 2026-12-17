@@ -311,8 +311,9 @@ final class Game {
         let w = hypot(hole.wind.x, hole.wind.z)
         let windText = w > 0.3 ? " · wind \(Game.mph(w)) mph" : ""
         // Real courses also give the real hole's length.
-        let real = course.real.map { " (\($0.holes[holeIndex].realYards) real)" } ?? ""
-        showToast("Hole \(holeIndex + 1)", "Par \(hole.par) · \(Int(hole.length.rounded())) yards" + real + windText)
+        let len = Int(hole.length.rounded())
+        let yards = course.real.map { "\(len) yds (\($0.holes[holeIndex].realYards) real)" } ?? "\(len) yards"
+        showToast("Hole \(holeIndex + 1)", "Par \(hole.par) · " + yards + windText)
     }
 
     func nextHole() {

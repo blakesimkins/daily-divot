@@ -162,7 +162,7 @@ struct ToastView: View {
     var body: some View {
         VStack(spacing: 2) {
             Text(toast.title).outlined(size: 52)
-            if !toast.subtitle.isEmpty { Text(toast.subtitle).outlined(size: 20, stroke: 2.5) }
+            if !toast.subtitle.isEmpty { Text(toast.subtitle).outlined(size: 20, stroke: 2.5).lineLimit(1).minimumScaleFactor(0.7) }
         }
         .multilineTextAlignment(.center)
     }

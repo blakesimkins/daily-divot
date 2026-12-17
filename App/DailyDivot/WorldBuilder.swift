@@ -684,17 +684,25 @@ enum WorldBuilder {
                 world.addChild(at(sphere(s, th.farColor), x, -s * 0.55 - (th.sea != nil ? 8 : 0), z))
             }
         case "wasatch":
-            // The Wasatch: big peaks with snow on top.
-            ring(14) { x, z, r in
-                let h = 160 + r.next() * 180
-                world.addChild(at(cone(h * 0.75, h, th.farColor), x, h / 2 - 10, z))
-                world.addChild(at(cone(h * 0.75 * 0.26, h * 0.26, "#f4f7fb"), x, h - 10 - h * 0.13 + 0.5, z))
+            // The Wasatch: snow-capped peaks, far off so they sit low on the horizon (about 5 to 10 degrees up).
+            ring(16) { x, z, r in
+                let h = 70 + r.next() * 70, k = 2.1 + r.next() * 0.5
+                let px = mx + (x - mx) * k, pz = mz + (z - mz) * k
+                world.addChild(at(cone(h * 0.9, h, th.farColor), px, h / 2 - 12, pz))
+                world.addChild(at(cone(h * 0.9 * 0.3, h * 0.3, "#f4f7fb"), px, h - 12 - h * 0.15 + 0.4, pz))
             }
         case "redrock":
-            // Red mesas and buttes.
-            ring(16) { x, z, r in
-                let w = 60 + r.next() * 120, h = 40 + r.next() * 90
-                world.addChild(at(box(w, h, w * (0.5 + r.next() * 0.6), r.next() < 0.5 ? th.farColor : "#a8452e"), x, h / 2 - 8, z))
+            // Red mesas: low and layered (a wide base with a narrower cap), out past the course.
+            ring(14) { x, z, r in
+                let w = 70 + r.next() * 110, h = 18 + r.next() * 26, k = 1.5 + r.next() * 0.4
+                let px = mx + (x - mx) * k, pz = mz + (z - mz) * k
+                let d = w * (0.45 + r.next() * 0.4), yaw = Float(r.next() * .pi)
+                let base = box(w, h, d, th.farColor)
+                base.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0])
+                world.addChild(at(base, px, h / 2 - 6, pz))
+                let cap = box(w * 0.62, h * 0.55, d * 0.62, "#d9784f")
+                cap.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0])
+                world.addChild(at(cap, px, h - 6 + h * 0.275, pz))
             }
         case "glacier", "lava":
             ring(14) { x, z, r in
