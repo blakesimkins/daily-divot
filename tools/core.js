@@ -145,8 +145,24 @@ function makeCourse(date,seed,theme){const r=rng(seed);const th=theme||themeFor(
 const BRK_DAY=18;
 // Touching ponds share one (the lowest) water level from course day POND_DAY on (DivotCore HoleGenerator.pondsFromDay).
 const POND_DAY=20;
+// Softer roll-out and mid-air swipe spin from course day SPIN_DAY on (DivotCore HoleGenerator.spinFromDay).
+const SPIN_DAY=22;
+// Under those rules: rough grabs the ball, and each club's natural spin (driver, iron, wedge, putter).
+const ROUGH2={rough:{e:.12,mu:2.2},oob:{e:.12,mu:2.4}};
+const SPIN2=[.27,.4,.6,0];
+const surf=(H,s)=>(H.spn&&ROUGH2[s])||SURF[s]||SURF.rock;
+const clubSpin=(H,c)=>(H.spn?SPIN2:[.08,.3,.6,0])[c];
+// A swipe while the ball is in the air: dir 1 = backspin (swipe down), -1 = topspin (swipe up).
+// Full strength while the ball is still climbing, half on the way down, none once it has landed.
+// Returns the strength applied (0 if the swipe doesn't count). Same as DivotCore Physics.swipe.
+// How hard a full swipe works for each club (driver, iron, wedge, putter). On the first landing it
+// changes the ball's run the same on any surface: backspin takes speed off, and enough of it pulls the ball back.
+const SWIPE=[24,8,3,0];
+function spinKick(b,dec,f,tvx,tvy,tvz){const tl=Math.hypot(tvx,tvy,tvz)*f;if(tl<1e-6)return;const v2=tl*tl-b.sw*2*dec,m=(v2>=0?Math.sqrt(v2):-Math.sqrt(-v2))/tl-1;
+ b.vx+=tvx*f*m;b.vy+=tvy*f*m;b.vz+=tvz*f*m}
+function swipe(H,club,dir){const b=ball;if(!H.spn||!SWIPE[club]||!b.air||b.land||b.sw||(dir!==1&&dir!==-1))return 0;const k=b.vy>0?1:.5;b.sw=dir*k*SWIPE[club];return k}
 function joinPonds(H){let ch=true;while(ch){ch=false;const P=H.ponds;for(let i=0;i<P.length;i++)for(let j=i+1;j<P.length;j++){const a=P[i],b=P[j];if(Math.hypot(a.x-b.x,a.z-b.z)<a.r+b.r+8&&a.base!==b.base){const m=Math.min(a.base,b.base);a.base=m;b.base=m;ch=true}}}}
-function holeOf(co,i){const h=co.holes[i];if(!h.built){h.built=genHole(co.th,rng(h.seed),h.p);h.built.brk=co.th.kind==='terrain'&&dayNum(co.date)>=BRK_DAY;if(co.th.kind==='terrain'&&dayNum(co.date)>=POND_DAY)joinPonds(h.built)}return h.built}
+function holeOf(co,i){const h=co.holes[i];if(!h.built){h.built=genHole(co.th,rng(h.seed),h.p);h.built.brk=co.th.kind==='terrain'&&dayNum(co.date)>=BRK_DAY;if(co.th.kind==='terrain'&&dayNum(co.date)>=POND_DAY)joinPonds(h.built);h.built.spn=dayNum(co.date)>=SPIN_DAY}return h.built}
 // The green's gentle tilt and roll, flat right around the cup (DivotCore Hole.greenBreak).
 function gBrk(H,x,z){if(!H.brk)return 0;const dx=x-H.cup.x,dz=z-H.cup.z,p=H.ph,a=p[0]+p[3];
  return(.06*(dx*Math.sin(a)+dz*Math.cos(a))+.32*Math.sin(dx*.3+p[1])*Math.cos(dz*.26+p[2]))*sstep(1.2,3.5,Math.hypot(dx,dz))}
@@ -154,15 +170,15 @@ function gBrk(H,x,z){if(!H.brk)return 0;const dx=x-H.cup.x,dz=z-H.cup.z,p=H.ph,a
 /* ---------- physics ---------- */
 function groundInfo(H,x,z){const h=hAt(H,x,z),e=.4;const nx=hAt(H,x-e,z)-hAt(H,x+e,z),nz=hAt(H,x,z-e)-hAt(H,x,z+e),ny=2*e;const l=Math.hypot(nx,ny,nz);return{h,nx:nx/l,ny:ny/l,nz:nz/l}}
 const R=.35;
-const ball={spin:0,x:0,y:0,z:0,vx:0,vy:0,vz:0,moving:false,air:false,lie:'fair',restT:0,flyT:0,nx:0,ny:1,nz:0,trail:[]};
+const ball={spin:0,sw:0,land:false,x:0,y:0,z:0,vx:0,vy:0,vz:0,moving:false,air:false,lie:'fair',restT:0,flyT:0,nx:0,ny:1,nz:0,trail:[]};
 function phys(H,dt){
  const b=ball,G=H.g,th=H.th;
  b.vy-=G*dt;if(b.air){b.vx+=H.wind.x*dt;b.vz+=H.wind.z*dt}
  b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt;
  let floor=null,fn=null,any=false;
- const contact=(nx,ny,nz,pen,s)=>{b.x+=nx*pen;b.y+=ny*pen;b.z+=nz*pen;any=true;const S=SURF[s]||SURF.rock;const vn=b.vx*nx+b.vy*ny+b.vz*nz;
+ const contact=(nx,ny,nz,pen,s)=>{b.x+=nx*pen;b.y+=ny*pen;b.z+=nz*pen;any=true;const S=surf(H,s);const vn=b.vx*nx+b.vy*ny+b.vz*nz;
   if(vn<0){const hard=-vn>2.5,e=hard?S.e:0;b.vx-=(1+e)*vn*nx;b.vy-=(1+e)*vn*ny;b.vz-=(1+e)*vn*nz;
-   if(hard){const vn2=b.vx*nx+b.vy*ny+b.vz*nz,tvx=b.vx-vn2*nx,tvy=b.vy-vn2*ny,tvz=b.vz-vn2*nz,k=Math.min(.9,S.mu*.18+b.spin);b.spin*=.35;b.vx-=tvx*k;b.vy-=tvy*k;b.vz-=tvz*k}}
+   if(hard){const vn2=b.vx*nx+b.vy*ny+b.vz*nz,tvx=b.vx-vn2*nx,tvy=b.vy-vn2*ny,tvz=b.vz-vn2*nz,k=Math.min(.9,S.mu*.18+b.spin);b.spin*=.35;b.vx-=tvx*k;b.vy-=tvy*k;b.vz-=tvz*k;if(b.sw){if(ny>.55)spinKick(b,S.mu*H.g,1-k,tvx,tvy,tvz);b.sw=0}b.land=true}}
   if(ny>.55){floor=s;fn=[nx,ny,nz]}};
  if(th.kind==='terrain'||b.y<th.floorY+5){const g=groundInfo(H,b.x,b.z);const gap=(b.y-g.h)*g.ny;if(gap<R)contact(g.nx,g.ny,g.nz,R-gap,th.kind==='platform'?'floor':surfAt(H,b.x,b.z))}
  for(const o of H.boxes){const lx=b.x-o.x,ly=b.y-o.y,lz=b.z-o.z;if(Math.abs(ly)>o.hy+R||lx*lx+lz*lz>(o.hx+o.hz+R)**2)continue;const c=Math.cos(o.yaw),s=Math.sin(o.yaw);const u=lx*c-lz*s,v=lx*s+lz*c;
@@ -177,9 +193,9 @@ function phys(H,dt){
  // The flagstick: a thin pole a flying ball can clank off. It loses most of its speed and drops near the hole.
  if(b.air){const dx=b.x-H.cup.x,dz=b.z-H.cup.z,d=Math.hypot(dx,dz),pr=.15;
   if(d<pr+R&&d>1e-6&&b.y>H.cup.y+R&&b.y<H.cup.y+9){const nx=dx/d,nz=dz/d,vn=b.vx*nx+b.vz*nz;b.x+=nx*(pr+R-d);b.z+=nz*(pr+R-d);
-   if(vn<0){b.vx-=1.3*vn*nx;b.vz-=1.3*vn*nz;b.vx*=.35;b.vz*=.35;b.spin=0;b.pinHits=(b.pinHits||0)+1}}}
+   if(vn<0){b.vx-=1.3*vn*nx;b.vz-=1.3*vn*nz;b.vx*=.35;b.vz*=.35;b.spin=0;b.sw=0;b.land=true;b.pinHits=(b.pinHits||0)+1}}}
  b.air=!any;
- if(floor){const S=SURF[floor]||SURF.rock,[nx,ny,nz]=fn,vn=b.vx*nx+b.vy*ny+b.vz*nz;const tx=b.vx-vn*nx,ty=b.vy-vn*ny,tz=b.vz-vn*nz;const tl=Math.hypot(tx,ty,tz),dec=S.mu*G*dt;const k=tl<=dec?0:(tl-dec)/tl;b.vx=vn*nx+tx*k;b.vy=vn*ny+ty*k;b.vz=vn*nz+tz*k;b.lie=floor;b.nx=nx;b.ny=ny;b.nz=nz}
+ if(floor){b.land=true;const S=surf(H,floor),[nx,ny,nz]=fn,vn=b.vx*nx+b.vy*ny+b.vz*nz;const tx=b.vx-vn*nx,ty=b.vy-vn*ny,tz=b.vz-vn*nz;const tl=Math.hypot(tx,ty,tz),dec=S.mu*G*dt;const k=tl<=dec?0:(tl-dec)/tl;b.vx=vn*nx+tx*k;b.vy=vn*ny+ty*k;b.vz=vn*nz+tz*k;b.lie=floor;b.nx=nx;b.ny=ny;b.nz=nz}
  const sp=Math.hypot(b.vx,b.vy,b.vz);
  if(floor&&Math.hypot(b.x-H.cup.x,b.z-H.cup.z)<1.5&&sp<16&&Math.abs(b.y-R-H.cup.y)<.6)return'holed';
  if(th.sea!=null&&b.y<th.sea)return'water';

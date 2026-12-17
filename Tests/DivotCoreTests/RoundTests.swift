@@ -18,9 +18,16 @@ final class RoundTests: XCTestCase {
                 }
                 power = clamp(power * (1 + (r.next() - 0.5) * 0.12), 0.05, 1)
                 let yaw = Shots.suggestedYaw(play.hole, play.ball) + (r.next() - 0.5) * 0.09
-                let s = ShotInput(club: club, power: power, yaw: yaw)
+                var s = ShotInput(club: club, power: power, yaw: yaw)
+                // On courses with swipe spin, the bot swipes some full shots at a random moment.
+                if play.hole.spinRules && club != .putter && r.next() < 0.5 {
+                    s.spinDir = r.next() < 0.5 ? 1 : -1
+                    s.spinStep = 10 + Int(r.next() * 400)
+                }
+                play.play(club: s.club, power: s.power, yaw: s.yaw, swipe: s.swipe)
+                // Record the swipe only if it counted (as the app does): a late one after landing does nothing.
+                if s.spinDir != nil && play.shotSwipe == nil { s.spinDir = nil; s.spinStep = nil }
                 inputs.append(s)
-                play.play(club: s.club, power: s.power, yaw: s.yaw)
             }
             scores.append(play.strokes)
             all.append(inputs)

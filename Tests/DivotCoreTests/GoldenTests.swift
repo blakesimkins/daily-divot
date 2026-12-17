@@ -22,7 +22,7 @@ final class GoldenTests: XCTestCase {
         struct PY: Decodable { let y: Double }
         struct PXZ: Decodable { let x: Double; let z: Double }
         struct Sample: Decodable { let x: Double; let z: Double; let h: Double; let s: String?; let top: Double? }
-        struct GShot: Decodable { let club: Int; let p: Double; let yaw: Double; let result: String; let steps: Int; let x: Double; let y: Double; let z: Double; let lie: String }
+        struct GShot: Decodable { let club: Int; let p: Double; let yaw: Double; let sd: Int?; let ss: Int?; let result: String; let steps: Int; let x: Double; let y: Double; let z: Double; let lie: String }
         enum Value: Decodable {
             case n(Double), s(String)
             init(from d: Decoder) throws {
@@ -106,7 +106,10 @@ final class GoldenTests: XCTestCase {
                     Shots.settle(h, &b)
                     Shots.strike(h, &b, club: Club(rawValue: gs.club)!, power: gs.p, yaw: gs.yaw)
                     var res: ShotOutcome?, n = 0
-                    while res == nil && n < 240 * 40 { res = Physics.step(h, &b); n += 1 }
+                    while res == nil && n < 240 * 40 {
+                        if let sd = gs.sd, n == gs.ss { Physics.swipe(h, &b, club: Club(rawValue: gs.club)!, dir: sd) }
+                        res = Physics.step(h, &b); n += 1
+                    }
                     let tag = "\(gc.theme) hole \(i + 1) club \(gs.club)"
                     total += 1
                     XCTAssertEqual(res?.rawValue, gs.result, tag)

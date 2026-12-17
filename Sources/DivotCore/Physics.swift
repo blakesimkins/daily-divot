@@ -11,6 +11,10 @@ public struct Ball: Sendable {
     public var position = Vec3.zero
     public var velocity = Vec3.zero
     public var spin = 0.0
+    /// Mid-air swipe spin waiting for the first landing: positive = backspin, negative = topspin (see `Physics.swipe`).
+    public var swipe = 0.0
+    /// The ball has touched down since it was struck (a swipe no longer counts).
+    public var landed = false
     public var airborne = false
     /// Times the ball has hit the flagstick (for a sound and a buzz).
     public var pinHits = 0
@@ -38,6 +42,27 @@ public enum Physics {
 
     @inline(__always) static func sign(_ v: Double) -> Double { v > 0 ? 1 : (v < 0 ? -1 : 0) }
 
+    /// A swipe while the ball is in the air: `dir` 1 = backspin (swipe down), -1 = topspin (swipe up).
+    /// Full strength while the ball is still climbing, half on the way down, nothing once it has landed,
+    /// and only one per shot. Returns the strength applied (0 if the swipe doesn't count). Same as core.js `swipe`.
+    @discardableResult
+    public static func swipe(_ H: Hole, _ b: inout Ball, club: Club, dir: Int) -> Double {
+        guard H.spinRules, club.swipeStrength > 0, b.airborne, !b.landed, b.swipe == 0, dir == 1 || dir == -1 else { return 0 }
+        let k = b.velocity.y > 0 ? 1.0 : 0.5
+        b.swipe = Double(dir) * k * club.swipeStrength
+        return k
+    }
+
+    /// On the first landing, a swipe changes the ball's run the same on any surface: backspin takes
+    /// speed off, and enough of it pulls the ball back. (`f` is what the bounce left of the speed along the ground.)
+    static func spinKick(_ b: inout Ball, dec: Double, f: Double, _ tvx: Double, _ tvy: Double, _ tvz: Double) {
+        let tl = hyp(tvx, tvy, tvz) * f
+        if tl < 1e-6 { return }
+        let v2 = tl * tl - b.swipe * 2 * dec
+        let m = (v2 >= 0 ? v2.squareRoot() : -(-v2).squareRoot()) / tl - 1
+        b.velocity.x += tvx * f * m; b.velocity.y += tvy * f * m; b.velocity.z += tvz * f * m
+    }
+
     /// Advance the ball one step. Returns an outcome when the shot is over.
     public static func step(_ H: Hole, _ b: inout Ball, dt: Double = Physics.dt) -> ShotOutcome? {
         let G = H.gravity, th = H.theme
@@ -54,14 +79,20 @@ public enum Physics {
             any = true
             let vn = b.velocity.x * nx + b.velocity.y * ny + b.velocity.z * nz
             if vn < 0 {
-                let hard = -vn > 2.5, e = hard ? H.conditions.bounce(s) : 0
+                let hard = -vn > 2.5, e = hard ? H.bounce(s) : 0
                 b.velocity.x -= (1 + e) * vn * nx; b.velocity.y -= (1 + e) * vn * ny; b.velocity.z -= (1 + e) * vn * nz
                 if hard {
                     let vn2 = b.velocity.x * nx + b.velocity.y * ny + b.velocity.z * nz
                     let tvx = b.velocity.x - vn2 * nx, tvy = b.velocity.y - vn2 * ny, tvz = b.velocity.z - vn2 * nz
-                    let k = min(0.9, H.conditions.friction(s) * 0.18 + b.spin)
+                    let mu = H.friction(s)
+                    let k = min(0.9, mu * 0.18 + b.spin)
                     b.spin *= 0.35
                     b.velocity.x -= tvx * k; b.velocity.y -= tvy * k; b.velocity.z -= tvz * k
+                    if b.swipe != 0 {
+                        if ny > 0.55 { spinKick(&b, dec: mu * G, f: 1 - k, tvx, tvy, tvz) }
+                        b.swipe = 0
+                    }
+                    b.landed = true
                 }
             }
             if ny > 0.55 { floor = s; fn = Vec3(nx, ny, nz) }
@@ -127,15 +158,18 @@ public enum Physics {
                     b.velocity.x -= 1.3 * vn * nx; b.velocity.z -= 1.3 * vn * nz
                     b.velocity.x *= 0.35; b.velocity.z *= 0.35
                     b.spin = 0
+                    b.swipe = 0
+                    b.landed = true
                     b.pinHits += 1
                 }
             }
         }
         b.airborne = !any
         if let fl = floor {
+            b.landed = true
             let vn = b.velocity.x * fn.x + b.velocity.y * fn.y + b.velocity.z * fn.z
             let tx = b.velocity.x - vn * fn.x, ty = b.velocity.y - vn * fn.y, tz = b.velocity.z - vn * fn.z
-            let tl = hyp(tx, ty, tz), dec = H.conditions.friction(fl) * G * dt
+            let tl = hyp(tx, ty, tz), dec = H.friction(fl) * G * dt
             let k = tl <= dec ? 0 : (tl - dec) / tl
             b.velocity = Vec3(vn * fn.x + tx * k, vn * fn.y + ty * k, vn * fn.z + tz * k)
             b.lie = fl

@@ -106,7 +106,7 @@ final class Leaderboard {
     /// Is this hole of today's course the player's first time through it (so it counts)?
     func counts(date: String, hole: Int) -> Bool { enabled && (counted[date] ?? 0) == hole }
 
-    /// Call when a hole of today's course ends. `hole` is 0-based; `shots` is every [club, power, yaw] hit on it.
+    /// Call when a hole of today's course ends. `hole` is 0-based; `shots` is every [club, power, yaw] hit on it, plus [dir, step] when spin was swiped mid-air.
     func holeFinished(date: String, hole: Int, strokes: Int, shots: [[Double]]) {
         guard counts(date: date, hole: hole), !shots.isEmpty else { return }
         counted[date] = hole + 1
