@@ -123,18 +123,26 @@ struct HUDView: View {
     }
 
     private var windPill: some View {
-        HStack(spacing: 6) {
+        let mph = Game.mph(game.windSpeed)
+        // Calm / breezy / windy at a glance; the stronger it blows, the bigger the arrow and the warmer the pill.
+        let strong = game.windSpeed > 0.3 && mph >= 9
+        return HStack(spacing: 6) {
             if game.windSpeed > 0.3 {
                 Image(systemName: "arrow.up")
-                    .font(.system(size: 13, weight: .black))
+                    .font(.system(size: mph >= 9 ? 17 : mph >= 5 ? 15 : 12, weight: .black))
                     .rotationEffect(.degrees(game.windAngle))
-                Text("\(Game.mph(game.windSpeed)) MPH")
+                Text("\(mph) MPH")
+                Text(mph >= 9 ? "WINDY" : mph >= 5 ? "BREEZY" : "LIGHT")
+                    .font(.system(size: 10, weight: .black, design: .rounded))
+                    .foregroundStyle(Ink.muted)
             } else {
                 Text("NO WIND")
             }
         }
         .font(.system(size: 14, weight: .black, design: .rounded))
-        .frame(width: 112, height: 30)
+        .padding(.horizontal, 12)
+        .frame(minWidth: 112, minHeight: 30)
+        .background(strong ? Ink.yellow : .clear, in: RoundedRectangle(cornerRadius: 15))
         .pill(radius: 15)
     }
 
