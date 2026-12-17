@@ -61,7 +61,10 @@ struct Challenge: Codable, Identifiable, Equatable {
     /// The others still playing (not declined).
     var rivals: [Player] { everyone.filter { !$0.me && !$0.declined } }
     /// "vs Ben", or "vs Ben, Cat and Dee" for a group.
-    var title: String { "vs " + Challenge.names((isGroup ? rivals : everyone.filter { !$0.me }).map(\.name)) }
+    var title: String {
+        let list = (isGroup ? rivals : everyone.filter { !$0.me }).map(\.name)
+        return "vs " + (list.count > 3 ? "\(list.prefix(2).joined(separator: ", ")) and \(list.count - 2) more" : Challenge.names(list))
+    }
     var host: String { everyone.first { $0.host }?.name ?? them.name }
 
     static func names(_ list: [String]) -> String {
@@ -224,7 +227,7 @@ struct ChallengesCard: View {
         return n > 0 ? "\(n) challenge\(n == 1 ? "" : "s") waiting for you" : "Challenge a friend"
     }
     private var subtitle: String {
-        if let c = ch.yourTurn.first { return "\(c.isGroup ? "From \(c.host)" : c.them.name) · \(c.worldName)" }
+        if let c = ch.yourTurn.first { return "\(c.isGroup ? (c.mine ? "Your group" : "From \(c.host)") : c.them.name) · \(c.worldName)" }
         if let c = ch.waiting.first { return c.isGroup ? "Group on \(c.worldName)" : "Waiting on \(c.them.name)" }
         return "Same 9 holes, 24 hours, lowest score wins"
     }
@@ -281,6 +284,8 @@ struct ChallengesView: View {
     }
 
     private func reload() async {
+        // Friends who added me since: without this the page could still say "add a friend first".
+        await lb.refreshFriends()
         await ch.refresh()
         game.creditChallengeWins(ch.list)
         if !ch.yourTurn.isEmpty { Push.shared.ask() }
@@ -425,19 +430,26 @@ struct NewChallengeView: View {
                             pick(th.name, on: world == th.id) { world = th.id }
                         }
                         if let p = Challenges.shared.problem { Text(p).font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted) }
-                        big(sending ? "Sending…" : picked.isEmpty ? "Pick a friend" : picked.count == 1 ? "Challenge \(picked[0].name)" : "Challenge \(picked.count) friends") {
-                            guard !picked.isEmpty, !sending else { return }
-                            sending = true
-                            Task {
-                                sent = await Challenges.shared.create(to: picked, world: world)
-                                if sent != nil { Push.shared.ask() }
-                                sending = false
-                            }
-                        }
-                        .opacity(picked.isEmpty ? 0.5 : 1)
                     }
                 }
                 .padding(16).padding(.bottom, 24)
+            }
+            // The send button stays in reach below the list of worlds.
+            .safeAreaInset(edge: .bottom) {
+                if sent == nil {
+                    big(sending ? "Sending…" : picked.isEmpty ? "Pick a friend" : picked.count == 1 ? "Challenge \(picked[0].name)" : "Challenge \(picked.count) friends") {
+                        guard !picked.isEmpty, !sending else { return }
+                        sending = true
+                        Task {
+                            sent = await Challenges.shared.create(to: picked, world: world)
+                            if sent != nil { Push.shared.ask() }
+                            sending = false
+                        }
+                    }
+                    .opacity(picked.isEmpty ? 0.5 : 1)
+                    .padding(.horizontal, 16).padding(.bottom, 8)
+                    .background(Ink.cream.ignoresSafeArea())
+                }
             }
             .foregroundStyle(Ink.ink)
             .background(Ink.cream.ignoresSafeArea())

@@ -315,7 +315,8 @@ extension ScoreCardView {
     var challengeRows: [(name: String, cards: [Int?])] {
         guard let id = game.challenge?.id, let c = Challenges.shared.challenge(id) else { return [] }
         guard c.players != nil else { return [(c.them.name, c.other.cards)] }
-        return c.rivals.map { ($0.name, $0.cards) }
+        // First names only: the name column is narrow, and a group can have up to 6 rows.
+        return c.rivals.map { (String($0.name.split(separator: " ").first ?? Substring($0.name)), $0.cards) }
     }
 
     func cardButton(_ title: String, icon: String? = nil, fill: Color, action: @escaping () -> Void) -> some View {
