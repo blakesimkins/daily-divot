@@ -58,6 +58,8 @@ public final class Hole: @unchecked Sendable {
     public internal(set) var bands: [Band] = []
     public internal(set) var craters: [Crater] = []
     public internal(set) var decor: [Decor] = []
+    /// Real courses: the mapped ground (fairways, greens, bunkers, woods...) in priority order. Empty for generated holes.
+    public internal(set) var shapes: [RealShape] = []
 
     var phase: [Double] = []
     var freq: [Double] = []
@@ -201,12 +203,27 @@ public final class Hole: @unchecked Sendable {
 
     /// What the ground is made of at (x, z), for terrain worlds.
     public func surface(_ x: Double, _ z: Double) -> Surface {
+        if !shapes.isEmpty { return realSurface(x, z) }
         if hyp(x - cup.x, z - cup.z) < greenRadius { return theme.green }
         for b in bunkers where hyp(x - b.x, z - b.z) < b.r - 0.3 { return theme.bunker ?? theme.rough }
         for c in craters where hyp(x - c.x, z - c.z) < c.r * 0.75 { return theme.bunker ?? theme.rough }
         let d = closestPath(x, z).distance
         if d < fairwayHalfWidth { return theme.fair }
         if d < fairwayHalfWidth + 10 { return theme.rough }
+        return theme.oob
+    }
+
+    /// What the ground is made of on a real course: the top outline at (x, z), or the world's outside ground.
+    func realSurface(_ x: Double, _ z: Double) -> Surface {
+        for s in shapes where s.contains(x, z) {
+            switch s.kind {
+            case .green: return theme.green
+            case .tee, .fairway: return theme.fair
+            case .bunker: return theme.bunker ?? theme.rough
+            case .rock: return .rock
+            case .water, .rough, .woods, .scrub: return theme.rough
+            }
+        }
         return theme.oob
     }
 

@@ -417,7 +417,8 @@ enum WorldBuilder {
                 var key = SurfaceColor.of(s, in: th)
                 // First cut of rough next to the fairway, and a fringe round the green.
                 // (Grass worlds only: on ice, ash or moon dust a green band looks wrong.)
-                let grassy = th.rough == .rough
+                // Real courses draw their own mapped edges, so no made-up first cut or round fringe.
+                let grassy = th.rough == .rough && H.shapes.isEmpty
                 if grassy && s == th.rough && H.closestPath(cx, cz).distance < H.fairwayHalfWidth + 5 { key = SurfaceColor.firstCut }
                 if grassy && s != th.green && hypot(cx - H.cup.x, cz - H.cup.z) < H.greenRadius + 3 && s != (th.bunker ?? th.green) { key = SurfaceColor.fringe }
                 if h < -20 { key = "#1b1530" }
@@ -503,6 +504,23 @@ enum WorldBuilder {
             for (r, c) in runs(pts, closed: closed, keep) {
                 if let e = inkLine(H, r, width: width, closed: c) { g.addChild(e) }
             }
+        }
+        // Real courses: ink round the mapped fairways, greens, tees and bunkers instead of the made-up ones.
+        if !H.shapes.isEmpty {
+            for sh in H.shapes where [.fairway, .green, .tee, .bunker].contains(sh.kind) {
+                let w = sh.kind == .bunker ? 0.45 : 0.55
+                add(sh.pts, closed: true, width: w) { x, z in
+                    !H.ponds.contains { hypot(x - $0.x, z - $0.z) < $0.r + 2 } && !ws.contains { $0.contains(x, z, inset: -0.6) }
+                }
+            }
+            for (i, w) in ws.enumerated() {
+                for (r, c) in runs(w.edge(-0.05), closed: true, { x, z in
+                    !ws.indices.contains { $0 != i && ws[$0].level == w.level && ws[$0].contains(x, z, inset: 0.2) }
+                }) {
+                    if let e = inkLine(H, r, width: 0.8, closed: c, flat: w.level + 0.06) { g.addChild(e) }
+                }
+            }
+            return g
         }
         // Fairway edges, stopping short of the green. Where the path bends, the inside edge would
         // fold over itself (the crossed lines), so points that end up inside the fairway are dropped.
