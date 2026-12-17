@@ -3,6 +3,7 @@
 // shots, replayed here with the game's own physics, and only the replayed score is stored.
 import { replayHole, holeFor, dailyCourse, validShots, challengeCourse, worldExists, worldName, holeOf } from './replay.js';
 import { pushReady, pushTo } from './push.js';
+import { privacyPage } from './privacy.js';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -34,6 +35,7 @@ async function route(req, env, ctx) {
 
   if (m === 'GET' && p.length === 0) return json({ ok: true, game: 'Dimple' });
   if (m === 'GET' && p[0] === 'f' && p.length === 2) return invitePage(db, p[1]);
+  if (m === 'GET' && p[0] === 'privacy' && p.length === 1) return privacyPage();
   if (p[0] !== 'v1') fail(404, 'not found');
 
   if (m === 'POST' && p[1] === 'players' && p.length === 2) {

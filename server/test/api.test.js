@@ -169,3 +169,10 @@ test('friend challenges: same course, replay-checked, won / lost / expired / dec
   assert.equal((await call('GET', '/v1/challenges', null, b.token)).body.challenges.find(x => x.id === ch3.id).status, 'won');
   assert.equal((await call('GET', '/v1/challenges', null, a.token)).body.challenges.find(x => x.id === ch3.id).status, 'lost');
 });
+
+test('privacy policy page is served', async () => {
+  const res = await fetch(BASE + '/privacy');
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('Content-Type'), /text\/html/);
+  assert.match(await res.text(), /Dimple privacy policy/);
+});
