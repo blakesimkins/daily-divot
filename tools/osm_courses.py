@@ -40,7 +40,7 @@ COURSES = [
          holes=["Black Desert %d" % i for i in range(1, 10)], cover_fix={7: 4}),
     # Sand Hollow has two courses mapped (1-9 twice); its Championship back nine has the red cliff holes.
     dict(key="sandswallow", name="Sand Swallow", city="Hurricane", theme="redrock", osm=("relation", 3580189),
-         holes=[str(i) for i in range(10, 19)]),
+         holes=[str(i) for i in range(10, 19)], cover_fix={7: 4}),   # no houses near the played holes: pale rock
 ]
 
 SCALE = 0.75          # real yards -> Dimple yards

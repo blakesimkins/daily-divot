@@ -496,24 +496,45 @@ enum WorldBuilder {
             UIColor(hex: coverColor(k, th)).getRed(&r, green: &g, blue: &b, alpha: &a)
             lut[k] = (UInt8(r * 255), UInt8(g * 255), UInt8(b * 255))
         }
-        // Each cell's colour sits at its centre; pixels between centres blend smoothly (s x s pixels a cell),
-        // so the picture reads as soft patches, not squares.
-        let s = 4, W = cv.nx * s, Hh = cv.nz * s
-        func col(_ i: Int, _ j: Int) -> (UInt8, UInt8, UInt8) {
-            lut[cv.kinds[min(max(j, 0), cv.nz - 1) * cv.nx + min(max(i, 0), cv.nx - 1)]]!
+        // Smooth patches, not squares: each class gets a soft weight field (its share of a blurred 3x3
+        // neighbourhood), read between cell centres bilinearly; a pixel takes the heaviest class, blended with the
+        // runner-up right at the boundary for clean, curved edges.
+        let s = 6, W = cv.nx * s, Hh = cv.nz * s, nk = 8, nx = cv.nx, nz = cv.nz
+        var wgt = [Float](repeating: 0, count: nx * nz * nk)
+        let kern: [Float] = [1, 2, 1, 2, 4, 2, 1, 2, 1]
+        for j in 0..<nz {
+            for i in 0..<nx {
+                for dj in -1...1 {
+                    for di in -1...1 {
+                        let k = Int(cv.kinds[min(max(j + dj, 0), nz - 1) * nx + min(max(i + di, 0), nx - 1)].rawValue)
+                        wgt[(j * nx + i) * nk + k] += kern[(dj + 1) * 3 + di + 1] / 16
+                    }
+                }
+            }
         }
+        let cols = (0..<nk).map { lut[RealCover.Kind(rawValue: UInt8($0))!]! }
         var px = [UInt8](repeating: 255, count: W * Hh * 4)
         for y in 0..<Hh {
-            let fj = (Double(y) + 0.5) / Double(s) - 0.5, j = Int(fj.rounded(.down)), tj = fj - Double(j)
+            let fj = (Double(y) + 0.5) / Double(s) - 0.5
+            let j0 = min(max(Int(fj.rounded(.down)), 0), nz - 1), j1 = min(j0 + 1, nz - 1)
+            let tj = Float(min(max(fj - Double(j0), 0), 1))
             let row = Hh - 1 - y
             for x in 0..<W {
-                let fi = (Double(x) + 0.5) / Double(s) - 0.5, i = Int(fi.rounded(.down)), ti = fi - Double(i)
-                let a = col(i, j), b = col(i + 1, j), c = col(i, j + 1), d = col(i + 1, j + 1)
-                func mix(_ p: UInt8, _ q: UInt8, _ r: UInt8, _ t: UInt8) -> UInt8 {
-                    UInt8(((Double(p) * (1 - ti) + Double(q) * ti) * (1 - tj) + (Double(r) * (1 - ti) + Double(t) * ti) * tj).rounded())
+                let fi = (Double(x) + 0.5) / Double(s) - 0.5
+                let i0 = min(max(Int(fi.rounded(.down)), 0), nx - 1), i1 = min(i0 + 1, nx - 1)
+                let ti = Float(min(max(fi - Double(i0), 0), 1))
+                let a = (j0 * nx + i0) * nk, b = (j0 * nx + i1) * nk, c = (j1 * nx + i0) * nk, d = (j1 * nx + i1) * nk
+                var best = 0, second = 0, wb: Float = -1, ws: Float = -1
+                for k in 0..<nk {
+                    let v = (wgt[a + k] * (1 - ti) + wgt[b + k] * ti) * (1 - tj) + (wgt[c + k] * (1 - ti) + wgt[d + k] * ti) * tj
+                    if v > wb { second = best; ws = wb; best = k; wb = v } else if v > ws { second = k; ws = v }
                 }
-                let o = (row * W + x) * 4
-                px[o] = mix(a.0, b.0, c.0, d.0); px[o + 1] = mix(a.1, b.1, c.1, d.1); px[o + 2] = mix(a.2, b.2, c.2, d.2)
+                // Within a thin band at the boundary, mix towards the runner-up (half and half right on it).
+                let m = ws > 0 ? max(0, 0.5 - (wb - ws) / 0.12) : 0
+                let p = cols[best], q = cols[second], o = (row * W + x) * 4
+                px[o] = UInt8(Float(p.0) * (1 - m) + Float(q.0) * m)
+                px[o + 1] = UInt8(Float(p.1) * (1 - m) + Float(q.1) * m)
+                px[o + 2] = UInt8(Float(p.2) * (1 - m) + Float(q.2) * m)
             }
         }
         guard let prov = CGDataProvider(data: Data(px) as CFData) else { return nil }
