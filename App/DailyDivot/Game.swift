@@ -402,7 +402,8 @@ final class Game {
                 if worldID == "daily" { _ = stats.finishedDaily(course.date) }
                 roundLog.add(RoundRecord(date: course.date, world: worldID, theme: course.theme.id,
                                          strokes: cards.reduce(0, +), par: course.pars.reduce(0, +),
-                                         cards: cards, finished: Date()))
+                                         cards: cards, finished: Date(),
+                                         conditions: hole.conditions.isStandard ? nil : hole.conditions))
                 roundLog.save()
                 Reminders.shared.askAfterFirstRound()
             }

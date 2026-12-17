@@ -314,7 +314,7 @@ extension ScoreCardView {
     /// During a challenge: the opponent's scores, hole by hole, from the server.
     var challengeRows: [(name: String, cards: [Int?])] {
         guard let id = game.challenge?.id, let c = Challenges.shared.challenge(id) else { return [] }
-        return [(String(c.them.name.prefix(8)), c.other.cards)]
+        return [(c.them.name, c.other.cards)]
     }
 
     func cardButton(_ title: String, icon: String? = nil, fill: Color, action: @escaping () -> Void) -> some View {
@@ -344,14 +344,14 @@ struct ScoreGrid: View {
 
     var body: some View {
         let wide = !others.isEmpty
-        Grid(horizontalSpacing: 0, verticalSpacing: 0) {
-            GridRow {
-                cell("#", header: true, minWidth: wide ? 58 : nil)
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                cell("#", header: true, width: wide ? 62 : nil)
                 ForEach(0..<9, id: \.self) { cell("\($0 + 1)", header: true) }
                 if wide { cell("Tot", header: true) }
             }
-            GridRow {
-                cell("Par")
+            HStack(spacing: 0) {
+                cell("Par", width: wide ? 62 : nil)
                 ForEach(0..<9, id: \.self) { cell("\(pars[$0])") }
                 if wide { cell("\(pars.reduce(0, +))") }
             }
@@ -365,14 +365,15 @@ struct ScoreGrid: View {
 
     @ViewBuilder
     private func row(_ name: String, _ cs: [Int?], wide: Bool) -> some View {
-        GridRow {
-            cell(name)
+        HStack(spacing: 0) {
+            cell(name, width: wide ? 62 : nil)
             ForEach(0..<9, id: \.self) { i in
                 if i < cs.count, let n = cs[i] {
                     Text("\(n)")
-                        .padding(.horizontal, 4)
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                        .padding(.horizontal, wide ? 2 : 4)
                         .background(Self.color(n, pars[i]), in: RoundedRectangle(cornerRadius: 6))
-                        .frame(maxWidth: .infinity, minHeight: 28)
+                        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 28)
                         .border(Ink.ink, width: 1)
                 } else {
                     cell("")
@@ -386,12 +387,12 @@ struct ScoreGrid: View {
         }
     }
 
-    private func cell(_ s: String, header: Bool = false, minWidth: CGFloat? = nil) -> some View {
+    private func cell(_ s: String, header: Bool = false, width: CGFloat? = nil) -> some View {
         Text(s)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
-            .padding(.horizontal, minWidth == nil ? 0 : 4)
-            .frame(minWidth: minWidth, maxWidth: .infinity, minHeight: 28)
+            .padding(.horizontal, width == nil ? 0 : 4)
+            .frame(minWidth: width ?? 0, maxWidth: width ?? .infinity, minHeight: 28)
             .background(header ? Color(hex: "#f1e8d6") : .clear)
             .border(Ink.ink, width: 1)
     }

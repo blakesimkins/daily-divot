@@ -432,11 +432,11 @@ struct ChallengeLine: View {
                 let mine = game.cards.count, myPar = game.cards.reduce(0, +) - c.pars.prefix(mine).reduce(0, +)
                 let both = min(mine, c.other.thru) == 0 ? nil : (0..<9).filter { $0 < game.cards.count && c.other.cards[$0] != nil }
                 let lead = both.map { ix in ix.reduce(0) { $0 + c.other.cards[$1]! - game.cards[$1] } }
-                Text(c.other.thru == 0 ? "\(c.them.name) hasn't started"
+                if c.isOpen { Text(c.other.thru == 0 ? "\(c.them.name) hasn't started"
                      : lead == nil || both!.isEmpty ? "You \(Game.fmtPar(myPar)) · \(c.them.name) \(Game.fmtPar(c.other.toPar))"
                      : lead! == 0 ? "All square on the same holes"
                      : lead! > 0 ? "You're \(lead!) up on the same holes" : "\(c.them.name) is \(-lead!) up on the same holes")
-                    .font(.system(size: 15, weight: .heavy, design: .rounded))
+                    .font(.system(size: 15, weight: .heavy, design: .rounded)) }
                 if !c.isOpen { ChallengeResult(c: c) }
             }
         }

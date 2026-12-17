@@ -219,7 +219,7 @@ final class SceneRig {
 
     // MARK: rain
 
-    private static let dropCount = 90
+    private static let dropCount = 260
     private var drops: [(e: ModelEntity, p: SIMD3<Double>)] = []
 
     /// Rain on practice holes set to rain: thin streaks falling round the camera, leaning with the wind.
@@ -227,8 +227,8 @@ final class SceneRig {
         if drops.isEmpty {
             var m = UnlitMaterial(applyPostProcessToneMap: false)
             m.color = .init(tint: UIColor(white: 0.92, alpha: 1))
-            m.blending = .transparent(opacity: .init(floatLiteral: 0.45))
-            let mesh = MeshResource.generateBox(width: 0.05, height: 1.4, depth: 0.05)
+            m.blending = .transparent(opacity: .init(floatLiteral: 0.6))
+            let mesh = MeshResource.generateBox(width: 0.045, height: 2.2, depth: 0.045)
             for _ in 0..<Self.dropCount {
                 let e = ModelEntity(mesh: mesh, materials: [m])
                 e.isEnabled = false
@@ -245,7 +245,7 @@ final class SceneRig {
             d.p.x += H.wind.x * lean * dt; d.p.z += H.wind.z * lean * dt
             let far = hypot(d.p.x - camPos.x, d.p.z - camPos.z) > 34
             if d.p.y < groundY(g, d.p.x, d.p.z) || far {
-                let a = rand() * 2 * .pi, r = 3 + rand() * 28
+                let a = rand() * 2 * .pi, r = 6 + sqrt(rand()) * 24
                 let x = camPos.x + sin(a) * r, z = camPos.z + cos(a) * r
                 d.p = [x, camPos.y + 4 + rand() * 14, z]
             }
