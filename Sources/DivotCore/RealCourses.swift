@@ -15,6 +15,28 @@ public struct RealHole: Sendable {
     /// Real ground heights: "x0,z0,step,nx,nz|" + base64 of little-endian Int16 heights in 1/20 yard, relative
     /// to the tee. Empty where there's no elevation data.
     let heights: String
+    /// Ground cover read from aerial photos, for ground no outline covers: "x0,z0,step,nx,nz|" + base64 of runs
+    /// along x, one byte each: class | (run - 1) << 3. See RealCover.
+    var cover: String = ""
+
+    init(par: Int, realYards: Int, path: [(x: Double, z: Double)], bunkers: [(x: Double, z: Double, r: Double)],
+         ponds: [(x: Double, z: Double, r: Double)], shapes: String, heights: String, cover: String = "") {
+        self.par = par; self.realYards = realYards; self.path = path; self.bunkers = bunkers; self.ponds = ponds
+        self.shapes = shapes; self.heights = heights; self.cover = cover
+    }
+
+    func coverGrid() -> RealCover? {
+        let parts = cover.split(separator: "|")
+        guard parts.count == 2, let data = Data(base64Encoded: String(parts[1])) else { return nil }
+        let h = parts[0].split(separator: ",").compactMap { Double($0) }
+        guard h.count == 5 else { return nil }
+        let nx = Int(h[3]), nz = Int(h[4])
+        var cls: [UInt8] = []
+        cls.reserveCapacity(nx * nz)
+        for b in data { cls += repeatElement(b & 7, count: Int(b >> 3) + 1) }
+        guard cls.count == nx * nz else { return nil }
+        return RealCover(x0: h[0], z0: h[1], step: h[2], nx: nx, nz: nz, kinds: cls.map { RealCover.Kind(rawValue: $0) ?? .none })
+    }
 
     func heightGrid() -> HeightGrid? {
         let parts = heights.split(separator: "|")
@@ -38,12 +60,17 @@ public struct RealHole: Sendable {
                 }
                 continue
             }
-            let pts: [(x: Double, z: Double)] = part.dropFirst().split(separator: " ").compactMap { p in
-                let v = p.split(separator: ",")
-                guard v.count == 2, let x = Double(v[0]), let z = Double(v[1]) else { return nil }
-                return (x, z)
+            let rings: [[(x: Double, z: Double)]] = part.dropFirst().split(separator: "/").map { ring in
+                ring.split(separator: " ").compactMap { p in
+                    let v = p.split(separator: ",")
+                    guard v.count == 2, let x = Double(v[0]), let z = Double(v[1]) else { return nil }
+                    return (x, z)
+                }
             }
-            if c == "T" { trees += pts } else if let k = RealShape.Kind(rawValue: c), pts.count > 2 { out.append(RealShape(kind: k, pts: pts)) }
+            if c == "T" { trees += rings.flatMap { $0 } }
+            else if let k = RealShape.Kind(rawValue: c), let first = rings.first, first.count > 2 {
+                out.append(RealShape(kind: k, rings: rings.filter { $0.count > 2 }))
+            }
         }
         return (out, trees, canopy)
     }
@@ -64,17 +91,37 @@ public struct HeightGrid: Sendable {
     }
 }
 
-/// One outline of real ground (a fairway, green, bunker, wood...), in the hole's frame.
+/// Ground cover from aerial photos on a regular grid in the hole's frame (nearest cell, none outside).
+public struct RealCover: Sendable {
+    public enum Kind: UInt8, Sendable {
+        case none = 0, grass, dryGrass, trees, desert, redDirt, rock, houses
+    }
+    public let x0, z0, step: Double
+    public let nx, nz: Int
+    public let kinds: [Kind]
+
+    public func kind(_ x: Double, _ z: Double) -> Kind {
+        let i = Int(((x - x0) / step).rounded(.down)), j = Int(((z - z0) / step).rounded(.down))
+        guard i >= 0, j >= 0, i < nx, j < nz else { return .none }
+        return kinds[j * nx + i]
+    }
+}
+
+/// One outline of real ground (a fairway, green, bunker, wood...), in the hole's frame. A shape can have
+/// holes in it (a clearing in a wood): its later rings, which show the ground below.
 public struct RealShape: Sendable {
     public enum Kind: Character, Sendable {
         case green = "g", tee = "t", bunker = "b", water = "w", fairway = "f", rough = "r", woods = "x", scrub = "s", rock = "k"
     }
     public let kind: Kind
-    public let pts: [(x: Double, z: Double)]
+    /// The outer ring, then any holes.
+    public let rings: [[(x: Double, z: Double)]]
+    public var pts: [(x: Double, z: Double)] { rings[0] }
     let minX, maxX, minZ, maxZ: Double
 
-    init(kind: Kind, pts: [(x: Double, z: Double)]) {
-        self.kind = kind; self.pts = pts
+    init(kind: Kind, rings: [[(x: Double, z: Double)]]) {
+        self.kind = kind; self.rings = rings
+        let pts = rings[0]
         minX = pts.map(\.x).min()!; maxX = pts.map(\.x).max()!
         minZ = pts.map(\.z).min()!; maxZ = pts.map(\.z).max()!
     }
@@ -82,11 +129,13 @@ public struct RealShape: Sendable {
     public func contains(_ x: Double, _ z: Double) -> Bool {
         if x < minX || x > maxX || z < minZ || z > maxZ { return false }
         var inside = false
-        var j = pts.count - 1
-        for i in 0..<pts.count {
-            let a = pts[i], b = pts[j]
-            if (a.z > z) != (b.z > z) && x < (b.x - a.x) * (z - a.z) / (b.z - a.z) + a.x { inside.toggle() }
-            j = i
+        for pts in rings {
+            var j = pts.count - 1
+            for i in 0..<pts.count {
+                let a = pts[i], b = pts[j]
+                if (a.z > z) != (b.z > z) && x < (b.x - a.x) * (z - a.z) / (b.z - a.z) + a.x { inside.toggle() }
+                j = i
+            }
         }
         return inside
     }
@@ -131,6 +180,7 @@ extension HoleGenerator {
         let parsed = rh.parsedShapes()
         H.shapes = parsed.shapes
         H.dem = rh.heightGrid()
+        H.cover = rh.coverGrid()
         H.bunkers = rh.bunkers.map { Bunker(x: $0.x, z: $0.z, r: $0.r, depth: 1.3) }
         H.ponds = rh.ponds.map { Pond(x: $0.x, z: $0.z, r: $0.r) }
         H.greenBreaks = true

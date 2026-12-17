@@ -473,6 +473,43 @@ enum WorldBuilder {
         }
     }
 
+    /// Colours for the ground seen in aerial photos, softened to sit under the mapped outlines.
+    static func coverColor(_ k: RealCover.Kind, _ th: Theme) -> String {
+        let red = th.id == "redrock"
+        switch k {
+        case .none: return red ? SurfaceColor.of(th.oob, in: th) : "#3f9450"
+        case .grass: return "#5bb05e"
+        case .dryGrass: return red ? "#b5a56c" : "#6f9a52"
+        case .trees: return "#3f8a4a"
+        case .desert: return red ? SurfaceColor.of(th.oob, in: th) : "#c8b98e"
+        case .redDirt: return "#c9774c"
+        case .rock: return "#4a4146"
+        case .houses: return red ? "#cdb9a0" : "#8fa489"
+        }
+    }
+
+    /// The aerial-photo cover as a small picture, one pixel a cell, far end (largest z) in the first row.
+    static func coverImage(_ cv: RealCover, _ th: Theme) -> CGImage? {
+        var lut: [RealCover.Kind: (UInt8, UInt8, UInt8)] = [:]
+        for k in [RealCover.Kind.none, .grass, .dryGrass, .trees, .desert, .redDirt, .rock, .houses] {
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            UIColor(hex: coverColor(k, th)).getRed(&r, green: &g, blue: &b, alpha: &a)
+            lut[k] = (UInt8(r * 255), UInt8(g * 255), UInt8(b * 255))
+        }
+        var px = [UInt8](repeating: 255, count: cv.nx * cv.nz * 4)
+        for j in 0..<cv.nz {
+            let row = cv.nz - 1 - j
+            for i in 0..<cv.nx {
+                let c = lut[cv.kinds[j * cv.nx + i]]!, o = (row * cv.nx + i) * 4
+                px[o] = c.0; px[o + 1] = c.1; px[o + 2] = c.2
+            }
+        }
+        guard let prov = CGDataProvider(data: Data(px) as CFData) else { return nil }
+        return CGImage(width: cv.nx, height: cv.nz, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: cv.nx * 4,
+                       space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+                       provider: prov, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+    }
+
     /// Ground for a real course: the same grid of heights, coloured by a picture of the mapped
     /// ground so edges follow the real outlines instead of the grid's squares.
     static func realTerrain(_ H: Hole, pos: [SIMD3<Float>], grid: Grid, D: (x: Double, z: Double), Rt: (x: Double, z: Double)) -> ModelEntity? {
@@ -491,27 +528,35 @@ enum WorldBuilder {
         // World (x, z) to picture pixels: across the hole (u) to x, along it (v) to y.
         let sx = Double(W) / (2 * U), sy = Double(Hp) / (v1 - v0)
         ctx.concatenate(CGAffineTransform(a: Rt.x * sx, b: D.x * sy, c: Rt.z * sx, d: D.z * sy, tx: U * sx, ty: -v0 * sy))
-        func path(_ pts: [(x: Double, z: Double)]) -> CGPath {
+        // Under the outlines: the ground as the aerial photos show it (grass, desert, rock, houses), one pixel a
+        // cell, smoothed as it's stretched. Its first row is the far end (largest z), as CoreGraphics draws images.
+        if let cv = H.cover, let cimg = coverImage(cv, th) {
+            ctx.interpolationQuality = .high
+            ctx.draw(cimg, in: CGRect(x: cv.x0, y: cv.z0, width: cv.step * Double(cv.nx), height: cv.step * Double(cv.nz)))
+        }
+        func path(_ rings: [[(x: Double, z: Double)]]) -> CGPath {
             let p = CGMutablePath()
-            p.addLines(between: pts.map { CGPoint(x: $0.x, y: $0.z) })
-            p.closeSubpath()
+            for pts in rings {
+                p.addLines(between: pts.map { CGPoint(x: $0.x, y: $0.z) })
+                p.closeSubpath()
+            }
             return p
         }
         // Lowest priority first, so the top outline wins where they overlap (same order as the rules).
         for sh in H.shapes.reversed() {
-            ctx.addPath(path(sh.pts))
+            ctx.addPath(path(sh.rings))
             ctx.setFillColor(UIColor(hex: realColor(sh.kind, th)).cgColor)
-            ctx.fillPath()
+            ctx.fillPath(using: .evenOdd)
             if sh.kind == .fairway {
                 // Mown stripes across the hole every 11 yards, clipped to the fairway.
                 ctx.saveGState()
-                ctx.addPath(path(sh.pts)); ctx.clip()
+                ctx.addPath(path(sh.rings)); ctx.clip(using: .evenOdd)
                 ctx.setFillColor(UIColor(hex: realColor(.fairway, th)).mixed(with: .white, 0.13).cgColor)
                 var v = (v0 / 22).rounded(.down) * 22 + 11
                 while v < v1 {
                     let a = (x: D.x * v + Rt.x * -U, z: D.z * v + Rt.z * -U), b = (x: D.x * v + Rt.x * U, z: D.z * v + Rt.z * U)
                     let c = (x: b.x + D.x * 11, z: b.z + D.z * 11), d = (x: a.x + D.x * 11, z: a.z + D.z * 11)
-                    ctx.addPath(path([a, b, c, d])); ctx.fillPath()
+                    ctx.addPath(path([[a, b, c, d]])); ctx.fillPath()
                     v += 22
                 }
                 ctx.restoreGState()
@@ -618,8 +663,10 @@ enum WorldBuilder {
         if !H.shapes.isEmpty {
             for sh in H.shapes where [.fairway, .green, .tee, .bunker].contains(sh.kind) {
                 let w = sh.kind == .bunker ? 0.45 : 0.55
-                add(sh.pts, closed: true, width: w) { x, z in
-                    !H.ponds.contains { hypot(x - $0.x, z - $0.z) < $0.r + 2 } && !ws.contains { $0.contains(x, z, inset: -0.6) }
+                for ring in sh.rings {
+                    add(ring, closed: true, width: w) { x, z in
+                        !H.ponds.contains { hypot(x - $0.x, z - $0.z) < $0.r + 2 } && !ws.contains { $0.contains(x, z, inset: -0.6) }
+                    }
                 }
             }
             for (i, w) in ws.enumerated() {

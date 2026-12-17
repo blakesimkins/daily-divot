@@ -5,10 +5,13 @@
     python3 tools/osm_courses.py land    # elevation (USGS 3DEP via AWS Terrain Tiles) and trees (Meta/WRI canopy
                                          # height map) into tools/osm/<key>.dem.png/.dem.json and <key>.trees.json
                                          # (needs: pip install rasterio pillow numpy)
+    python3 tools/osm_courses.py photo   # ground cover (grass, trees, desert, rock, houses) read from USDA NAIP aerial
+                                         # photos (USGS National Map) into tools/osm/<key>.cover.png/.cover.json
     python3 tools/osm_courses.py build   # write Sources/DivotCore/RealCourseData.swift and tools/osm/<key>.svg previews
 
 Map data © OpenStreetMap contributors, available under the Open Database License (ODbL).
 Elevation: AWS Terrain Tiles (USGS 3DEP and others, see github.com/tilezen/joerd/blob/master/docs/attribution.md).
+Ground cover: USDA NAIP orthoimagery via the USGS National Map (public domain).
 Trees: High Resolution Canopy Height Maps by WRI and Meta (CC BY 4.0).
 Holes keep their real shape, scaled down to Dimple's shorter shots. Greens, fairway width and hills stay
 Dimple's own; bunkers and water are real, approximated by circles (the game's hazards are circles).
@@ -85,12 +88,19 @@ def fetch():
                 ways.append({"id": e["id"], "tags": tags(tg), "nodes": e["nodes"]})
                 keepn.update(e["nodes"])
             if e["type"] == "relation" and tg.get("type") == "multipolygon" and shape_kind(tg):
-                # Multipolygons (fairways, grass, woods drawn with holes in them): store their outer rings as plain ways.
+                # Multipolygons (fairways, grass, woods drawn with holes in them): each outer ring as a way,
+                # with the inner rings (the holes) that sit inside it.
                 outer = [mm["ref"] for mm in e["members"] if mm["type"] == "way" and mm.get("role") != "inner"]
+                inner = [mm["ref"] for mm in e["members"] if mm["type"] == "way" and mm.get("role") == "inner"]
+                inn = [r for r in rings([W[i]["nodes"] for i in inner if i in W]) if r[0] == r[-1]]
+                pt = lambda i: (nodes[i]["lon"], nodes[i]["lat"])
                 for k, r in enumerate(rings([W[i]["nodes"] for i in outer if i in W])):
                     if r[0] == r[-1]:
-                        ways.append({"id": f"r{e['id']}.{k}", "tags": tags(tg), "nodes": r})
+                        ring = [pt(i) for i in r if i in nodes]
+                        mine = [h for h in inn if h[0] in nodes and inside(pt(h[0]), ring)]
+                        ways.append({"id": f"r{e['id']}.{k}", "tags": tags(tg), "nodes": r, "inner": mine})
                         keepn.update(r)
+                        for h in mine: keepn.update(h)
         pins = [{"lat": n["lat"], "lon": n["lon"]} for n in nodes.values() if n.get("tags", {}).get("golf") == "pin"]
         trees = [[round(n["lat"], 7), round(n["lon"], 7)] for n in nodes.values() if n.get("tags", {}).get("natural") == "tree"]
         out = {"osm": f"{t}/{i}", "fetched": time.strftime("%Y-%m-%d"),
@@ -187,6 +197,89 @@ def land():
             taken.append([round(lat, 7), round(lon, 7), int(a[y, x])])
         json.dump(taken, open(os.path.join(OSM, c["key"] + ".trees.json"), "w"), separators=(",", ":"))
         print(c["key"], "dem", crop.shape, "%.0f-%.0f m" % (crop.min(), crop.max()), "trees", len(taken), "tile", tile)
+
+
+# ---------- ground cover from aerial photos ----------
+
+PHOTO_Z = 17   # ~0.9 m a pixel in Utah
+PHOTO = ("https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/export?"
+         "bbox={a},{b},{c},{d}&bboxSR=3857&imageSR=3857&size={w},{h}&format=jpg&f=image")
+# Cover classes (RealCover in RealCourses.swift): 0 none, 1 grass, 2 dry grass/scrub, 3 trees,
+# 4 desert, 5 red dirt, 6 dark rock, 7 houses and roads.
+COVER_N = 8
+
+
+def cover_classes(a):
+    """Classes for each pixel of an RGB photo, by colour."""
+    import numpy as np
+    a = a.astype(np.float32)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    v = a.max(-1); sat = (v - a.min(-1)) / np.maximum(v, 1)
+    exg = 2 * g - r - b                                   # "excess green": how much greener than grey
+    c = np.full(r.shape, 7, np.uint8)                     # light grey: roofs, roads, concrete
+    c[(r > b + 10) & (r >= g)] = 4                        # tan soil, sand, desert
+    c[(r - g > 30) & (sat > 0.3)] = 5                     # red dirt
+    c[(v < 115) & (exg <= 6)] = 6                         # dark grey: lava rock, shade
+    c[(exg > 6) & (v < 200)] = 2                          # a little green: dry grass, scrub
+    c[(exg > 22) & (v >= 70)] = 1                         # watered grass
+    c[(exg > 6) & (v < 70)] = 3                           # dark green: trees
+    return c
+
+
+def photo():
+    import io
+    import numpy as np
+    from PIL import Image
+    R = 6378137
+
+    def m(x, y):   # global pixel -> Web Mercator metres
+        n = 256 * 2 ** PHOTO_Z
+        return x / n * 2 * math.pi * R - math.pi * R, math.pi * R - y / n * 2 * math.pi * R
+    for c in COURSES:
+        d = json.load(open(os.path.join(OSM, c["key"] + ".json")))
+        s, w, nn, e = course_bounds(d, c["holes"])
+        x0, y1 = merc_px(s, w, PHOTO_Z); x1, y0 = merc_px(nn, e, PHOTO_Z)
+        x0, y0, x1, y1 = int(x0), int(y0), int(x1) + 1, int(y1) + 1
+        W, H = x1 - x0, y1 - y0
+        cls = np.zeros((H, W), np.uint8)
+        C = 2000
+        for oy in range(0, H, C):
+            for ox in range(0, W, C):
+                w_, h_ = min(C, W - ox), min(C, H - oy)
+                a, b = m(x0 + ox, y0 + oy + h_); cc, dd = m(x0 + ox + w_, y0 + oy)
+                url = PHOTO.format(a=a, b=b, c=cc, d=dd, w=w_, h=h_)
+                for i in range(6):
+                    try:
+                        req = urllib.request.Request(url, headers={"User-Agent": "dimple-course-builder/0.1"})
+                        im = Image.open(io.BytesIO(urllib.request.urlopen(req, timeout=120).read())).convert("RGB")
+                        break
+                    except Exception as ex:
+                        print("retry photo", ex, file=sys.stderr); time.sleep(4 * (i + 1))
+                else:
+                    raise SystemExit("photo failed")
+                cls[oy:oy + h_, ox:ox + w_] = cover_classes(np.asarray(im))
+        # Smooth: count each class in 4x4-pixel cells, then over 5x5 cells (about 18 m). Mostly houses and
+        # roads around a cell makes it all neighbourhood; otherwise the commonest class nearby wins.
+        k = 4
+        H2, W2 = H // k, W // k
+        cnt = np.stack([(cls[:H2 * k, :W2 * k] == i).reshape(H2, k, W2, k).sum((1, 3)) for i in range(COVER_N)], -1).astype(np.float32)
+
+        def box(a, r):
+            p = np.pad(a, ((r, r), (r, r), (0, 0)), mode="edge").cumsum(0).cumsum(1)
+            p = np.pad(p, ((1, 0), (1, 0), (0, 0)))
+            n = 2 * r + 1
+            return p[n:, n:] - p[:-n, n:] - p[n:, :-n] + p[:-n, :-n]
+        near = box(cnt, 1)
+        wide = box(cnt, 2)
+        out = near.argmax(-1).astype(np.uint8)
+        f = wide / wide.sum(-1, keepdims=True)
+        # Neighbourhoods are a patchwork (roofs, yards, shade); golf grass and desert are even.
+        out[(f[..., 7] > 0.4) | ((f[..., 7] > 0.1) & (f.max(-1) < 0.6) & (f[..., 3] + f[..., 6] + f[..., 7] > 0.25))] = 7
+        for _ in range(2):   # tidy specks: each cell takes its neighbourhood's commonest class
+            out = box(np.stack([(out == i) for i in range(COVER_N)], -1).astype(np.float32), 1).argmax(-1).astype(np.uint8)
+        Image.fromarray(out).save(os.path.join(OSM, c["key"] + ".cover.png"))
+        json.dump({"z": PHOTO_Z, "px0": x0, "py0": y0, "cell": k}, open(os.path.join(OSM, c["key"] + ".cover.json"), "w"))
+        print(c["key"], "cover", out.shape, np.round(np.bincount(out.ravel(), minlength=COVER_N) / out.size, 2))
 
 
 # ---------- shapes ----------
@@ -377,6 +470,8 @@ def build():
 
         shapes = [(shape_kind(w["tags"]), [P(n) for n in w["nodes"][:-1] if str(n) in N]) for w in ways
                   if shape_kind(w["tags"]) and len(w["nodes"]) > 3 and w["nodes"][0] == w["nodes"][-1]]
+        holes_in = [[[P(n) for n in r[:-1] if str(n) in N] for r in w.get("inner", [])] for w in ways
+                    if shape_kind(w["tags"]) and len(w["nodes"]) > 3 and w["nodes"][0] == w["nodes"][-1]]
         trees = [PL(a, b) for a, b in d.get("trees", [])]
         bunkers = polys(lambda t: t.get("golf") == "bunker")
         waters = polys(lambda t: t.get("golf") in ("water_hazard", "lateral_water_hazard") or t.get("natural") == "water")
@@ -401,6 +496,17 @@ def build():
                 v = lambda a, b: dem_v[b * dem_w + a] / 10
                 return (v(i, j) * (1 - fx) + v(i + 1, j) * fx) * (1 - fy) + (v(i, j + 1) * (1 - fx) + v(i + 1, j + 1) * fx) * fy
             dem = elev
+        cover = None
+        if os.path.exists(os.path.join(OSM, c["key"] + ".cover.png")):
+            from PIL import Image
+            import numpy as np
+            cov = np.asarray(Image.open(os.path.join(OSM, c["key"] + ".cover.png")))
+            cm = json.load(open(os.path.join(OSM, c["key"] + ".cover.json")))
+
+            def cover(lat, lon):
+                x, y = merc_px(lat, lon, cm["z"])
+                i = int((x - cm["px0"]) / cm["cell"]); j = int((y - cm["py0"]) / cm["cell"])
+                return int(cov[j, i]) if 0 <= j < cov.shape[0] and 0 <= i < cov.shape[1] else 0
         canopy = []
         if os.path.exists(os.path.join(OSM, c["key"] + ".trees.json")):
             canopy = [(PL(a, b), h) for a, b, h in json.load(open(os.path.join(OSM, c["key"] + ".trees.json")))]
@@ -479,15 +585,20 @@ def build():
                         gw.append((X, Z, R))
             # The real ground around this hole, clipped to the part Dimple draws.
             enc = []
+            def ring(pts):
+                q = clip([T(p) for p in pts], *win)
+                if len(q) < 3: return None
+                q = simplify_ring(q, 0.7)
+                if len(q) < 3 or abs(sum(q[i-1][0]*q[i][1]-q[i][0]*q[i-1][1] for i in range(len(q)))) < 4: return None
+                return " ".join(f"{n(x)},{n(z)}" for x, z in q)
             for k in KINDS:
-                for kk, pts in shapes:
+                for (kk, pts), hs in zip(shapes, holes_in):
                     if kk != k: continue
-                    q = clip([T(p) for p in pts], *win)
-                    if len(q) < 3: continue
-                    q = simplify_ring(q, 0.7)
-                    if len(q) < 3 or abs(sum(q[i-1][0]*q[i][1]-q[i][0]*q[i-1][1] for i in range(len(q)))) < 4: continue
-                    enc.append(k + " ".join(f"{n(x)},{n(z)}" for x, z in q))
-                if k == "t" and not any(e[0] == "t" and inside((0, 0), [tuple(map(float, v.split(","))) for v in e[1:].split(" ")]) for e in enc):
+                    q = ring(pts)
+                    if not q: continue
+                    # Holes in the outline (a clearing in a wood, say) follow after "/": they show the ground below.
+                    enc.append(k + "/".join([q] + [h for h in map(ring, hs) if h]))
+                if k == "t" and not any(e[0] == "t" and inside((0, 0), [tuple(map(float, v.split(","))) for v in e[1:].split("/")[0].split(" ")]) for e in enc):
                     # The map has no tee box under this tee: paint a small one so the ball doesn't sit on bare ground.
                     enc.append("t" + " ".join(f"{n(x)},{n(z)}" for x, z in [(-5, -4), (5, -4), (5, 5), (-5, 5)]))
             if canopy:
@@ -509,6 +620,24 @@ def build():
                 tp = [T(p) for p in trees]
                 tp = [p for p in tp if win[0] < p[0] < win[2] and win[1] < p[1] < win[3]]
                 if tp: enc.append("T" + " ".join(f"{n(x)},{n(z)}" for x, z in tp))
+            def G(gx, gz):   # game frame -> real yards
+                rx, rz = gx / SCALE, gz / SCALE
+                return (tee[0] + rx * uz + rz * ux, tee[1] - rx * ux + rz * uz)
+            covers = ""
+            if cover:
+                # Ground cover from aerial photos on a 3-yard grid, for the ground no outline covers:
+                # "x0,z0,step,nx,nz|" + base64 of runs along x, one byte each: class | (run - 1) << 3.
+                import base64
+                st = 3.0
+                nx, nz = int((win[2] - win[0]) / st) + 1, int((win[3] - win[1]) / st) + 1
+                vals = [cover(*latlon(G(win[0] + (i + 0.5) * st, win[1] + (j + 0.5) * st))) for j in range(nz) for i in range(nx)]
+                rle = bytearray()
+                k = 0
+                while k < len(vals):
+                    r = 1
+                    while r < 32 and k + r < len(vals) and vals[k + r] == vals[k]: r += 1
+                    rle.append(vals[k] | (r - 1) << 3); k += r
+                covers = f"{n(win[0])},{n(win[1])},{n(st)},{nx},{nz}|" + base64.b64encode(bytes(rle)).decode()
             heights = ""
             if dem:
                 # Real ground heights on a 5-yard grid in the hole's frame, scaled like the distances,
@@ -517,9 +646,6 @@ def build():
                 hx0, hx1, hz0, hz1, st = win[0] - 5, win[2] + 5, win[1] - 5, win[3] + 5, 5.0
                 nx, nz = int((hx1 - hx0) / st) + 2, int((hz1 - hz0) / st) + 2
 
-                def G(gx, gz):   # game frame -> real yards
-                    rx, rz = gx / SCALE, gz / SCALE
-                    return (tee[0] + rx * uz + rz * ux, tee[1] - rx * ux + rz * uz)
                 e0 = dem(*latlon(tee))
                 vals = []
                 for j in range(nz):
@@ -528,7 +654,7 @@ def build():
                         vals.append(max(-32000, min(32000, round((e - e0) / YD * SCALE * 20))))
                 heights = f"{n(hx0)},{n(hz0)},{n(st)},{nx},{nz}|" + base64.b64encode(struct.pack("<%dh" % len(vals), *vals)).decode()
             real_len = sum(math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]) for i in range(1, len(path)))
-            out_holes.append(dict(par=par, real=round(real_len), path=gpath, bunkers=gb, ponds=gw, shapes=";".join(enc), heights=heights))
+            out_holes.append(dict(par=par, real=round(real_len), path=gpath, bunkers=gb, ponds=gw, shapes=";".join(enc), heights=heights, cover=covers))
             svg.append(hole_svg(ref, par, gpath, gb, gw))
         write_svg(c, svg)
         swift.append(course_swift(c, d["osm"], out_holes))
@@ -554,7 +680,8 @@ def course_swift(c, osm, holes):
                   f"                     bunkers: [{b}],\n"
                   f"                     ponds: [{p}],\n"
                   f"                     shapes: \"{h['shapes']}\",\n"
-                  f"                     heights: \"{h['heights']}\")")
+                  f"                     heights: \"{h['heights']}\",\n"
+                  f"                     cover: \"{h['cover']}\")")
     return (f"        RealCourse(id: \"{c['key']}\", name: \"{c['name']}\", city: \"{c['city']}\", theme: \"{c['theme']}\", osm: \"{osm}\", holes: [\n"
             + ",\n".join(hs) + ",\n        ])")
 
@@ -591,4 +718,4 @@ def write_svg(c, holes):
 
 
 if __name__ == "__main__":
-    {"fetch": fetch, "land": land, "build": build}[sys.argv[1] if len(sys.argv) > 1 else "build"]()
+    {"fetch": fetch, "land": land, "photo": photo, "build": build}[sys.argv[1] if len(sys.argv) > 1 else "build"]()

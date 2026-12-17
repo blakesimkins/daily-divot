@@ -62,6 +62,8 @@ public final class Hole: @unchecked Sendable {
     public internal(set) var shapes: [RealShape] = []
     /// Real courses: the real ground's heights. nil means Dimple's own gentle hills.
     public internal(set) var dem: HeightGrid?
+    /// Real courses: what the ground no outline covers looks like from the air. nil means unknown.
+    public internal(set) var cover: RealCover?
     /// Below this height a ball counts as gone (fallen off the world).
     public var lostBelow: Double { (dem?.lowest ?? 0) - 25 }
 
@@ -231,7 +233,12 @@ public final class Hole: @unchecked Sendable {
             case .water, .rough, .woods, .scrub: return theme.rough
             }
         }
-        return theme.oob
+        switch cover?.kind(x, z) ?? .none {
+        case .grass, .trees: return theme.rough
+        case .dryGrass: return theme.id == "redrock" ? theme.oob : theme.rough
+        case .rock: return .rock
+        case .none, .desert, .redDirt, .houses: return theme.oob
+        }
     }
 
     /// Height of the highest box top under (x, z), if any.
