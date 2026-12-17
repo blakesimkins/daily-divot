@@ -39,7 +39,7 @@ public enum Shots {
         let v = launchVelocity(H, ball, club: club, power: power, yaw: 0)
         let sp = hyp(v.x, v.y, v.z)
         if club == .putter {
-            return (Int((sp * sp / (2 * ball.lie.friction * H.gravity)).rounded()), true)
+            return (Int((sp * sp / (2 * H.conditions.friction(ball.lie) * H.gravity)).rounded()), true)
         }
         let a = club.loft * Double.pi / 180
         return (Int((sp * sp * sin(2 * a) / H.gravity).rounded()), false)

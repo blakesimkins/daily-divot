@@ -89,7 +89,12 @@ test('players, friends, verified holes and the leaderboard', async () => {
   console.log('  friends board:', JSON.stringify(fr.rows), 'standing:', JSON.stringify(fr.standing));
 
   const page = await (await fetch(`${BASE}/f/${blake.code}`)).text();
+  assert.match(page, /testflight\.apple\.com\/join\/jFPg9Bgt/);
   assert.match(page, /Blake wants you/);
+  assert.match(await (await fetch(`${BASE}/get`)).text(), /Get Dimple/);
+  const icon = await fetch(`${BASE}/img/icon.png`);
+  assert.equal(icon.headers.get('content-type'), 'image/png');
+  assert.ok((await icon.arrayBuffer()).byteLength > 20000);
 });
 
 // A simple bot for a challenge course: each shot, try every club at a few powers straight at the
@@ -168,4 +173,11 @@ test('friend challenges: same course, replay-checked, won / lost / expired / dec
   assert.equal((await call('PUT', `/v1/challenges/${ch3.id}/holes/1`, { shots: dawdle }, a.token)).status, 410);
   assert.equal((await call('GET', '/v1/challenges', null, b.token)).body.challenges.find(x => x.id === ch3.id).status, 'won');
   assert.equal((await call('GET', '/v1/challenges', null, a.token)).body.challenges.find(x => x.id === ch3.id).status, 'lost');
+});
+
+test('privacy policy page is served', async () => {
+  const res = await fetch(BASE + '/privacy');
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('Content-Type'), /text\/html/);
+  assert.match(await res.text(), /Dimple privacy policy/);
 });

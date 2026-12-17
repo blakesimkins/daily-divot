@@ -13,6 +13,9 @@ struct RoundRecord: Codable, Equatable, Identifiable {
     var par: Int
     var cards: [Int]
     var finished: Date
+    /// Practice conditions other than standard (calm wind, soft greens...). Such rounds are kept
+    /// in the list but never count as a best score. nil = standard (and every older round).
+    var conditions: Conditions? = nil
 
     var id: String { "\(world)-\(date)-\(finished.timeIntervalSince1970)" }
     var toPar: Int { strokes - par }
@@ -30,7 +33,7 @@ struct RoundLog: Codable, Equatable {
 
     /// Lowest score to par, over every round or one world's ("daily" for the day's course).
     func best(world: String? = nil) -> RoundRecord? {
-        rounds.filter { world == nil || $0.world == world }
+        rounds.filter { (world == nil || $0.world == world) && ($0.conditions?.isStandard ?? true) }
             .min { ($0.toPar, $0.finished) < ($1.toPar, $1.finished) }
     }
 

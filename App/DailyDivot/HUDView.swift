@@ -8,6 +8,10 @@ struct HUDView: View {
 
     var body: some View {
         ZStack {
+            // A grey wash over the course when it's raining (practice conditions).
+            if game.conditions.rain {
+                Color(hex: "#3a4a5c").opacity(0.2).ignoresSafeArea().allowsHitTesting(false)
+            }
             if game.phase == .holeCard || game.phase == .finished {
                 Color(hex: "#22163a").opacity(0.28).ignoresSafeArea()
                 ScoreCardView(game: game, showMenu: $showMenu)
@@ -123,18 +127,26 @@ struct HUDView: View {
     }
 
     private var windPill: some View {
-        HStack(spacing: 6) {
+        let mph = Game.mph(game.windSpeed)
+        // Calm / breezy / windy at a glance; the stronger it blows, the bigger the arrow and the warmer the pill.
+        let strong = game.windSpeed > 0.3 && mph >= 9
+        return HStack(spacing: 6) {
             if game.windSpeed > 0.3 {
                 Image(systemName: "arrow.up")
-                    .font(.system(size: 13, weight: .black))
+                    .font(.system(size: mph >= 9 ? 17 : mph >= 5 ? 15 : 12, weight: .black))
                     .rotationEffect(.degrees(game.windAngle))
-                Text("\(Game.mph(game.windSpeed)) MPH")
+                Text("\(mph) MPH")
+                Text(mph >= 9 ? "WINDY" : mph >= 5 ? "BREEZY" : "LIGHT")
+                    .font(.system(size: 10, weight: .black, design: .rounded))
+                    .foregroundStyle(Ink.muted)
             } else {
                 Text("NO WIND")
             }
         }
         .font(.system(size: 14, weight: .black, design: .rounded))
-        .frame(width: 112, height: 30)
+        .padding(.horizontal, 12)
+        .frame(minWidth: 112, minHeight: 30)
+        .background(strong ? Ink.yellow : .clear, in: RoundedRectangle(cornerRadius: 15))
         .pill(radius: 15)
     }
 
@@ -255,7 +267,7 @@ struct ScoreCardView: View {
             if !game.newBadges.isEmpty {
                 NewBadgesRow(badges: game.newBadges)
             }
-            ScoreGrid(cards: game.cards, pars: game.course.pars)
+            ScoreGrid(cards: game.cards, pars: game.course.pars, others: challengeRows)
             if game.worldID == "daily" {
                 StandingLine(date: game.course.date, counted: game.holeCounts)
             }
@@ -274,7 +286,16 @@ struct ScoreCardView: View {
                     if !oneGo {
                         cardButton("Play again", fill: Ink.card) { game.newRound() }
                     }
-                    cardButton("Main menu", icon: "house.fill", fill: Ink.yellow) { showMenu = true }
+                    if game.worldID == "daily" && game.cards.count == 9 {
+                        // Wordle-style: coloured squares for the nine holes, opens the share sheet.
+                        ShareLink(item: ShareText.round(date: game.course.date, course: game.course.theme.name,
+                                                        cards: game.cards, pars: game.course.pars,
+                                                        streak: game.stats.streak, link: Leaderboard.shared.inviteURL)) {
+                            cardLabel("Share", icon: "square.and.arrow.up", fill: Ink.yellow)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    cardButton("Main menu", icon: "house.fill", fill: game.worldID == "daily" ? Ink.card : Ink.yellow) { showMenu = true }
                 }
             } else {
                 cardButton("Hole \(game.cards.count + 1)", fill: Ink.yellow) { game.nextHole() }
@@ -290,59 +311,88 @@ struct ScoreCardView: View {
 }
 
 extension ScoreCardView {
+    /// During a challenge: the opponent's scores, hole by hole, from the server.
+    var challengeRows: [(name: String, cards: [Int?])] {
+        guard let id = game.challenge?.id, let c = Challenges.shared.challenge(id) else { return [] }
+        return [(c.them.name, c.other.cards)]
+    }
+
     func cardButton(_ title: String, icon: String? = nil, fill: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                if let icon { Image(systemName: icon).font(.system(size: 20, weight: .bold)) }
-                Text(title).lineLimit(1).minimumScaleFactor(0.7)
-            }
-            .font(.system(size: 22, weight: .black, design: .rounded))
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, minHeight: 56)
-            .background(fill, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Ink.ink, lineWidth: 3))
+        Button(action: action) { cardLabel(title, icon: icon, fill: fill) }
+            .buttonStyle(.plain)
+    }
+
+    func cardLabel(_ title: String, icon: String? = nil, fill: Color) -> some View {
+        HStack(spacing: 8) {
+            if let icon { Image(systemName: icon).font(.system(size: 20, weight: .bold)) }
+            Text(title).lineLimit(1).minimumScaleFactor(0.7)
         }
-        .buttonStyle(.plain)
+        .font(.system(size: 22, weight: .black, design: .rounded))
+        .foregroundStyle(Ink.ink)
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, minHeight: 56)
+        .background(fill, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Ink.ink, lineWidth: 3))
     }
 }
 
 struct ScoreGrid: View {
     let cards: [Int]
     let pars: [Int]
+    /// Other players on the same holes (a challenge opponent): name and score per hole, nil where not played yet.
+    var others: [(name: String, cards: [Int?])] = []
 
     var body: some View {
-        Grid(horizontalSpacing: 0, verticalSpacing: 0) {
-            GridRow {
-                cell("#", header: true)
+        let wide = !others.isEmpty
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                cell("#", header: true, width: wide ? 62 : nil)
                 ForEach(0..<9, id: \.self) { cell("\($0 + 1)", header: true) }
+                if wide { cell("Tot", header: true) }
             }
-            GridRow {
-                cell("Par")
+            HStack(spacing: 0) {
+                cell("Par", width: wide ? 62 : nil)
                 ForEach(0..<9, id: \.self) { cell("\(pars[$0])") }
+                if wide { cell("\(pars.reduce(0, +))") }
             }
-            GridRow {
-                cell("You")
-                ForEach(0..<9, id: \.self) { i in
-                    if i < cards.count {
-                        Text("\(cards[i])")
-                            .padding(.horizontal, 4)
-                            .background(Self.color(cards[i], pars[i]), in: RoundedRectangle(cornerRadius: 6))
-                            .frame(maxWidth: .infinity, minHeight: 28)
-                            .border(Ink.ink, width: 1)
-                    } else {
-                        cell("")
-                    }
-                }
+            row("You", cards.map { Optional($0) }, wide: wide)
+            ForEach(others.indices, id: \.self) { k in
+                row(others[k].name, others[k].cards, wide: wide)
             }
         }
         .font(.system(size: 14, weight: .black, design: .rounded))
     }
 
-    private func cell(_ s: String, header: Bool = false) -> some View {
+    @ViewBuilder
+    private func row(_ name: String, _ cs: [Int?], wide: Bool) -> some View {
+        HStack(spacing: 0) {
+            cell(name, width: wide ? 62 : nil)
+            ForEach(0..<9, id: \.self) { i in
+                if i < cs.count, let n = cs[i] {
+                    Text("\(n)")
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                        .padding(.horizontal, wide ? 2 : 4)
+                        .background(Self.color(n, pars[i]), in: RoundedRectangle(cornerRadius: 6))
+                        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 28)
+                        .border(Ink.ink, width: 1)
+                } else {
+                    cell("")
+                }
+            }
+            if wide {
+                // Running total against par for the holes played.
+                let played = cs.indices.filter { $0 < pars.count && cs[$0] != nil }
+                cell(played.isEmpty ? "–" : Game.fmtPar(played.reduce(0) { $0 + cs[$1]! - pars[$1] }))
+            }
+        }
+    }
+
+    private func cell(_ s: String, header: Bool = false, width: CGFloat? = nil) -> some View {
         Text(s)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
-            .frame(maxWidth: .infinity, minHeight: 28)
+            .padding(.horizontal, width == nil ? 0 : 4)
+            .frame(minWidth: width ?? 0, maxWidth: width ?? .infinity, minHeight: 28)
             .background(header ? Color(hex: "#f1e8d6") : .clear)
             .border(Ink.ink, width: 1)
     }

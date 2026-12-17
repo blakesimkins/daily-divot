@@ -54,12 +54,12 @@ public enum Physics {
             any = true
             let vn = b.velocity.x * nx + b.velocity.y * ny + b.velocity.z * nz
             if vn < 0 {
-                let hard = -vn > 2.5, e = hard ? s.bounce : 0
+                let hard = -vn > 2.5, e = hard ? H.conditions.bounce(s) : 0
                 b.velocity.x -= (1 + e) * vn * nx; b.velocity.y -= (1 + e) * vn * ny; b.velocity.z -= (1 + e) * vn * nz
                 if hard {
                     let vn2 = b.velocity.x * nx + b.velocity.y * ny + b.velocity.z * nz
                     let tvx = b.velocity.x - vn2 * nx, tvy = b.velocity.y - vn2 * ny, tvz = b.velocity.z - vn2 * nz
-                    let k = min(0.9, s.friction * 0.18 + b.spin)
+                    let k = min(0.9, H.conditions.friction(s) * 0.18 + b.spin)
                     b.spin *= 0.35
                     b.velocity.x -= tvx * k; b.velocity.y -= tvy * k; b.velocity.z -= tvz * k
                 }
@@ -135,7 +135,7 @@ public enum Physics {
         if let fl = floor {
             let vn = b.velocity.x * fn.x + b.velocity.y * fn.y + b.velocity.z * fn.z
             let tx = b.velocity.x - vn * fn.x, ty = b.velocity.y - vn * fn.y, tz = b.velocity.z - vn * fn.z
-            let tl = hyp(tx, ty, tz), dec = fl.friction * G * dt
+            let tl = hyp(tx, ty, tz), dec = H.conditions.friction(fl) * G * dt
             let k = tl <= dec ? 0 : (tl - dec) / tl
             b.velocity = Vec3(vn * fn.x + tx * k, vn * fn.y + ty * k, vn * fn.z + tz * k)
             b.lie = fl

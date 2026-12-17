@@ -54,6 +54,19 @@ final class Game {
     }
     /// Holes, rounds, birdies and eagles so far, for unlocking club looks.
     private(set) var stats = PlayerStats.load()
+    /// Practice conditions (wind, greens, rain), picked on the Courses screen. Never used on the
+    /// daily course or a challenge: those always play standard so everyone's round is the same.
+    var practiceConditions: Conditions = {
+        guard let d = UserDefaults.standard.data(forKey: "dd.conditions"),
+              let c = try? JSONDecoder().decode(Conditions.self, from: d) else { return .standard }
+        return c
+    }() {
+        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(practiceConditions), forKey: "dd.conditions") }
+    }
+    /// The practice conditions this round started with.
+    private var roundConditions: Conditions = .standard
+    /// Conditions on the hole being played.
+    var conditions: Conditions { hole.conditions }
     /// Finished rounds, for the menu's past rounds and best scores.
     private(set) var roundLog: RoundLog = {
         #if DEBUG
@@ -293,7 +306,12 @@ final class Game {
         holeCounts = worldID == "daily" && (!autoplay || Leaderboard.testServer) && Leaderboard.shared.counts(date: course.date, hole: holeIndex)
         shots = []
         puttsThisHole = 0
-        play = HolePlay(hole: course.hole(holeIndex))
+        let h = course.hole(holeIndex)
+        // Conditions are fixed for the whole round: picked when hole 1 starts, so changing them
+        // mid-round can't turn an easy round into a "normal" one.
+        if holeIndex == 0 || cards.isEmpty { roundConditions = practiceConditions }
+        h.apply(worldID == "daily" || worldID == "challenge" ? .standard : roundConditions)
+        play = HolePlay(hole: h)
         trail = []
         ballDraw = play.ball.position
         ballVisible = true
@@ -310,6 +328,7 @@ final class Game {
         holeVersion += 1
         let w = hypot(hole.wind.x, hole.wind.z)
         let windText = w > 0.3 ? " · wind \(Game.mph(w)) mph" : ""
+            + (hole.conditions.rain ? " · rain" : "") + (hole.conditions.greens == .firm ? " · firm greens" : hole.conditions.greens == .soft ? " · soft greens" : "")
         // Real courses also give the real hole's length.
         let len = Int(hole.length.rounded())
         let yards = course.real.map { "\(len) yds (\($0.holes[holeIndex].realYards) real)" } ?? "\(len) yards"
@@ -392,7 +411,8 @@ final class Game {
                 if worldID == "daily" { _ = stats.finishedDaily(course.date) }
                 roundLog.add(RoundRecord(date: course.date, world: worldID, theme: course.theme.id,
                                          strokes: cards.reduce(0, +), par: course.pars.reduce(0, +),
-                                         cards: cards, finished: Date()))
+                                         cards: cards, finished: Date(),
+                                         conditions: hole.conditions.isStandard ? nil : hole.conditions))
                 roundLog.save()
                 Reminders.shared.askAfterFirstRound()
             }

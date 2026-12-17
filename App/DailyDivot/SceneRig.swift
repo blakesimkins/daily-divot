@@ -207,6 +207,99 @@ final class SceneRig {
             root.addChild(b)
             trailBeads.append(b)
         }
+        // Wind streaks: faint white dashes that drift across the view with the wind.
+        let gustMesh = MeshResource.generateBox(width: 2.2, height: 0.07, depth: 0.07)
+        for _ in 0..<Self.gustCount {
+            let e = ModelEntity(mesh: gustMesh, materials: [WorldBuilder.bright(.white)])
+            e.isEnabled = false
+            root.addChild(e)
+            gusts.append((e, .zero, 99, 1))
+        }
+    }
+
+    // MARK: rain
+
+    private static let dropCount = 260
+    private var drops: [(e: ModelEntity, p: SIMD3<Double>)] = []
+
+    /// Rain on practice holes set to rain: thin streaks falling round the camera, leaning with the wind.
+    private func updateRain(_ g: Game, _ H: Hole, dt: Double) {
+        if drops.isEmpty {
+            var m = UnlitMaterial(applyPostProcessToneMap: false)
+            m.color = .init(tint: UIColor(white: 0.92, alpha: 1))
+            m.blending = .transparent(opacity: .init(floatLiteral: 0.6))
+            let mesh = MeshResource.generateBox(width: 0.045, height: 2.2, depth: 0.045)
+            for _ in 0..<Self.dropCount {
+                let e = ModelEntity(mesh: mesh, materials: [m])
+                e.isEnabled = false
+                root.addChild(e)
+                drops.append((e, [0, -999, 0]))
+            }
+        }
+        let on = H.conditions.rain
+        let fall = 38.0, lean = 0.6
+        for i in drops.indices {
+            var d = drops[i]
+            guard on else { d.e.isEnabled = false; drops[i] = d; continue }
+            d.p.y -= fall * dt
+            d.p.x += H.wind.x * lean * dt; d.p.z += H.wind.z * lean * dt
+            let far = hypot(d.p.x - camPos.x, d.p.z - camPos.z) > 34
+            if d.p.y < groundY(g, d.p.x, d.p.z) || far {
+                let a = rand() * 2 * .pi, r = 6 + sqrt(rand()) * 24
+                let x = camPos.x + sin(a) * r, z = camPos.z + cos(a) * r
+                d.p = [x, camPos.y + 4 + rand() * 14, z]
+            }
+            d.e.isEnabled = true
+            d.e.position = f3(d.p.x, d.p.y, d.p.z)
+            drops[i] = d
+        }
+    }
+
+    // MARK: wind you can see
+
+    private static let gustCount = 16
+    private var gusts: [(e: ModelEntity, p: SIMD3<Double>, age: Double, life: Double)] = []
+    private var gustSeed: UInt64 = 0x9E3779B97F4A7C15
+
+    private func rand() -> Double {
+        gustSeed = gustSeed &* 6364136223846793005 &+ 1442695040888963407
+        return Double(gustSeed >> 11) / Double(1 << 53)
+    }
+
+    /// Streaks blow past around where you're looking: more, longer and faster the stronger the wind.
+    /// Drawing only: the wind itself (DivotCore Hole.wind) is unchanged.
+    private func updateGusts(_ g: Game, _ H: Hole, ball b: Vec3, dt: Double) {
+        let s = hypot(H.wind.x, H.wind.z)
+        let show = s > 0.3 && (g.phase == .aiming || g.phase == .flying)
+        let active = show ? min(Self.gustCount, 3 + Int(s * 3.5)) : 0
+        guard s > 0.3 else { gusts.forEach { $0.e.isEnabled = false }; return }
+        let wx = H.wind.x / s, wz = H.wind.z / s
+        // Centre: a little past the ball, towards where the camera looks.
+        let fx = b.x - camPos.x, fz = b.z - camPos.z, fl = max(1e-6, hypot(fx, fz))
+        let cx = b.x + fx / fl * 14, cz = b.z + fz / fl * 14
+        let speed = 7 + s * 5
+        let yaw = Float(atan2(wx, wz) - .pi / 2)
+        for i in gusts.indices {
+            var q = gusts[i]
+            q.age += dt
+            if q.age > q.life {
+                guard i < active else { q.e.isEnabled = false; gusts[i] = q; continue }
+                // Respawn on the upwind side so it drifts across the view.
+                let side = (rand() - 0.5) * 36, back = -14 + rand() * 18
+                let x = cx + wx * back - wz * side, z = cz + wz * back + wx * side
+                q.p = [x, groundY(g, x, z) + 1.5 + rand() * 6, z]
+                q.age = 0
+                q.life = 1.1 + rand() * 0.9
+            }
+            q.p.x += wx * speed * dt; q.p.z += wz * speed * dt
+            let fade = sin(Double.pi * min(1, q.age / q.life))
+            q.e.isEnabled = true
+            q.e.position = f3(q.p.x, q.p.y, q.p.z)
+            q.e.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0])
+            q.e.scale = [Float(0.6 + min(1.6, s * 0.35)), 1, 1]
+            q.e.components.set(OpacityComponent(opacity: Float(0.5 * fade)))
+            gusts[i] = q
+        }
     }
 
     // MARK: per frame
@@ -387,6 +480,8 @@ final class SceneRig {
         }
 
         fadeProps(g, ball: b, dt: dt)
+        updateGusts(g, H, ball: b, dt: dt)
+        updateRain(g, H, dt: dt)
         hideShellsAroundCamera()
 
         // Flag pops up when the ball is close, like a caddie pulling the pin.
@@ -408,7 +503,10 @@ final class SceneRig {
             pole.scale.y = Float(max(0.01, e))
             pole.position.y = Float(H.cup.y + 4.5 * e)
             flag.position.y = Float(H.cup.y + 9 * e)
-            flag.scale.x = Float(1 + 0.08 * sin(g.time * 7))
+            // Flag shows the wind: limp when calm, stretched out and flapping fast when it blows.
+            let ws = min(1, hypot(H.wind.x, H.wind.z) / 3.5)
+            flag.scale.x = Float((0.7 + 0.35 * ws) * (1 + (0.03 + 0.09 * ws) * sin(g.time * (4 + 10 * ws))))
+            flag.scale.y = Float(0.85 + 0.15 * ws)
             // A quick shake after the ball clanks off the pole.
             g.pinWobble = max(0, g.pinWobble - dt * 1.4)
             let shake = Float(g.pinWobble * g.pinWobble * sin(g.time * 38) * 0.12)
