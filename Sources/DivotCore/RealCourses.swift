@@ -12,11 +12,32 @@ public struct RealHole: Sendable {
     /// The real ground around the hole: "<kind letter><x,z x,z ...>" outlines joined by ";", in priority order,
     /// plus "T<x,z ...>" for mapped single trees. See RealShape.Kind.
     let shapes: String
+    /// Real ground heights: "x0,z0,step,nx,nz|" + base64 of little-endian Int16 heights in 1/20 yard, relative
+    /// to the tee. Empty where there's no elevation data.
+    let heights: String
 
-    func parsedShapes() -> (shapes: [RealShape], trees: [(x: Double, z: Double)]) {
-        var out: [RealShape] = [], trees: [(x: Double, z: Double)] = []
+    func heightGrid() -> HeightGrid? {
+        let parts = heights.split(separator: "|")
+        guard parts.count == 2, let data = Data(base64Encoded: String(parts[1])) else { return nil }
+        let h = parts[0].split(separator: ",").compactMap { Double($0) }
+        guard h.count == 5 else { return nil }
+        let values: [Double] = data.withUnsafeBytes { raw in
+            (0..<(data.count / 2)).map { Double(Int16(littleEndian: raw.loadUnaligned(fromByteOffset: $0 * 2, as: Int16.self))) / 20 }
+        }
+        return HeightGrid(x0: h[0], z0: h[1], step: h[2], nx: Int(h[3]), nz: Int(h[4]), values: values)
+    }
+
+    func parsedShapes() -> (shapes: [RealShape], trees: [(x: Double, z: Double)], canopy: [(x: Double, z: Double, h: Double)]) {
+        var out: [RealShape] = [], trees: [(x: Double, z: Double)] = [], canopy: [(x: Double, z: Double, h: Double)] = []
         for part in shapes.split(separator: ";") {
             guard let c = part.first else { continue }
+            if c == "U" {
+                for p in part.dropFirst().split(separator: " ") {
+                    let v = p.split(separator: ",").compactMap { Double($0) }
+                    if v.count == 3 { canopy.append((v[0], v[1], v[2])) }
+                }
+                continue
+            }
             let pts: [(x: Double, z: Double)] = part.dropFirst().split(separator: " ").compactMap { p in
                 let v = p.split(separator: ",")
                 guard v.count == 2, let x = Double(v[0]), let z = Double(v[1]) else { return nil }
@@ -24,7 +45,22 @@ public struct RealHole: Sendable {
             }
             if c == "T" { trees += pts } else if let k = RealShape.Kind(rawValue: c), pts.count > 2 { out.append(RealShape(kind: k, pts: pts)) }
         }
-        return (out, trees)
+        return (out, trees, canopy)
+    }
+}
+
+/// Real ground heights on a regular grid in the hole's frame (bilinear between points, clamped at the edges).
+public struct HeightGrid: Sendable {
+    let x0, z0, step: Double
+    let nx, nz: Int
+    let values: [Double]
+    public var lowest: Double { values.min() ?? 0 }
+
+    public func height(_ x: Double, _ z: Double) -> Double {
+        let fx = clamp((x - x0) / step, 0, Double(nx - 1) - 0.001), fz = clamp((z - z0) / step, 0, Double(nz - 1) - 0.001)
+        let i = Int(fx), j = Int(fz), tx = fx - Double(i), tz = fz - Double(j)
+        let a = values[j * nx + i], b = values[j * nx + i + 1], c = values[(j + 1) * nx + i], d = values[(j + 1) * nx + i + 1]
+        return (a * (1 - tx) + b * tx) * (1 - tz) + (c * (1 - tx) + d * tx) * tz
     }
 }
 
@@ -91,6 +127,7 @@ extension HoleGenerator {
         H.wind = (sin(wa) * ws, cos(wa) * ws)
         let parsed = rh.parsedShapes()
         H.shapes = parsed.shapes
+        H.dem = rh.heightGrid()
         H.bunkers = rh.bunkers.map { Bunker(x: $0.x, z: $0.z, r: $0.r, depth: 1.3) }
         H.ponds = rh.ponds.map { Pond(x: $0.x, z: $0.z, r: $0.r) }
         H.greenBreaks = true
@@ -100,7 +137,7 @@ extension HoleGenerator {
         H.joinPonds()
         H.cup.y = H.height(H.cup.x, H.cup.z)
         H.tee.y = H.height(0, 0)
-        placeTrees(H, mapped: parsed.trees, &r)
+        placeTrees(H, mapped: parsed.trees, canopy: parsed.canopy, &r)
         _ = len
         return H
     }
@@ -109,7 +146,7 @@ extension HoleGenerator {
 extension HoleGenerator {
     /// Trees only where the map has them: single mapped trees, woods filled in, and a sprinkle of bushes in scrub.
     /// Nothing on fairways, greens, tees, bunkers or water, and the tee and green stay clear.
-    static func placeTrees(_ H: Hole, mapped: [(x: Double, z: Double)], _ r: inout SeededRandom) {
+    static func placeTrees(_ H: Hole, mapped: [(x: Double, z: Double)], canopy: [(x: Double, z: Double, h: Double)], _ r: inout SeededRandom) {
         func open(_ x: Double, _ z: Double) -> Bool {
             if hyp(x, z) < 10 || hyp(x - H.cup.x, z - H.cup.z) < H.greenRadius + 4 { return false }
             if H.ponds.contains(where: { hyp(x - $0.x, z - $0.z) < $0.r + 3 }) { return false }
@@ -125,6 +162,11 @@ extension HoleGenerator {
             let y = H.height(x, z)
             H.cylinders.append(Cylinder(x: x, z: z, r: 0.7 * s, y0: y - 1, y1: y + 5 * s, surface: .wood))
             H.decor.append(Decor(kind: H.theme.props == .pine ? "pine" : "tree", x: x, y: y, z: z, scale: s))
+        }
+        // Real tree tops from the canopy map, sized by their height (4 m is a small tree, 20 m a big one).
+        if !canopy.isEmpty {
+            for t in canopy where open(t.x, t.z) { tree(t.x, t.z, clamp(0.45 + (t.h - 4) * 0.06, 0.45, 1.5)) }
+            return
         }
         for p in mapped where open(p.x, p.z) { tree(p.x, p.z, 0.8 + r.next() * 0.6) }
         for s in H.shapes where s.kind == .woods || s.kind == .scrub {

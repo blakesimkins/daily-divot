@@ -60,6 +60,10 @@ public final class Hole: @unchecked Sendable {
     public internal(set) var decor: [Decor] = []
     /// Real courses: the mapped ground (fairways, greens, bunkers, woods...) in priority order. Empty for generated holes.
     public internal(set) var shapes: [RealShape] = []
+    /// Real courses: the real ground's heights. nil means Dimple's own gentle hills.
+    public internal(set) var dem: HeightGrid?
+    /// Below this height a ball counts as gone (fallen off the world).
+    public var lostBelow: Double { (dem?.lowest ?? 0) - 25 }
 
     var phase: [Double] = []
     var freq: [Double] = []
@@ -143,6 +147,7 @@ public final class Hole: @unchecked Sendable {
 
     func baseHeight(_ x: Double, _ z: Double) -> Double {
         if theme.kind == .platform { return theme.floorY! }
+        if let dem { return dem.height(x, z) }
         if theme.amplitude == 0 { return 0 }
         let f = freq, p = phase
         let v = theme.amplitude * (sin(x * f[0] + p[0]) * cos(z * f[1] + p[1]) + 0.45 * sin((x + z) * f[2] + p[2]) + 0.3 * cos((x - z) * f[1] * 0.7 + p[3]))
