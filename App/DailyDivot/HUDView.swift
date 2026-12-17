@@ -220,7 +220,7 @@ struct ScoreCardView: View {
         let total = game.cards.reduce(0, +)
         VStack(alignment: .leading, spacing: 10) {
             if finished {
-                Text("\(game.course.theme.name) · \(game.challenge.map { "challenge vs \($0.them.name)" } ?? (game.holeCounts ? "today's round" : "practice"))").font(.system(size: 14, weight: .black, design: .rounded)).foregroundStyle(Ink.muted)
+                Text("\(game.course.real?.name ?? game.course.theme.name) · \(game.challenge.map { "challenge vs \($0.them.name)" } ?? (game.holeCounts ? "today's round" : "practice"))").font(.system(size: 14, weight: .black, design: .rounded)).foregroundStyle(Ink.muted)
                 Text("Round complete").font(.system(size: 30, weight: .black, design: .rounded))
                 HStack(alignment: .lastTextBaseline, spacing: 14) {
                     Text(game.toParText).font(.system(size: 56, weight: .black, design: .rounded))

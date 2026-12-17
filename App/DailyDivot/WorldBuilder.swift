@@ -12,6 +12,8 @@ enum SurfaceColor {
         .metal: "#b4bccc", .rug: "#6fd0a8", .floor: "#b77a4b", .oob: "#4caa5c",
     ]
     static func of(_ s: Surface) -> String { hex[s] ?? "#78db6a" }
+    /// The world's own tint, where it has one: Red Rock's desert is red sand, not moon dust.
+    static func of(_ s: Surface, in th: Theme) -> String { th.id == "redrock" && s == .dust ? "#e0a070" : of(s) }
     /// The chosen look (cartoon + clay blend): outline ink and the extra grass tones.
     static let ink = "#2b2541"
     static let firstCut = "#62c066"
@@ -211,7 +213,7 @@ enum WorldBuilder {
         if th.kind == .terrain {
             if let ground = terrain(H, D: D, Rt: Rt) { world.addChild(ground) }
             let baseY: Double = th.sea != nil ? th.sea! - 4 : (th.id == "house" ? -0.8 : -6)
-            let baseColor = th.sea != nil ? "#e8c98a" : (th.id == "house" ? "#b77a4b" : SurfaceColor.of(th.oob))
+            let baseColor = th.sea != nil ? "#e8c98a" : (th.id == "house" ? "#b77a4b" : SurfaceColor.of(th.oob, in: th))
             let base = ModelEntity(mesh: .generatePlane(width: 4000, depth: 4000), materials: [matte(baseColor)])
             world.addChild(at(base, 0, baseY, 0))
         } else {
@@ -412,7 +414,7 @@ enum WorldBuilder {
                 let h = Double(pa.y + pb.y + pc.y + pd.y) / 4
                 let v = v0 + (v1 - v0) * (Double(j) + 0.5) / Double(nv)
                 let s = H.surface(cx, cz)
-                var key = SurfaceColor.of(s)
+                var key = SurfaceColor.of(s, in: th)
                 // First cut of rough next to the fairway, and a fringe round the green.
                 // (Grass worlds only: on ice, ash or moon dust a green band looks wrong.)
                 let grassy = th.rough == .rough
@@ -681,6 +683,19 @@ enum WorldBuilder {
                 let s = 60 + r.next() * 80
                 world.addChild(at(sphere(s, th.farColor), x, -s * 0.55 - (th.sea != nil ? 8 : 0), z))
             }
+        case "wasatch":
+            // The Wasatch: big peaks with snow on top.
+            ring(14) { x, z, r in
+                let h = 160 + r.next() * 180
+                world.addChild(at(cone(h * 0.75, h, th.farColor), x, h / 2 - 10, z))
+                world.addChild(at(cone(h * 0.75 * 0.26, h * 0.26, "#f4f7fb"), x, h - 10 - h * 0.13 + 0.5, z))
+            }
+        case "redrock":
+            // Red mesas and buttes.
+            ring(16) { x, z, r in
+                let w = 60 + r.next() * 120, h = 40 + r.next() * 90
+                world.addChild(at(box(w, h, w * (0.5 + r.next() * 0.6), r.next() < 0.5 ? th.farColor : "#a8452e"), x, h / 2 - 8, z))
+            }
         case "glacier", "lava":
             ring(14) { x, z, r in
                 let h = 120 + r.next() * 160
@@ -699,7 +714,7 @@ enum WorldBuilder {
         default:
             break
         }
-        if ["links", "glacier", "cove", "city"].contains(th.id) {
+        if ["links", "glacier", "cove", "city", "wasatch", "redrock"].contains(th.id) {
             for _ in 0..<12 {
                 let cloud = Entity()
                 for k in 0..<4 {

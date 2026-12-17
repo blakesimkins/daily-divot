@@ -310,7 +310,9 @@ final class Game {
         holeVersion += 1
         let w = hypot(hole.wind.x, hole.wind.z)
         let windText = w > 0.3 ? " · wind \(Game.mph(w)) mph" : ""
-        showToast("Hole \(holeIndex + 1)", "Par \(hole.par) · \(Int(hole.length.rounded())) yards" + windText)
+        // Real courses also give the real hole's length.
+        let real = course.real.map { " (\($0.holes[holeIndex].realYards) real)" } ?? ""
+        showToast("Hole \(holeIndex + 1)", "Par \(hole.par) · \(Int(hole.length.rounded())) yards" + real + windText)
     }
 
     func nextHole() {
@@ -326,6 +328,7 @@ final class Game {
         let args = ProcessInfo.processInfo.arguments
         if let i = args.firstIndex(of: "-date"), i + 1 < args.count { today = args[i + 1] }
         #endif
+        if let rc = RealCourses.byID(world) { return Course(real: rc, date: today) }
         if world != "daily", let th = Themes.byID(world) {
             return Course(date: today, seed: divotHash(world + ":" + today), theme: th)
         }
