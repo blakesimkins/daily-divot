@@ -1,6 +1,6 @@
 // The privacy policy, served at /privacy (linked from TestFlight and, later, the App Store listing).
 // Keep it in step with what the app and this server really store (see schema.sql).
-export const CONTACT_EMAIL = 'REPLACE_WITH_CONTACT_EMAIL';
+export const CONTACT_EMAIL = 'blakesimkins@gmail.com';
 const UPDATED = 'December 17, 2026';
 
 export function privacyPage() {
