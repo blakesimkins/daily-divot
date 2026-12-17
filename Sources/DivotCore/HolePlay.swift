@@ -143,7 +143,7 @@ public struct ShotInput: Codable, Equatable, Sendable {
         if a.count >= 5 { spinDir = Int(a[3]); spinStep = Int(a[4]) }
     }
 
-    var swipe: (dir: Int, step: Int)? { spinDir.flatMap { d in spinStep.map { (d, $0) } } }
+    public var swipe: (dir: Int, step: Int)? { spinDir.flatMap { d in spinStep.map { (d, $0) } } }
 }
 
 public enum Replay {
