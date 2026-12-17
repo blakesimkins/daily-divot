@@ -89,6 +89,7 @@ test('players, friends, verified holes and the leaderboard', async () => {
   console.log('  friends board:', JSON.stringify(fr.rows), 'standing:', JSON.stringify(fr.standing));
 
   const page = await (await fetch(`${BASE}/f/${blake.code}`)).text();
+  assert.match(page, /testflight\.apple\.com\/join\/jFPg9Bgt/);
   assert.match(page, /Blake wants you/);
 });
 

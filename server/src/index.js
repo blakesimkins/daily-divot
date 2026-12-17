@@ -437,6 +437,9 @@ async function challengeTimers(db, env) {
 
 // ---------- invite page ----------
 
+// Public TestFlight link (beta testers join here until Dimple is on the App Store).
+const TESTFLIGHT = 'https://testflight.apple.com/join/jFPg9Bgt';
+
 async function invitePage(db, rawCode) {
   const code = String(rawCode).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
   const f = await db.prepare('SELECT name FROM players WHERE code = ?').bind(code).first();
@@ -447,10 +450,13 @@ async function invitePage(db, rawCode) {
 <style>body{font-family:-apple-system,system-ui,sans-serif;background:#bfe8ff;color:#22163a;margin:0;display:grid;place-items:center;min-height:100vh;text-align:center}
 main{background:#fff;border-radius:24px;padding:32px 24px;margin:16px;max-width:360px;box-shadow:0 6px 0 #22163a}
 h1{font-size:24px;margin:0 0 8px}.code{font-size:40px;font-weight:800;letter-spacing:6px;margin:16px 0}
-a.btn{display:block;background:#ff4d6d;color:#fff;font-weight:800;text-decoration:none;padding:16px;border-radius:16px;margin-top:16px}</style></head>
+a.btn{display:block;background:#ff4d6d;color:#fff;font-weight:800;text-decoration:none;padding:16px;border-radius:16px;margin-top:16px}
+a.btn.get{background:#ffd23f;color:#22163a;border:3px solid #22163a}.small{font-size:14px;color:#6d5f86}</style></head>
 <body><main><h1>${who} wants you on their Dimple leaderboard</h1>
 <p>A new nine-hole course every day. Same course for everyone.</p>
-${f ? `<div class="code">${esc(code)}</div><a class="btn" href="dailydivot://friend/${esc(code)}">Open in Dimple</a><p>Or open the app, tap the leaderboard, then Add friend and type the code.</p>` : '<p>That invite code was not found.</p>'}
+${f ? `<div class="code">${esc(code)}</div><a class="btn" href="dailydivot://friend/${esc(code)}">I have Dimple: add ${who}</a>
+<a class="btn get" href="${TESTFLIGHT}">Get Dimple</a>
+<p class="small">New here? Tap Get Dimple, install it through Apple's TestFlight app, then come back to this page and tap the first button. Or type the code under Add friend in the app.</p>` : `<p>That invite code was not found.</p><a class="btn get" href="${TESTFLIGHT}">Get Dimple</a>`}
 </main></body></html>`;
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', ...cors() } });
 }
