@@ -63,6 +63,8 @@ final class Game {
     }() {
         didSet { UserDefaults.standard.set(try? JSONEncoder().encode(practiceConditions), forKey: "dd.conditions") }
     }
+    /// The practice conditions this round started with.
+    private var roundConditions: Conditions = .standard
     /// Conditions on the hole being played.
     var conditions: Conditions { hole.conditions }
     /// Finished rounds, for the menu's past rounds and best scores.
@@ -305,7 +307,10 @@ final class Game {
         shots = []
         puttsThisHole = 0
         let h = course.hole(holeIndex)
-        h.apply(worldID == "daily" || worldID == "challenge" ? .standard : practiceConditions)
+        // Conditions are fixed for the whole round: picked when hole 1 starts, so changing them
+        // mid-round can't turn an easy round into a "normal" one.
+        if holeIndex == 0 || cards.isEmpty { roundConditions = practiceConditions }
+        h.apply(worldID == "daily" || worldID == "challenge" ? .standard : roundConditions)
         play = HolePlay(hole: h)
         trail = []
         ballDraw = play.ball.position
