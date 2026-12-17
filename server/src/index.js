@@ -34,7 +34,16 @@ async function route(req, env, ctx) {
   const m = req.method;
   const db = env.DB;
 
-  if (m === 'GET' && p.length === 0) return json({ ok: true, game: 'Dimple' });
+  // www.dailydimple.com -> dailydimple.com, so links always show one address.
+  if (url.hostname === 'www.dailydimple.com') {
+    url.hostname = 'dailydimple.com';
+    return Response.redirect(url.toString(), 301);
+  }
+  // The home page: browsers get the Dimple page (same as /get), anything else the old health check.
+  if (m === 'GET' && p.length === 0) {
+    if ((req.headers.get('accept') || '').includes('text/html')) return invitePage(db, '', url.origin);
+    return json({ ok: true, game: 'Dimple' });
+  }
   if (m === 'GET' && p[0] === 'f' && p.length === 2) return invitePage(db, p[1], url.origin);
   if (m === 'GET' && p[0] === 'privacy' && p.length === 1) return privacyPage();
   if (m === 'GET' && p[0] === 'img' && p.length === 2) return image(p[1]);

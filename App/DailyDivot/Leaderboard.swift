@@ -55,7 +55,10 @@ final class Leaderboard {
     private(set) var lastError: String?
 
     var enabled: Bool { Leaderboard.server != nil }
-    var inviteURL: URL? { player.flatMap { p in Leaderboard.server?.appendingPathComponent("f/\(p.code)") } }
+    /// Invite links use Dimple's own web address (the same Worker as `server`, on dailydimple.com).
+    /// A test server from `-leaderboard` keeps its own address.
+    static let webSite: URL? = testServer ? server : URL(string: "https://dailydimple.com")
+    var inviteURL: URL? { player.flatMap { p in Leaderboard.webSite?.appendingPathComponent("f/\(p.code)") } }
 
     // Finished holes waiting to be posted.
     private struct Pending: Codable { var date: String; var hole: Int; var strokes: Int; var shots: [[Double]] }

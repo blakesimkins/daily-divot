@@ -4,6 +4,13 @@
   "main": "src/index.js",
   "compatibility_date": "2026-12-01",
   "observability": { "enabled": true },
+  // dailydimple.com (bought on Blake's Cloudflare account 2026-12-16) serves the same Worker. The old
+  // workers.dev address stays on, because builds already on phones talk to it.
+  "workers_dev": true,
+  "routes": [
+    { "pattern": "dailydimple.com", "custom_domain": true },
+    { "pattern": "www.dailydimple.com", "custom_domain": true }
+  ],
   // Push notifications (src/push.js). The key itself is a secret: npx wrangler secret put APNS_KEY / APNS_KEY_ID
   "vars": { "APNS_TEAM_ID": "CBD7REQZX5", "APNS_TOPIC": "com.blakesimkins.dailydivot" },
   "triggers": { "crons": ["*/30 * * * *"] },
