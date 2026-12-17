@@ -31,6 +31,9 @@ struct MenuView: View {
                     SectionHead(title: "Courses") { CoursesView(game: game, onPlay: { dismiss() }) }
                     coursesStrip
 
+                    SectionHead(title: "Real Utah courses") { CoursesView(game: game, onPlay: { dismiss() }) }
+                    realCoursesStrip
+
                     SectionHead(title: "Past rounds") { RoundsView(game: game) }
                     PastRoundsList(rounds: Array(game.roundLog.rounds.prefix(3)))
                         .padding(.horizontal, 16)
@@ -231,6 +234,20 @@ struct MenuView: View {
                 ForEach(Themes.all, id: \.id) { th in
                     Button { game.playWorld(th.id); dismiss() } label: {
                         CourseTile(theme: th, best: game.roundLog.best(world: th.id), playing: game.worldID == th.id)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 16).padding(.bottom, 6).padding(.top, 2)
+        }
+    }
+
+    private var realCoursesStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 12) {
+                ForEach(RealCourses.all) { rc in
+                    Button { game.playWorld(rc.id); dismiss() } label: {
+                        CourseTile(theme: rc.themeValue, best: game.roundLog.best(world: rc.id), playing: game.worldID == rc.id, name: rc.name)
                     }
                     .buttonStyle(.plain)
                 }

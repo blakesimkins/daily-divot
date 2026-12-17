@@ -174,7 +174,7 @@ struct ToastView: View {
     var body: some View {
         VStack(spacing: 2) {
             Text(toast.title).outlined(size: 52)
-            if !toast.subtitle.isEmpty { Text(toast.subtitle).outlined(size: 20, stroke: 2.5) }
+            if !toast.subtitle.isEmpty { Text(toast.subtitle).outlined(size: 20, stroke: 2.5).lineLimit(1).minimumScaleFactor(0.7) }
         }
         .multilineTextAlignment(.center)
     }
@@ -232,7 +232,7 @@ struct ScoreCardView: View {
         let total = game.cards.reduce(0, +)
         VStack(alignment: .leading, spacing: 10) {
             if finished {
-                Text("\(game.course.theme.name) · \(game.challenge.map { "challenge vs \($0.them.name)" } ?? (game.holeCounts ? "today's round" : "practice"))").font(.system(size: 14, weight: .black, design: .rounded)).foregroundStyle(Ink.muted)
+                Text("\(game.course.real?.name ?? game.course.theme.name) · \(game.challenge.map { "challenge vs \($0.them.name)" } ?? (game.holeCounts ? "today's round" : "practice"))").font(.system(size: 14, weight: .black, design: .rounded)).foregroundStyle(Ink.muted)
                 Text("Round complete").font(.system(size: 30, weight: .black, design: .rounded))
                 HStack(alignment: .lastTextBaseline, spacing: 14) {
                     Text(game.toParText).font(.system(size: 56, weight: .black, design: .rounded))
@@ -288,7 +288,7 @@ struct ScoreCardView: View {
                     }
                     if game.worldID == "daily" && game.cards.count == 9 {
                         // Wordle-style: coloured squares for the nine holes, opens the share sheet.
-                        ShareLink(item: ShareText.round(date: game.course.date, course: game.course.theme.name,
+                        ShareLink(item: ShareText.round(date: game.course.date, course: game.course.real?.name ?? game.course.theme.name,
                                                         cards: game.cards, pars: game.course.pars,
                                                         streak: game.stats.streak, link: Leaderboard.shared.inviteURL)) {
                             cardLabel("Share", icon: "square.and.arrow.up", fill: Ink.yellow)

@@ -7,6 +7,8 @@ public final class Course: @unchecked Sendable {
     public let date: String
     public let theme: Theme
     public let pars: [Int]
+    /// Set for a real course (see RealCourses); nil for Dimple's own generated courses.
+    public let real: RealCourse?
     let seeds: [Int32]
     private var built: [Int: Hole] = [:]
     private let lock = NSLock()
@@ -31,13 +33,29 @@ public final class Course: @unchecked Sendable {
             i -= 1
         }
         self.pars = pars
+        self.real = nil
         self.seeds = pars.map { _ in toInt32(r.next() * 4e9) }
+    }
+
+    /// A real course. Same holes every day; only the wind changes with the date.
+    public init(real: RealCourse, date: String) {
+        self.date = date
+        self.theme = real.themeValue
+        self.pars = real.holes.map(\.par)
+        self.real = real
+        self.seeds = real.holes.indices.map { Int32(bitPattern: divotHash("real:\(real.id):\($0)")) }
     }
 
     public func hole(_ i: Int) -> Hole {
         lock.lock(); defer { lock.unlock() }
         if let h = built[i] { return h }
         var r = SeededRandom(seed: seeds[i])
+        if let real {
+            var w = SeededRandom(seed: divotHash("wind:\(real.id):\(date):\(i)"))
+            let h = HoleGenerator.real(theme: theme, hole: real.holes[i], rng: &r, wind: &w)
+            built[i] = h
+            return h
+        }
         let h = HoleGenerator.generate(theme: theme, par: pars[i], rng: &r)
         // Sloped greens start on a set day, so rounds already played (and older app versions) keep replaying the same.
         h.greenBreaks = theme.kind == .terrain && CourseDate.dayNumber(date) >= HoleGenerator.breaksFromDay

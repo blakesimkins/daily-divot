@@ -12,6 +12,8 @@ enum SurfaceColor {
         .metal: "#b4bccc", .rug: "#6fd0a8", .floor: "#b77a4b", .oob: "#4caa5c",
     ]
     static func of(_ s: Surface) -> String { hex[s] ?? "#78db6a" }
+    /// The world's own tint, where it has one: Red Rock's desert is red sand, not moon dust.
+    static func of(_ s: Surface, in th: Theme) -> String { th.id == "redrock" && s == .dust ? "#e0a070" : of(s) }
     /// The chosen look (cartoon + clay blend): outline ink and the extra grass tones.
     static let ink = "#2b2541"
     static let firstCut = "#62c066"
@@ -211,7 +213,7 @@ enum WorldBuilder {
         if th.kind == .terrain {
             if let ground = terrain(H, D: D, Rt: Rt) { world.addChild(ground) }
             let baseY: Double = th.sea != nil ? th.sea! - 4 : (th.id == "house" ? -0.8 : -6)
-            let baseColor = th.sea != nil ? "#e8c98a" : (th.id == "house" ? "#b77a4b" : SurfaceColor.of(th.oob))
+            let baseColor = th.sea != nil ? "#e8c98a" : (th.id == "house" ? "#b77a4b" : SurfaceColor.of(th.oob, in: th))
             let base = ModelEntity(mesh: .generatePlane(width: 4000, depth: 4000), materials: [matte(baseColor)])
             world.addChild(at(base, 0, baseY, 0))
         } else {
@@ -412,7 +414,7 @@ enum WorldBuilder {
                 let h = Double(pa.y + pb.y + pc.y + pd.y) / 4
                 let v = v0 + (v1 - v0) * (Double(j) + 0.5) / Double(nv)
                 let s = H.surface(cx, cz)
-                var key = SurfaceColor.of(s)
+                var key = SurfaceColor.of(s, in: th)
                 // First cut of rough next to the fairway, and a fringe round the green.
                 // (Grass worlds only: on ice, ash or moon dust a green band looks wrong.)
                 let grassy = th.rough == .rough
@@ -681,6 +683,29 @@ enum WorldBuilder {
                 let s = 60 + r.next() * 80
                 world.addChild(at(sphere(s, th.farColor), x, -s * 0.55 - (th.sea != nil ? 8 : 0), z))
             }
+        case "wasatch":
+            // The Wasatch: snow-capped peaks, far off so they sit low on the horizon (about 5 to 10 degrees up).
+            // Many overlapping peaks make one continuous range, so some always shows between the score boxes.
+            ring(44) { x, z, r in
+                let h = 60 + r.next() * 80, k = 2.0 + r.next() * 0.6
+                let px = mx + (x - mx) * k, pz = mz + (z - mz) * k
+                world.addChild(at(cone(h * 1.1, h, th.farColor), px, h / 2 - 12, pz))
+                let snow = ModelEntity(mesh: .generateCone(height: Float(h * 0.32), radius: Float(h * 1.1 * 0.32)), materials: [bright(.white)])
+                world.addChild(at(snow, px, h - 12 - h * 0.16 + 0.4, pz))
+            }
+        case "redrock":
+            // Red mesas: low and layered (a wide base with a narrower cap), out past the course.
+            ring(14) { x, z, r in
+                let w = 70 + r.next() * 110, h = 18 + r.next() * 26, k = 1.5 + r.next() * 0.4
+                let px = mx + (x - mx) * k, pz = mz + (z - mz) * k
+                let d = w * (0.45 + r.next() * 0.4), yaw = Float(r.next() * .pi)
+                let base = box(w, h, d, th.farColor)
+                base.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0])
+                world.addChild(at(base, px, h / 2 - 6, pz))
+                let cap = box(w * 0.62, h * 0.55, d * 0.62, "#d9784f")
+                cap.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0])
+                world.addChild(at(cap, px, h - 6 + h * 0.275, pz))
+            }
         case "glacier", "lava":
             ring(14) { x, z, r in
                 let h = 120 + r.next() * 160
@@ -699,7 +724,7 @@ enum WorldBuilder {
         default:
             break
         }
-        if ["links", "glacier", "cove", "city"].contains(th.id) {
+        if ["links", "glacier", "cove", "city", "wasatch", "redrock"].contains(th.id) {
             for _ in 0..<12 {
                 let cloud = Entity()
                 for k in 0..<4 {

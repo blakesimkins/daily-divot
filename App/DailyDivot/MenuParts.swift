@@ -128,7 +128,7 @@ struct CourseArt: View {
                 }
                 let m = Path(ellipseIn: CGRect(x: 62, y: 25, width: 15, height: 15))
                 ctx.fill(m, with: .color(Color(hex: "#cfe0ff"))); ctx.stroke(m, with: ink, lineWidth: line)
-            } else if ["links", "glacier", "cove"].contains(id) {
+            } else if ["links", "glacier", "cove", "wasatch", "redrock"].contains(id) {
                 ctx.fill(Path(ellipseIn: CGRect(x: 66, y: 27, width: 13, height: 13)), with: .color(Color(hex: "#fff6c9").opacity(0.9)))
             }
             if id == "city" {
@@ -146,12 +146,29 @@ struct CourseArt: View {
                     ctx.fill(Path(CGRect(x: 114, y: 26, width: 8, height: 5)), with: ink)
                     ctx.fill(Path(CGRect(x: 128, y: 26, width: 8, height: 5)), with: ink)
                 }
+                if id == "wasatch" {
+                    // Snow-capped peaks behind the course.
+                    for (x, w, h) in [(-14.0, 70.0, 46.0), (40, 80, 56), (104, 76, 44)] {
+                        var m = Path(); m.move(to: CGPoint(x: x, y: 64)); m.addLine(to: CGPoint(x: x + w / 2, y: 64 - h)); m.addLine(to: CGPoint(x: x + w, y: 64)); m.closeSubpath()
+                        ctx.fill(m, with: .color(far)); ctx.stroke(m, with: ink, lineWidth: line)
+                        var cap = Path(); cap.move(to: CGPoint(x: x + w / 2 - w * 0.12, y: 64 - h * 0.76)); cap.addLine(to: CGPoint(x: x + w / 2, y: 64 - h))
+                        cap.addLine(to: CGPoint(x: x + w / 2 + w * 0.12, y: 64 - h * 0.76)); cap.closeSubpath()
+                        ctx.fill(cap, with: .color(.white)); ctx.stroke(cap, with: ink, lineWidth: line)
+                    }
+                } else if id == "redrock" {
+                    // Flat-topped red mesas.
+                    for (x, w, h) in [(-10.0, 58.0, 30.0), (60, 44, 40), (118, 54, 26)] {
+                        let m = Path(roundedRect: CGRect(x: x, y: 64 - h, width: w, height: h + 20), cornerRadius: 4)
+                        ctx.fill(m, with: .color(far)); ctx.stroke(m, with: ink, lineWidth: line)
+                    }
+                }
                 var hills = Path()
                 hills.move(to: CGPoint(x: -10, y: 64))
                 hills.addCurve(to: CGPoint(x: 90, y: 56), control1: CGPoint(x: 30, y: 40), control2: CGPoint(x: 60, y: 46))
                 hills.addCurve(to: CGPoint(x: 170, y: 50), control1: CGPoint(x: 120, y: 66), control2: CGPoint(x: 140, y: 40))
                 hills.addLine(to: CGPoint(x: 170, y: 140)); hills.addLine(to: CGPoint(x: -10, y: 140)); hills.closeSubpath()
-                ctx.fill(hills, with: .color(far)); ctx.stroke(hills, with: ink, lineWidth: line)
+                let hillColor = id == "redrock" ? Color(hex: "#e0a070") : (id == "wasatch" ? Color(hex: "#6fb873") : far)
+                ctx.fill(hills, with: .color(hillColor)); ctx.stroke(hills, with: ink, lineWidth: line)
                 if id == "cove" {
                     // Open sea in front of the far islands.
                     let sea = Path(CGRect(x: -40, y: 58, width: 240, height: 90))
@@ -255,6 +272,8 @@ struct CourseTile: View {
     let theme: Theme
     let best: RoundRecord?
     var playing = false
+    /// A real course's name, shown instead of the look's.
+    var name: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -263,7 +282,7 @@ struct CourseTile: View {
                 .overlay(alignment: .topLeading) { if playing { Chip(text: "Playing", fill: Ink.yellow).padding(8) } }
                 .overlay(alignment: .bottom) { Rectangle().fill(Ink.ink).frame(height: 3) }
             VStack(alignment: .leading, spacing: 1) {
-                Text(theme.name).font(.system(size: 15, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.75).frame(height: 20)
+                Text(name ?? theme.name).font(.system(size: 15, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.75).frame(height: 20)
                 Text(best.map { "Best \($0.strokes) (\(RoundLog.toParText($0.toPar)))" } ?? "Not played yet")
                     .font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
             }
@@ -273,7 +292,7 @@ struct CourseTile: View {
         .foregroundStyle(Ink.ink)
         .clay(radius: 18)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(theme.name). " + (best.map { "Best \($0.strokes)" } ?? "Not played yet"))
+        .accessibilityLabel("\(name ?? theme.name). " + (best.map { "Best \($0.strokes)" } ?? "Not played yet"))
     }
 }
 
@@ -302,6 +321,7 @@ struct RoundRow: View {
 
     var body: some View {
         let theme = Themes.byID(round.theme) ?? Themes.all[0]
+        let name = RealCourses.byID(round.world)?.name ?? theme.name
         HStack(spacing: 12) {
             CourseArt(theme: theme)
                 .frame(width: 52, height: 38)
@@ -309,7 +329,7 @@ struct RoundRow: View {
                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(Ink.ink, lineWidth: 2))
             VStack(alignment: .leading, spacing: 1) {
                 Text(Self.when(round.date)).font(.system(size: 16, weight: .heavy, design: .rounded))
-                Text((round.isDaily ? "Daily · " : "\(theme.name) · ") + "\(round.strokes)")
+                Text((round.isDaily ? "Daily · " : "\(name) · ") + "\(round.strokes)")
                     .font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
             }
             Spacer()
@@ -460,9 +480,24 @@ struct CoursesView: View {
                     .padding(.horizontal, 4)
                 ConditionsCard(game: game)
                 ForEach(Themes.all, id: \.id) { th in
-                    Button { game.playWorld(th.id); onPlay() } label: { card(th) }
+                    Button { game.playWorld(th.id); onPlay() } label: { card(th, id: th.id, name: th.name, blurb: th.blurb) }
                         .buttonStyle(.plain)
                 }
+                Text("Real Utah courses").font(.system(size: 21, weight: .black, design: .rounded)).foregroundStyle(Ink.ink)
+                    .padding(.horizontal, 4).padding(.top, 10)
+                Text("The front nine of real courses: every hole's shape, par, bunkers and water, shrunk to Dimple size.")
+                    .font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                    .padding(.horizontal, 4)
+                ForEach(RealCourses.all) { rc in
+                    Button { game.playWorld(rc.id); onPlay() } label: {
+                        card(rc.themeValue, id: rc.id, name: rc.name,
+                             blurb: "\(rc.city) · par \(rc.par) · \(rc.realYards.formatted()) real yards")
+                    }
+                    .buttonStyle(.plain)
+                }
+                Text(RealCourses.credit)
+                    .font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                    .padding(.horizontal, 4)
             }
             .padding(16).padding(.bottom, 24)
         }
@@ -470,17 +505,17 @@ struct CoursesView: View {
         .navigationTitle("Courses")
     }
 
-    private func card(_ th: Theme) -> some View {
-        let best = game.roundLog.best(world: th.id)
+    private func card(_ th: Theme, id: String, name: String, blurb: String) -> some View {
+        let best = game.roundLog.best(world: id)
         return VStack(spacing: 0) {
             CourseArt(theme: th)
                 .frame(height: 120)
-                .overlay(alignment: .topLeading) { if game.worldID == th.id { Chip(text: "Playing", fill: Ink.yellow).padding(10) } }
+                .overlay(alignment: .topLeading) { if game.worldID == id { Chip(text: "Playing", fill: Ink.yellow).padding(10) } }
                 .overlay(alignment: .bottom) { Rectangle().fill(Ink.ink).frame(height: 3) }
             HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(th.name).font(.system(size: 19, weight: .black, design: .rounded))
-                    Text(th.blurb).font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                    Text(name).font(.system(size: 19, weight: .black, design: .rounded))
+                    Text(blurb).font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
                         .lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
@@ -509,7 +544,7 @@ struct RoundsView: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
                     StatTile(label: "Best 9", value: best.map { RoundLog.toParText($0.toPar) } ?? "–",
-                             sub: best.map { Themes.byID($0.theme)?.name ?? "" }, good: (best?.toPar ?? 0) < 0)
+                             sub: best.map { RealCourses.byID($0.world)?.name ?? Themes.byID($0.theme)?.name ?? "" }, good: (best?.toPar ?? 0) < 0)
                     StatTile(label: "Average", value: log.average().map { Self.avgText($0) } ?? "–",
                              sub: log.rounds.isEmpty ? nil : "last \(min(10, log.rounds.count))")
                     StatTile(label: "Streak", value: "\(game.stats.streak)", sub: "best \(max(game.stats.bestStreak ?? 0, game.stats.streak))")
@@ -643,7 +678,7 @@ struct SettingsView: View {
                             Text("Start this round again")
                         }
                     } footer: {
-                        Text("\(game.course.theme.name) · thru \(game.cards.count)")
+                        Text("\(game.course.real?.name ?? game.course.theme.name) · thru \(game.cards.count)")
                     }
                 }
                 #if DEBUG
