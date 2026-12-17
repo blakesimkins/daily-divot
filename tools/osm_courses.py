@@ -35,8 +35,9 @@ COURSES = [
          holes=[str(i) for i in range(1, 10)], par={"9": 5}),
     dict(key="pillowcreek", name="Pillow Creek", city="Sandy", theme="wasatch", osm=("relation", 3580055),
          holes=[str(i) for i in range(1, 10)]),
+    # The aerial photos predate the course: its building site reads as houses, so that becomes desert.
     dict(key="blackdessert", name="Black Dessert", city="Ivins", theme="redrock", osm=("way", 1180990815),
-         holes=["Black Desert %d" % i for i in range(1, 10)]),
+         holes=["Black Desert %d" % i for i in range(1, 10)], cover_fix={7: 4}),
     # Sand Hollow has two courses mapped (1-9 twice); its Championship back nine has the red cliff holes.
     dict(key="sandswallow", name="Sand Swallow", city="Hurricane", theme="redrock", osm=("relation", 3580189),
          holes=[str(i) for i in range(10, 19)]),
@@ -274,7 +275,15 @@ def photo():
         out = near.argmax(-1).astype(np.uint8)
         f = wide / wide.sum(-1, keepdims=True)
         # Neighbourhoods are a patchwork (roofs, yards, shade); golf grass and desert are even.
-        out[(f[..., 7] > 0.4) | ((f[..., 7] > 0.1) & (f.max(-1) < 0.6) & (f[..., 3] + f[..., 6] + f[..., 7] > 0.25))] = 7
+        patchy = (f[..., 7] > 0.1) & (f.max(-1) < 0.6) & (f[..., 3] + f[..., 6] + f[..., 7] > 0.25)
+        if c["theme"] == "redrock":
+            out[out == 7] = 4          # even pale ground in the desert is pale rock or sand, unless it's patchy
+            out[patchy] = 7
+        else:
+            out[(f[..., 7] > 0.4) | patchy] = 7
+            out[out == 6] = 3          # dark patches up north are deep shade under trees
+        for a, b in c.get("cover_fix", {}).items():
+            out[out == a] = b
         for _ in range(2):   # tidy specks: each cell takes its neighbourhood's commonest class
             out = box(np.stack([(out == i) for i in range(COVER_N)], -1).astype(np.float32), 1).argmax(-1).astype(np.uint8)
         Image.fromarray(out).save(os.path.join(OSM, c["key"] + ".cover.png"))

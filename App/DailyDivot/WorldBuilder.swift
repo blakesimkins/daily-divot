@@ -496,16 +496,28 @@ enum WorldBuilder {
             UIColor(hex: coverColor(k, th)).getRed(&r, green: &g, blue: &b, alpha: &a)
             lut[k] = (UInt8(r * 255), UInt8(g * 255), UInt8(b * 255))
         }
-        var px = [UInt8](repeating: 255, count: cv.nx * cv.nz * 4)
-        for j in 0..<cv.nz {
-            let row = cv.nz - 1 - j
-            for i in 0..<cv.nx {
-                let c = lut[cv.kinds[j * cv.nx + i]]!, o = (row * cv.nx + i) * 4
-                px[o] = c.0; px[o + 1] = c.1; px[o + 2] = c.2
+        // Each cell's colour sits at its centre; pixels between centres blend smoothly (s x s pixels a cell),
+        // so the picture reads as soft patches, not squares.
+        let s = 4, W = cv.nx * s, Hh = cv.nz * s
+        func col(_ i: Int, _ j: Int) -> (UInt8, UInt8, UInt8) {
+            lut[cv.kinds[min(max(j, 0), cv.nz - 1) * cv.nx + min(max(i, 0), cv.nx - 1)]]!
+        }
+        var px = [UInt8](repeating: 255, count: W * Hh * 4)
+        for y in 0..<Hh {
+            let fj = (Double(y) + 0.5) / Double(s) - 0.5, j = Int(fj.rounded(.down)), tj = fj - Double(j)
+            let row = Hh - 1 - y
+            for x in 0..<W {
+                let fi = (Double(x) + 0.5) / Double(s) - 0.5, i = Int(fi.rounded(.down)), ti = fi - Double(i)
+                let a = col(i, j), b = col(i + 1, j), c = col(i, j + 1), d = col(i + 1, j + 1)
+                func mix(_ p: UInt8, _ q: UInt8, _ r: UInt8, _ t: UInt8) -> UInt8 {
+                    UInt8(((Double(p) * (1 - ti) + Double(q) * ti) * (1 - tj) + (Double(r) * (1 - ti) + Double(t) * ti) * tj).rounded())
+                }
+                let o = (row * W + x) * 4
+                px[o] = mix(a.0, b.0, c.0, d.0); px[o + 1] = mix(a.1, b.1, c.1, d.1); px[o + 2] = mix(a.2, b.2, c.2, d.2)
             }
         }
         guard let prov = CGDataProvider(data: Data(px) as CFData) else { return nil }
-        return CGImage(width: cv.nx, height: cv.nz, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: cv.nx * 4,
+        return CGImage(width: W, height: Hh, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: W * 4,
                        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
                        provider: prov, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
@@ -527,6 +539,7 @@ enum WorldBuilder {
         ctx.fill(CGRect(x: 0, y: 0, width: W, height: Hp))
         // World (x, z) to picture pixels: across the hole (u) to x, along it (v) to y.
         let sx = Double(W) / (2 * U), sy = Double(Hp) / (v1 - v0)
+        ctx.saveGState()
         ctx.concatenate(CGAffineTransform(a: Rt.x * sx, b: D.x * sy, c: Rt.z * sx, d: D.z * sy, tx: U * sx, ty: -v0 * sy))
         // Under the outlines: the ground as the aerial photos show it (grass, desert, rock, houses), one pixel a
         // cell, smoothed as it's stretched. Its first row is the far end (largest z), as CoreGraphics draws images.
@@ -560,6 +573,15 @@ enum WorldBuilder {
                     v += 22
                 }
                 ctx.restoreGState()
+            }
+        }
+        ctx.restoreGState()
+        // Fade the picture's edges into the endless ground beyond, so the drawn box has no hard straight edge.
+        let fade = 18 * ppy, edge = UIColor(hex: outside)
+        if let grad = CGGradient(colorsSpace: space, colors: [edge.cgColor, edge.withAlphaComponent(0).cgColor] as CFArray, locations: [0, 1]) {
+            let w = Double(W), h = Double(Hp)
+            for (a, b) in [((0.0, 0.0), (0.0, fade)), ((0.0, h), (0.0, h - fade)), ((0.0, 0.0), (fade, 0.0)), ((w, 0.0), (w - fade, 0.0))] {
+                ctx.drawLinearGradient(grad, start: CGPoint(x: a.0, y: a.1), end: CGPoint(x: b.0, y: b.1), options: [])
             }
         }
         guard let img = ctx.makeImage(),
