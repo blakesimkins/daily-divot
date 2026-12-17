@@ -104,9 +104,11 @@ test('challenge notifications: new, result, ending soon, time ran out', async ()
   await cron();
   assert.equal((await arrived()).length, 0, 'never twice');
 
-  // Ann finishes, then Ben: only Ann (who was waiting) is told the result.
+  // Ann finishes, then Ben: Ben hears Ann's score, and only Ann (who was waiting) is told the result.
   for (let n = 1; n <= 9; n++) assert.equal((await call('PUT', `/v1/challenges/${c.id}/holes/${n}`, { shots: dawdle }, ann.token)).status, 200);
-  assert.equal((await arrived()).length, 0);
+  await call('PUT', `/v1/challenges/${c.id}/holes/9`, { shots: dawdle }, ann.token); // a retried post
+  got = await arrived();
+  assert.deepEqual(got.map(g => [g.token, g.aps.alert.title, g.aps.alert.body]), [[B, 'Ann finished the challenge', '90 strokes (+' + (90 - c.par) + ') on Moon Base. Can you beat it?']]);
   for (let n = 1; n <= 9; n++) await call('PUT', `/v1/challenges/${c.id}/holes/${n}`, { shots: dawdle }, ben.token);
   await call('PUT', `/v1/challenges/${c.id}/holes/9`, { shots: dawdle }, ben.token); // a retried post
   got = await arrived();
@@ -135,4 +137,47 @@ test('challenge notifications: new, result, ending soon, time ran out', async ()
   await call('POST', '/v1/devices', { token: A }, ben.token);
   await call('POST', '/v1/challenges', { to: ben.id, world: 'glacier', date }, ann.token);
   assert.deepEqual((await arrived()).map(g => g.token), [A]);
+});
+
+test('group challenge notifications: everyone invited, each finish, the winner', async () => {
+  const mk = async name => (await call('POST', '/v1/players', { name })).body;
+  const [ann, ben, cat, dee] = [await mk('Ann'), await mk('Ben'), await mk('Cat'), await mk('Dee')];
+  const phone = { [ann.id]: 'a1'.repeat(32), [ben.id]: 'b1'.repeat(32), [cat.id]: 'c1'.repeat(32), [dee.id]: 'd1'.repeat(32) };
+  const who = Object.fromEntries(Object.entries(phone).map(([id, t]) => [t, [ann, ben, cat, dee].find(p => p.id === id).name]));
+  for (const p of [ann, ben, cat, dee]) await call('POST', '/v1/devices', { token: phone[p.id] }, p.token);
+  for (const f of [ben, cat, dee]) await call('POST', '/v1/friends', { code: f.code }, ann.token);
+  const seen = async () => (await arrived()).map(g => [who[g.token], g.aps.alert.title, g.aps.alert.body]).sort();
+  const play = async (c, p) => { for (let n = 1; n <= 9; n++) await call('PUT', `/v1/challenges/${c.id}/holes/${n}`, { shots: dawdle }, p.token); };
+
+  const c = (await call('POST', '/v1/challenges', { to: [ben.id, cat.id, dee.id], world: 'moon', date }, ann.token)).body.challenge;
+  assert.deepEqual(await seen(), [
+    ['Ben', 'Ann challenged you', 'You, Cat and Dee get the same 9 holes on Moon Base. 24 hours, lowest score wins.'],
+    ['Cat', 'Ann challenged you', 'You, Ben and Dee get the same 9 holes on Moon Base. 24 hours, lowest score wins.'],
+    ['Dee', 'Ann challenged you', 'You, Ben and Cat get the same 9 holes on Moon Base. 24 hours, lowest score wins.'],
+  ]);
+  await call('POST', `/v1/challenges/${c.id}/decline`, {}, dee.token);
+  assert.equal((await arrived()).length, 0);
+
+  const done = `90 strokes (+${90 - c.par}) on Moon Base.`;
+  await play(c, ann);
+  assert.deepEqual(await seen(), [['Ben', 'Ann finished the challenge', `${done} Can you beat it?`], ['Cat', 'Ann finished the challenge', `${done} Can you beat it?`]]);
+  await play(c, ben);
+  assert.deepEqual(await seen(), [['Ann', 'Ben finished the challenge', `${done} 2 of 3 done.`], ['Cat', 'Ben finished the challenge', `${done} Can you beat it?`]]);
+  await play(c, cat);   // the last one in settles it: a three-way tie
+  assert.deepEqual(await seen(), [['Ann', 'You tied for the win', 'You, Ben and Cat shot 90 on Moon Base.'],
+    ['Ben', 'You tied for the win', 'You, Ann and Cat shot 90 on Moon Base.']]);
+
+  // Only Ben finishes before time runs out: he wins, the others hear who did.
+  const d = (await call('POST', '/v1/challenges', { to: [ben.id, cat.id], world: 'links', date }, ann.token)).body.challenge;
+  await play(d, ben);
+  await arrived();
+  await sleep(Math.max(0, d.expires - Date.now()) + 500);
+  await cron();
+  const got = await arrived();
+  assert.deepEqual(got.filter(g => g.challenge === d.id).map(g => [who[g.token], g.aps.alert.title, g.aps.alert.body]).sort(), [
+    ['Ann', 'Ben won the challenge', 'Time ran out on Pinecrest Links. The winning score was 90.'],
+    ['Ben', 'You won the challenge!', 'Your 90 beat 2 friends on Pinecrest Links.'],
+    ['Cat', 'Ben won the challenge', 'Time ran out on Pinecrest Links. The winning score was 90.'],
+  ]);
+  assert.equal(got.filter(g => g.challenge === c.id).length, 0, 'the tie was already told');
 });

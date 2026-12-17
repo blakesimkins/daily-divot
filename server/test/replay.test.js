@@ -6,7 +6,7 @@ import { replayHole, holeFor } from '../src/replay.js';
 
 const rounds = JSON.parse(readFileSync(new URL('../../Tests/DivotCoreTests/Fixtures/rounds.json', import.meta.url)));
 
-test('replays match DivotCore on 8 daily courses', () => {
+test('replays match DivotCore on 10 daily courses (two with swipe spin)', () => {
   let t0 = performance.now(), shots = 0;
   for (const r of rounds) for (let i = 0; i < 9; i++) {
     assert.deepEqual(replayHole(holeFor(r.date, i), r.shots[i]), { strokes: r.scores[i] }, `${r.date} hole ${i + 1}`);

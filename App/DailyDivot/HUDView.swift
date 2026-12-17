@@ -60,6 +60,19 @@ struct HUDView: View {
                     .padding(.bottom, 300)
             }
 
+            if game.showSpinHint && game.canSwipe {
+                Text("While it flies: swipe down for backspin, up for topspin")
+                    .font(.system(size: 15, weight: .heavy, design: .rounded))
+                    .multilineTextAlignment(.center)
+                    .padding(12)
+                    .pill()
+                    .frame(maxWidth: 300)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .padding(.top, 220)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+
             if game.showHint && game.phase == .aiming && !game.inIntro {
                 Text("Put your finger anywhere and pull down to swing. Pull a little left or right to aim. Swipe sideways to turn. Let go to shoot.")
                     .font(.system(size: 15, weight: .heavy, design: .rounded))
@@ -232,7 +245,7 @@ struct ScoreCardView: View {
         let total = game.cards.reduce(0, +)
         VStack(alignment: .leading, spacing: 10) {
             if finished {
-                Text("\(game.course.real?.name ?? game.course.theme.name) · \(game.challenge.map { "challenge vs \($0.them.name)" } ?? (game.holeCounts ? "today's round" : "practice"))").font(.system(size: 14, weight: .black, design: .rounded)).foregroundStyle(Ink.muted)
+                Text("\(game.course.real?.name ?? game.course.theme.name) · \(game.challenge.map { $0.isGroup ? "group challenge" : "challenge vs \($0.them.name)" } ?? (game.holeCounts ? "today's round" : "practice"))").font(.system(size: 14, weight: .black, design: .rounded)).foregroundStyle(Ink.muted)
                 Text("Round complete").font(.system(size: 30, weight: .black, design: .rounded))
                 HStack(alignment: .lastTextBaseline, spacing: 14) {
                     Text(game.toParText).font(.system(size: 56, weight: .black, design: .rounded))
@@ -311,10 +324,12 @@ struct ScoreCardView: View {
 }
 
 extension ScoreCardView {
-    /// During a challenge: the opponent's scores, hole by hole, from the server.
+    /// During a challenge: the other players' scores, hole by hole, from the server (a row each).
     var challengeRows: [(name: String, cards: [Int?])] {
         guard let id = game.challenge?.id, let c = Challenges.shared.challenge(id) else { return [] }
-        return [(c.them.name, c.other.cards)]
+        guard c.players != nil else { return [(c.them.name, c.other.cards)] }
+        // First names only: the name column is narrow, and a group can have up to 6 rows.
+        return c.rivals.map { (String($0.name.split(separator: " ").first ?? Substring($0.name)), $0.cards) }
     }
 
     func cardButton(_ title: String, icon: String? = nil, fill: Color, action: @escaping () -> Void) -> some View {

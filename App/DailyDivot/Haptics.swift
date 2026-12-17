@@ -39,6 +39,14 @@ enum Haptics {
         UIImpactFeedbackGenerator(style: putt ? .soft : .rigid).impactOccurred(intensity: putt ? 0.45 : 0.45 + 0.5 * power)
     }
 
+    /// A swipe put spin on the ball: a quick double tap, firmer when it was early (full spin).
+    static func spin(full: Bool) {
+        guard enabled else { return }
+        let g = UIImpactFeedbackGenerator(style: .light)
+        g.impactOccurred(intensity: full ? 0.9 : 0.55)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.07) { g.impactOccurred(intensity: full ? 0.7 : 0.4) }
+    }
+
     static func land() {
         guard enabled else { return }
         UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.4)

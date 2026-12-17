@@ -74,6 +74,15 @@ public final class Hole: @unchecked Sendable {
     /// Courses from `HoleGenerator.breaksFromDay` on: greens have gentle breaks, and bunkers by the sea stay dry.
     /// Off: flat greens and the old bunkers, so earlier days replay exactly as they were played.
     public internal(set) var greenBreaks = false
+    /// Courses from `HoleGenerator.spinFromDay` on: softer roll-out (more natural spin on the driver and
+    /// iron, rough that grabs the ball) and mid-air swipe spin. Off: earlier days replay exactly as played.
+    public internal(set) var spinRules = false
+    /// Practice worlds (not scored online) get the spin rules on any date.
+    public func useSpinRules() { spinRules = true }
+
+    /// Bounciness and rolling friction of a surface on this hole, with its rules and conditions.
+    func bounce(_ s: Surface) -> Double { conditions.bounce(s, base: spinRules ? Surface.softRough[s]?.e : nil) }
+    func friction(_ s: Surface) -> Double { conditions.friction(s, base: spinRules ? Surface.softRough[s]?.mu : nil) }
 
     /// Ponds close enough for their banks to meet get the lowest of their levels, so they are one pond
     /// in the rules, the ground and the drawing. Same as core.js `joinPonds`.

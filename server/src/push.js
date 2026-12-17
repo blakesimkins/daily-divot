@@ -35,13 +35,13 @@ export async function pushTo(db, env, player, msg) {
   if (!pushReady(env)) return;
   try {
     const { results } = await db.prepare('SELECT token, sandbox, tz FROM devices WHERE player = ? ORDER BY updated DESC LIMIT 10').bind(player).all();
-    await Promise.all(results.map(d => sendOne(db, env, d, msg).catch(e => console.error('push failed', e.message))));
+    await Promise.all(results.map(d => sendOne(db, env, d, msg, player).catch(e => console.error('push failed', e.message))));
   } catch (e) {
     console.error('push failed', e.message);
   }
 }
 
-async function sendOne(db, env, device, msg) {
+async function sendOne(db, env, device, msg, player) {
   const quiet = msg.gentle && isNight(device.tz);
   const aps = { alert: { title: msg.title, body: msg.body }, 'thread-id': 'challenges', 'interruption-level': quiet ? 'passive' : 'active' };
   if (!quiet) aps.sound = 'default';
@@ -58,8 +58,11 @@ async function sendOne(db, env, device, msg) {
     },
     body: JSON.stringify({ aps, challenge: msg.challenge }),
   });
+  const reason = res.ok ? '' : (await res.json().catch(() => ({}))).reason || '';
+  // Keep Apple's answer (best effort; the table may not exist on an older database).
+  await db.prepare('INSERT INTO push_log (created, player, kind, challenge, status, reason) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(Date.now(), player || '', msg.kind || '', msg.challenge || '', res.status, reason).run().catch(() => {});
   if (res.ok) return;
-  const reason = (await res.json().catch(() => ({}))).reason || '';
   // The app was deleted, or the token was never valid here: stop sending to it.
   if (res.status === 410 || reason === 'BadDeviceToken' || reason === 'DeviceTokenNotForTopic') {
     await db.prepare('DELETE FROM devices WHERE token = ?').bind(device.token).run();

@@ -160,6 +160,13 @@ final class Game {
     /// Every shot of this hole, for the leaderboard's replay check. Kept here, not in the shared Leaderboard:
     /// SwiftUI can make spare Game objects at any time, and those must not wipe the shots of the real one.
     @ObservationIgnored private var shots: [[Double]] = []
+    /// Mid-air spin: where the finger went down while the ball flies, and whether this shot's one swipe is used.
+    @ObservationIgnored private var flick: CGPoint?
+    @ObservationIgnored private var swipedThisShot = false
+    /// Until the player has swiped spin once, the flight shows how (on courses with swipe spin).
+    private(set) var showSpinHint = !UserDefaults.standard.bool(forKey: "dd.spinHinted")
+    /// The ball is in the air on a shot that can still take a swipe (for the spin hint).
+    var canSwipe: Bool { phase == .flying && hole.spinRules && lastSwing != .putter && !swipedThisShot && play.ball.airborne && !play.ball.landed }
 
     private struct Drag {
         var start: CGPoint
@@ -260,8 +267,8 @@ final class Game {
         startHole()
         guard !hit.isEmpty else { return }
         for s in hit where !play.finished {
-            guard s.count == 3, let club = Club(rawValue: Int(s[0])) else { continue }
-            play.play(club: club, power: s[1], yaw: s[2])
+            guard let input = ShotInput(array: s) else { continue }
+            play.play(club: input.club, power: input.power, yaw: input.yaw, swipe: input.swipe)
             shots.append(s)
         }
         saveDaily()
@@ -311,6 +318,8 @@ final class Game {
         // mid-round can't turn an easy round into a "normal" one.
         if holeIndex == 0 || cards.isEmpty { roundConditions = practiceConditions }
         h.apply(worldID == "daily" || worldID == "challenge" ? .standard : roundConditions)
+        // Spin and the softer roll-out are on in practice at once; online courses follow the course date.
+        if worldID != "daily" && worldID != "challenge" { h.useSpinRules() }
         play = HolePlay(hole: h)
         trail = []
         ballDraw = play.ball.position
@@ -456,6 +465,7 @@ final class Game {
     }
 
     func touchBegan(_ p: CGPoint) {
+        if phase == .flying { flick = p; return }
         // play.finished is set while the 10-stroke pick-up toast shows; a swing then would trap in HolePlay.strike.
         guard phase == .aiming, drag == nil, !play.finished else { return }
         if overview || introT > 0 {
@@ -470,6 +480,11 @@ final class Game {
     }
 
     func touchMoved(_ p: CGPoint) {
+        if let f = flick {
+            let dy = Double(p.y - f.y)
+            if abs(dy) > 40 { flick = nil; swipeSpin(dy > 0 ? 1 : -1) }
+            return
+        }
         guard var d = drag else { return }
         d.current = p
         if !d.moved {
@@ -490,12 +505,28 @@ final class Game {
     }
 
     func touchEnded(cancelled: Bool = false) {
+        flick = nil
         guard drag != nil else { return }
         let a = aimCalc()
         drag = nil
         power = 0
         cancelArmed = false
         if !cancelled && a.power > 0 { shoot(a.power) }
+    }
+
+    /// A swipe while the ball flies: down = backspin (stops sooner, can pull back), up = topspin (runs on).
+    /// One per shot; full strength on the way up, half on the way down, nothing once it lands.
+    /// The swipe is saved with the shot so the leaderboard's replay gives the same result.
+    private func swipeSpin(_ dir: Int) {
+        guard canSwipe else { return }
+        swipedThisShot = true
+        let k = play.swipe(dir: dir)
+        guard k > 0, let s = play.shotSwipe, !shots.isEmpty else { return }
+        shots[shots.count - 1] += [Double(s.dir), Double(s.step)]
+        saveDaily()
+        Haptics.spin(full: k >= 1)
+        pop(dir > 0 ? (k >= 1 ? "BACKSPIN!" : "Backspin") : (k >= 1 ? "TOPSPIN!" : "Topspin"), dir > 0 ? "#3a86ff" : "#ff7a00")
+        if showSpinHint { showSpinHint = false; UserDefaults.standard.set(true, forKey: "dd.spinHinted") }
     }
 
     private func dismissHint() {
@@ -573,6 +604,8 @@ final class Game {
         closestToCup = 1e9
         Sound.play(club == .putter ? .putt : .drive, volume: club == .putter ? 0.5 + 0.4 * p : 0.55 + 0.45 * p)
         landed = club == .putter
+        swipedThisShot = false
+        flick = nil
         trail = []
         tAcc = 0
         phase = .flying

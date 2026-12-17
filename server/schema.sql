@@ -39,6 +39,15 @@ CREATE TABLE IF NOT EXISTS challenges (
 );
 CREATE INDEX IF NOT EXISTS challenges_from ON challenges (from_player, created);
 CREATE INDEX IF NOT EXISTS challenges_to ON challenges (to_player, created);
+-- Everyone in a challenge (group challenges have up to 7: the challenger and 6 friends).
+-- Seat 0 is the challenger. Challenges made before groups have no rows here: from_player and
+-- to_player still say who played them. to_player is the first friend picked, for older apps.
+CREATE TABLE IF NOT EXISTS challenge_players (
+  challenge TEXT NOT NULL, player TEXT NOT NULL, seat INTEGER NOT NULL,
+  declined INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (challenge, player)
+);
+CREATE INDEX IF NOT EXISTS challenge_players_by_player ON challenge_players (player);
 -- One row per challenge hole played, checked by replaying its shots like the daily holes.
 CREATE TABLE IF NOT EXISTS challenge_holes (
   challenge TEXT NOT NULL, player TEXT NOT NULL, hole INTEGER NOT NULL,
@@ -59,3 +68,7 @@ CREATE TABLE IF NOT EXISTS pushes (
   PRIMARY KEY (challenge, player, kind)
 );
 CREATE INDEX IF NOT EXISTS challenges_expires ON challenges (expires);
+-- What Apple answered for each alert sent (200 = accepted for delivery), so we can tell whether alerts work.
+CREATE TABLE IF NOT EXISTS push_log (
+  created INTEGER NOT NULL, player TEXT NOT NULL, kind TEXT, challenge TEXT, status INTEGER NOT NULL, reason TEXT
+);

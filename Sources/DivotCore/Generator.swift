@@ -53,6 +53,7 @@ public final class Course: @unchecked Sendable {
         if let real {
             var w = SeededRandom(seed: divotHash("wind:\(real.id):\(date):\(i)"))
             let h = HoleGenerator.real(theme: theme, hole: real.holes[i], rng: &r, wind: &w)
+            h.spinRules = CourseDate.dayNumber(date) >= HoleGenerator.spinFromDay
             built[i] = h
             return h
         }
@@ -61,6 +62,8 @@ public final class Course: @unchecked Sendable {
         h.greenBreaks = theme.kind == .terrain && CourseDate.dayNumber(date) >= HoleGenerator.breaksFromDay
         // Ponds that run into each other share one water level from a set day (same reason).
         if theme.kind == .terrain && CourseDate.dayNumber(date) >= HoleGenerator.pondsFromDay { h.joinPonds() }
+        // Softer roll-out and swipe spin start on a set day too (every world).
+        h.spinRules = CourseDate.dayNumber(date) >= HoleGenerator.spinFromDay
         built[i] = h
         return h
     }
@@ -72,6 +75,9 @@ enum HoleGenerator {
     /// First course day where touching ponds share one (the lowest) water level: 2026-12-20 (day 20).
     /// Same constant as core.js `POND_DAY`.
     public static let pondsFromDay = 20
+    /// First course day with the softer roll-out and mid-air swipe spin: 2026-12-17 (day 17; moved up from day 22 at Blake's request).
+    /// Same constant as core.js `SPIN_DAY`.
+    public static let spinFromDay = 17
     static func generate(theme th: Theme, par: Int, rng r: inout SeededRandom) -> Hole {
         let L: Double = par == 3 ? 115 + r.next() * 55 : (par == 4 ? 255 + r.next() * 75 : 390 + r.next() * 70)
         let nSeg = par == 3 ? 1 : (par == 4 ? 2 : 3)

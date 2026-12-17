@@ -34,7 +34,16 @@ async function route(req, env, ctx) {
   const m = req.method;
   const db = env.DB;
 
-  if (m === 'GET' && p.length === 0) return json({ ok: true, game: 'Dimple' });
+  // www.dailydimple.com -> dailydimple.com, so links always show one address.
+  if (url.hostname === 'www.dailydimple.com') {
+    url.hostname = 'dailydimple.com';
+    return Response.redirect(url.toString(), 301);
+  }
+  // The home page: browsers get the Dimple page (same as /get), anything else the old health check.
+  if (m === 'GET' && p.length === 0) {
+    if ((req.headers.get('accept') || '').includes('text/html')) return invitePage(db, '', url.origin);
+    return json({ ok: true, game: 'Dimple' });
+  }
   if (m === 'GET' && p[0] === 'f' && p.length === 2) return invitePage(db, p[1], url.origin);
   if (m === 'GET' && p[0] === 'privacy' && p.length === 1) return privacyPage();
   if (m === 'GET' && p[0] === 'img' && p.length === 2) return image(p[1]);
@@ -131,36 +140,42 @@ async function route(req, env, ctx) {
     }
   }
 
-  // Friend challenges: POST /v1/challenges {to, world, date}; GET /v1/challenges;
-  // PUT /v1/challenges/:id/holes/:n {shots, strokes}; POST /v1/challenges/:id/decline
+  // Friend challenges: POST /v1/challenges {to, world, date} (to: one friend's id, or a list of up
+  // to 6 for a group); GET /v1/challenges; PUT /v1/challenges/:id/holes/:n {shots, strokes};
+  // POST /v1/challenges/:id/decline
   if (p[1] === 'challenges') {
     const ttl = Number(env.CHALLENGE_TTL_MS) || 24 * 3600e3;
     if (m === 'POST' && p.length === 2) {
       const body = await readJson(req);
       const c = await createChallenge(db, me, body, ttl, env.OPEN_ALL_DAYS === '1');
-      ctx.waitUntil(notify(db, env, c.them.id, c, 'new', `${me.name} challenged you`, `9 holes on ${worldName(c.world)}. You have 24 hours to beat them.`));
+      ctx.waitUntil(tellNew(db, env, me, c));
       return json({ challenge: c }, 201);
     }
     if (m === 'GET' && p.length === 2) return json({ challenges: await myChallenges(db, me) });
     if (m === 'POST' && p.length === 4 && p[3] === 'decline') {
       const c = await challengeFor(db, me, p[2]);
-      if (c.to_player !== me.id) fail(403, 'only the friend who was challenged can decline');
+      if (c.from_player === me.id) fail(403, 'only a friend who was challenged can decline');
       const played = await db.prepare('SELECT COUNT(*) AS n FROM challenge_holes WHERE challenge = ? AND player = ?').bind(c.id, me.id).first();
       if (played.n > 0) fail(409, "you've already started this challenge");
-      await db.prepare('UPDATE challenges SET declined = 1 WHERE id = ?').bind(c.id).run();
-      return json({ challenge: await challengeView(db, me, { ...c, declined: 1 }) });
+      await declineChallenge(db, me, c);
+      const fresh = await challengeFor(db, me, c.id);
+      // Everyone left may have finished already: then my leaving settles it.
+      ctx.waitUntil(tellResults(db, env, fresh));
+      return json({ challenge: await challengeView(db, me, fresh) });
     }
     if (m === 'PUT' && p.length === 5 && p[3] === 'holes') {
       const c = await challengeFor(db, me, p[2]);
       const hole = Number(p[4]);
       if (!Number.isInteger(hole) || hole < 1 || hole > 9) fail(400, 'hole must be 1-9');
-      const view = await postChallengeHole(db, me, c, hole, await readJson(req));
-      // My last hole settled it: the friend who finished first finds out.
-      if (['won', 'lost', 'tie'].includes(view.status)) ctx.waitUntil(tellResult(db, env, c, c.from_player === me.id ? c.to_player : c.from_player));
+      const { view, fresh } = await postChallengeHole(db, me, c, hole, await readJson(req));
+      // I just finished: the others hear my score, or, if I was the last one, how it ended.
+      if (fresh && view.me.thru === 9) {
+        if (view.status === 'open') ctx.waitUntil(tellFinished(db, env, c, me));
+        else ctx.waitUntil(tellResults(db, env, c, me.id));
+      }
       return json({ challenge: view });
     }
   }
-
   if (m === 'GET' && p[1] === 'leaderboard' && p.length === 3) {
     const date = checkDate(p[2], true, env.OPEN_ALL_DAYS === '1');
     const scope = url.searchParams.get('scope') === 'all' ? 'all' : 'friends';
@@ -317,22 +332,31 @@ async function leaderboard(db, me, date, scope) {
 
 // ---------- friend challenges ----------
 
+const MAX_FRIENDS = 6;   // a group challenge: the challenger plus up to 6 friends
+
 async function createChallenge(db, me, body, ttl, anyDay) {
-  const to = String(body.to || '');
+  const to = [...new Set((Array.isArray(body.to) ? body.to : [body.to]).map(x => String(x || '')).filter(x => x && x !== me.id))];
+  if (!to.length) fail(400, 'pick a friend to challenge');
+  if (to.length > MAX_FRIENDS) fail(400, `you can challenge up to ${MAX_FRIENDS} friends at once`);
   const world = String(body.world || '');
   if (!worldExists(world)) fail(400, 'no such world');
   const date = checkDate(String(body.date || ''), false, anyDay);
-  const friend = await db.prepare('SELECT p.id FROM friends f JOIN players p ON p.id = f.b WHERE f.a = ? AND f.b = ?').bind(me.id, to).first();
-  if (!friend) fail(403, 'you can only challenge friends');
+  const { results: friends } = await db.prepare(`SELECT b FROM friends WHERE a = ? AND b IN (${to.map(() => '?').join(',')})`).bind(me.id, ...to).all();
+  if (friends.length !== to.length) fail(403, 'you can only challenge friends');
   const now = Date.now();
   const open = await db.prepare('SELECT COUNT(*) AS n FROM challenges WHERE from_player = ? AND created > ?').bind(me.id, now - 24 * 3600e3).first();
   if (open.n >= 20) fail(429, 'that is a lot of challenges for one day');
   for (let attempt = 0; attempt < 5; attempt++) {
     const id = randomString(10, 'abcdefghijkmnopqrstuvwxyz23456789');
+    const c = { id, from_player: me.id, to_player: to[0], world, date, created: now, expires: now + ttl, declined: 0 };
     try {
-      await db.prepare('INSERT INTO challenges (id, from_player, to_player, world, date, created, expires) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .bind(id, me.id, to, world, date, now, now + ttl).run();
-      return challengeView(db, me, { id, from_player: me.id, to_player: to, world, date, created: now, expires: now + ttl, declined: 0 });
+      await db.batch([
+        db.prepare('INSERT INTO challenges (id, from_player, to_player, world, date, created, expires) VALUES (?, ?, ?, ?, ?, ?, ?)')
+          .bind(id, me.id, to[0], world, date, now, now + ttl),
+        ...[me.id, ...to].map((player, seat) =>
+          db.prepare('INSERT INTO challenge_players (challenge, player, seat) VALUES (?, ?, ?)').bind(id, player, seat)),
+      ]);
+      return challengeView(db, me, c);
     } catch (e) {
       if (!String(e.message).includes('UNIQUE')) throw e;
     }
@@ -340,44 +364,90 @@ async function createChallenge(db, me, body, ttl, anyDay) {
   fail(500, 'could not create challenge');
 }
 
+/** Who's in a challenge, challenger first. Older challenges (made before groups) only have from/to. */
+async function seatsOf(db, c) {
+  const { results } = await db.prepare('SELECT player, seat, declined FROM challenge_players WHERE challenge = ? ORDER BY seat').bind(c.id).all();
+  if (results.length) return results;
+  return [{ player: c.from_player, seat: 0, declined: 0 }, { player: c.to_player, seat: 1, declined: c.declined ? 1 : 0 }];
+}
+
 async function challengeFor(db, me, id) {
   const c = await db.prepare('SELECT * FROM challenges WHERE id = ?').bind(String(id)).first();
-  if (!c || (c.from_player !== me.id && c.to_player !== me.id)) fail(404, 'no such challenge');
+  if (!c || !(await seatsOf(db, c)).some(s => s.player === me.id)) fail(404, 'no such challenge');
   return c;
+}
+
+async function declineChallenge(db, me, c) {
+  const seats = await seatsOf(db, c);
+  const mine = await db.prepare('UPDATE challenge_players SET declined = 1 WHERE challenge = ? AND player = ?').bind(c.id, me.id).run();
+  // The whole challenge is off once nobody is left to play the challenger (always so for an older 1-on-1).
+  const left = seats.filter(s => s.seat > 0 && !s.declined && s.player !== me.id);
+  if (!mine.meta.changes || !left.length) await db.prepare('UPDATE challenges SET declined = 1 WHERE id = ?').bind(c.id).run();
 }
 
 /** The last week's challenges, newest first. */
 async function myChallenges(db, me) {
-  const { results } = await db.prepare('SELECT * FROM challenges WHERE (from_player = ? OR to_player = ?) AND created > ? ORDER BY created DESC LIMIT 50')
-    .bind(me.id, me.id, Date.now() - 7 * 24 * 3600e3).all();
+  const { results } = await db.prepare(`SELECT * FROM challenges WHERE created > ?
+      AND (from_player = ? OR to_player = ? OR id IN (SELECT challenge FROM challenge_players WHERE player = ?))
+      ORDER BY created DESC LIMIT 50`)
+    .bind(Date.now() - 7 * 24 * 3600e3, me.id, me.id, me.id).all();
   return Promise.all(results.map(c => challengeView(db, me, c)));
 }
 
-/** One challenge from my side: my card, theirs, and how it stands. */
-async function challengeView(db, me, c) {
-  const themId = c.from_player === me.id ? c.to_player : c.from_player;
-  const them = await db.prepare('SELECT id, name FROM players WHERE id = ?').bind(themId).first();
-  const { results } = await db.prepare('SELECT player, hole, strokes FROM challenge_holes WHERE challenge = ?').bind(c.id).all();
+/** Everyone's card in a challenge, and whether it's over. Places are set once it is. */
+async function standings(db, c) {
+  const seats = await seatsOf(db, c);
+  const ids = seats.map(s => s.player);
+  const { results: people } = await db.prepare(`SELECT id, name FROM players WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all();
+  const { results: holes } = await db.prepare('SELECT player, hole, strokes FROM challenge_holes WHERE challenge = ?').bind(c.id).all();
   const pars = challengeCourse(c.id, c.world, c.date).pars;
-  const side = id => {
-    const holes = results.filter(h => h.player === id);
+  const players = seats.map(s => {
+    const mine = holes.filter(h => h.player === s.player);
     const cards = Array(9).fill(null);
-    for (const h of holes) cards[h.hole - 1] = h.strokes;
-    const strokes = holes.reduce((a, h) => a + h.strokes, 0);
-    const toPar = strokes - holes.reduce((a, h) => a + pars[h.hole - 1], 0);
-    return { thru: holes.length, strokes, toPar, cards };
-  };
-  const mine = side(me.id), theirs = side(themId);
-  const now = Date.now();
-  let status = 'open';
-  if (c.declined) status = 'declined';
-  else if (mine.thru === 9 && theirs.thru === 9) status = mine.strokes < theirs.strokes ? 'won' : mine.strokes > theirs.strokes ? 'lost' : 'tie';
-  else if (now > c.expires) status = mine.thru === 9 ? 'won' : theirs.thru === 9 ? 'lost' : 'expired';
+    for (const h of mine) cards[h.hole - 1] = h.strokes;
+    const strokes = mine.reduce((a, h) => a + h.strokes, 0);
+    const toPar = strokes - mine.reduce((a, h) => a + pars[h.hole - 1], 0);
+    const name = people.find(p => p.id === s.player)?.name ?? 'Someone';
+    return { id: s.player, name, host: s.seat === 0, declined: !!s.declined, thru: mine.length, strokes, toPar, cards, place: null };
+  });
+  const active = players.filter(p => !p.declined);
+  const off = !!c.declined || active.length < 2;
+  const done = active.filter(p => p.thru === 9);
+  // Over when everyone still in has played all 9, or time ran out (then whoever didn't finish drops off).
+  const over = !off && (done.length === active.length || Date.now() > c.expires);
+  const best = done.length ? Math.min(...done.map(p => p.strokes)) : null;
+  if (over) for (const p of done) p.place = 1 + done.filter(q => q.strokes < p.strokes).length;
+  return { players, active, done, pars, off, over, best, winners: over ? done.filter(p => p.place === 1) : [] };
+}
+
+/** How it stands for one player: open, won, lost, tie, declined or expired. */
+function statusFor(s, id) {
+  const p = s.players.find(x => x.id === id);
+  if (s.off || !p || p.declined) return 'declined';
+  if (!s.over) return 'open';
+  if (!s.done.length) return 'expired';
+  if (p.place !== 1) return 'lost';
+  return s.winners.length > 1 ? 'tie' : 'won';
+}
+
+/** One challenge from my side. `players` has everyone's card; `them` / `other` (the closest rival)
+ *  keep older apps, which only know 1-on-1 challenges, working. */
+async function challengeView(db, me, c, s = null) {
+  s ??= await standings(db, c);
+  const side = p => ({ thru: p.thru, strokes: p.strokes, toPar: p.toPar, cards: p.cards });
+  const mine = s.players.find(p => p.id === me.id);
+  const rivals = s.players.filter(p => p.id !== me.id);
+  const live = rivals.filter(p => !p.declined);
+  const pool = live.length ? live : rivals;
+  // Best score so far, counting only those who've played: fewest strokes over par, then most holes.
+  const rival = pool.filter(p => p.thru > 0).sort((a, b) => a.toPar - b.toPar || b.thru - a.thru)[0] ?? pool[0];
   return {
     id: c.id, world: c.world, date: c.date, created: c.created, expires: c.expires,
     mine: c.from_player === me.id,
-    them: { id: themId, name: them ? them.name : 'Someone' },
-    me: mine, other: theirs, par: pars.reduce((a, b) => a + b, 0), pars, status,
+    them: { id: rival.id, name: rival.name },
+    me: side(mine), other: side(rival),
+    players: s.players.map(p => ({ ...p, me: p.id === me.id })),
+    par: s.pars.reduce((a, b) => a + b, 0), pars: s.pars, status: statusFor(s, me.id),
   };
 }
 
@@ -385,11 +455,12 @@ async function postChallengeHole(db, me, c, hole, body) {
   const shots = body.shots;
   if (!validShots(shots)) fail(400, 'shots must be 1-10 [club, power, yaw] entries');
   if (c.declined) fail(410, 'that challenge was declined');
+  if ((await seatsOf(db, c)).find(s => s.player === me.id)?.declined) fail(410, 'you declined that challenge');
   const shotsText = JSON.stringify(shots);
   const existing = await db.prepare('SELECT shots FROM challenge_holes WHERE challenge = ? AND player = ? AND hole = ?').bind(c.id, me.id, hole).first();
   if (existing) {
     if (existing.shots !== shotsText) fail(409, 'that hole is already played');
-    return challengeView(db, me, c);
+    return { view: await challengeView(db, me, c), fresh: false };
   }
   if (Date.now() > c.expires) fail(410, 'that challenge is over');
   const res = replayHole(holeOf(challengeCourse(c.id, c.world, c.date), hole - 1), shots);
@@ -397,7 +468,7 @@ async function postChallengeHole(db, me, c, hole, body) {
   if (body.strokes != null && body.strokes !== res.strokes) fail(422, `replay scored ${res.strokes}, not ${body.strokes}`);
   await db.prepare('INSERT INTO challenge_holes (challenge, player, hole, strokes, shots, created) VALUES (?, ?, ?, ?, ?, ?)')
     .bind(c.id, me.id, hole, res.strokes, shotsText, Date.now()).run();
-  return challengeView(db, me, c);
+  return { view: await challengeView(db, me, c), fresh: true };
 }
 
 // ---------- challenge notifications ----------
@@ -410,16 +481,66 @@ async function notify(db, env, player, c, kind, title, body, gentle = false) {
   await pushTo(db, env, player, { title, body, challenge: c.id, kind, gentle, until: kind === 'result' ? 0 : c.expires });
 }
 
-async function tellResult(db, env, c, player, gentle = false) {
-  const v = await challengeView(db, { id: player }, c);
-  const name = v.them.name, score = `${v.me.strokes} to ${v.other.strokes} on ${worldName(v.world)}.`;
-  const late = v.me.thru < 9 || v.other.thru < 9;
-  const [title, body] = {
-    won: [`You beat ${name}!`, late ? `${name} ran out of time on ${worldName(v.world)}.` : score],
-    lost: [`${name} won the challenge`, late ? `Time ran out on ${worldName(v.world)}.` : score],
-    tie: [`You tied with ${name}`, `${v.me.strokes} strokes each on ${worldName(v.world)}.`],
-  }[v.status] || [];
-  if (title) await notify(db, env, player, c, 'result', title, body, gentle);
+/** "Ben", "Ben and Cal", "Ben, Cal and Dee". */
+const names = list => list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`;
+const fmtPar = n => n === 0 ? 'E' : n > 0 ? `+${n}` : String(n);
+
+async function tellNew(db, env, me, view) {
+  const world = worldName(view.world);
+  for (const p of view.players) {
+    if (p.host) continue;
+    const others = view.players.filter(q => !q.host && q.id !== p.id).map(q => q.name);
+    const body = others.length
+      ? `You, ${names(others)} get the same 9 holes on ${world}. 24 hours, lowest score wins.`
+      : `9 holes on ${world}. You have 24 hours to beat them.`;
+    await notify(db, env, p.id, view, 'new', `${me.name} challenged you`, body);
+  }
+}
+
+/** I finished but others haven't: everyone else still in hears my score. */
+async function tellFinished(db, env, c, me) {
+  const s = await standings(db, c);
+  const p = s.players.find(x => x.id === me.id);
+  for (const q of s.active) {
+    if (q.id === me.id) continue;
+    const ask = q.thru === 9 ? `${s.done.length} of ${s.active.length} done.` : 'Can you beat it?';
+    await notify(db, env, q.id, c, `done:${me.id}`, `${p.name} finished the challenge`,
+      `${p.strokes} strokes (${fmtPar(p.toPar)}) on ${worldName(c.world)}. ${ask}`);
+  }
+}
+
+/** The challenge is over: everyone still in (but `skip`, who just saw it on screen) hears who won. */
+async function tellResults(db, env, c, skip = null, gentle = false) {
+  const s = await standings(db, c);
+  if (!s.over) return;
+  // The one who just finished saw the result on screen: don't tell them again when time runs out.
+  if (skip) await db.prepare('INSERT OR IGNORE INTO pushes (challenge, player, kind, created) VALUES (?, ?, ?, ?)').bind(c.id, skip, 'result', Date.now()).run();
+  for (const p of s.active) if (p.id !== skip) await tellResult(db, env, c, s, p, gentle);
+}
+
+async function tellResult(db, env, c, s, p, gentle) {
+  const status = statusFor(s, p.id), world = worldName(c.world);
+  if (!['won', 'lost', 'tie'].includes(status)) return;
+  let title, body;
+  if (s.players.length === 2) {
+    const o = s.players.find(x => x.id !== p.id), name = o.name;
+    const late = p.thru < 9 || o.thru < 9, score = `${p.strokes} to ${o.strokes} on ${world}.`;
+    [title, body] = {
+      won: [`You beat ${name}!`, late ? `${name} ran out of time on ${world}.` : score],
+      lost: [`${name} won the challenge`, late ? `Time ran out on ${world}.` : score],
+      tie: [`You tied with ${name}`, `${p.strokes} strokes each on ${world}.`],
+    }[status];
+  } else {
+    const champs = s.winners.filter(w => w.id !== p.id).map(w => w.name);
+    const beaten = s.active.length - s.winners.length;
+    if (status === 'won') [title, body] = ['You won the challenge!', `Your ${p.strokes} beat ${beaten === 1 ? '1 friend' : `${beaten} friends`} on ${world}.`];
+    else if (status === 'tie') [title, body] = ['You tied for the win', `${champs.length === 1 ? `You and ${champs[0]}` : `You, ${names(champs)}`} shot ${s.best} on ${world}.`];
+    else {
+      title = champs.length > 1 ? `${names(champs)} tied for the win` : `${champs[0]} won the challenge`;
+      body = p.thru === 9 ? `${s.best} strokes beat your ${p.strokes} on ${world}.` : `Time ran out on ${world}. The winning score was ${s.best}.`;
+    }
+  }
+  await notify(db, env, p.id, c, 'result', title, body, gentle);
 }
 
 /** Reminds whoever hasn't finished when 3 hours are left, and gives the result when time runs out. */
@@ -428,16 +549,20 @@ async function challengeTimers(db, env) {
   const now = Date.now(), HOUR = 3600e3;
   const { results } = await db.prepare('SELECT * FROM challenges WHERE declined = 0 AND expires > ? AND expires <= ? ORDER BY expires LIMIT 200').bind(now - 6 * HOUR, now + 3 * HOUR).all();
   for (const c of results) {
-    for (const player of [c.from_player, c.to_player]) {
-      if (c.expires <= now) { await tellResult(db, env, c, player, true); continue; }
-      const v = await challengeView(db, { id: player }, c);
-      if (v.status !== 'open' || v.me.thru === 9) continue;
-      const left = v.other.thru === 9 ? `${v.them.name} finished with ${v.other.strokes}.` : `${9 - v.me.thru} ${v.me.thru === 8 ? 'hole' : 'holes'} to go.`;
-      await notify(db, env, player, c, 'soon', `Your challenge with ${v.them.name} ends soon`, `Less than 3 hours left. ${left}`, true);
+    if (c.expires <= now) { await tellResults(db, env, c, null, true); continue; }
+    const s = await standings(db, c);
+    if (s.off || s.over) continue;
+    for (const p of s.active) {
+      if (p.thru === 9) continue;
+      const v = await challengeView(db, { id: p.id }, c, s);
+      const title = s.players.length === 2 ? `Your challenge with ${v.them.name} ends soon` : `Your challenge on ${worldName(c.world)} ends soon`;
+      const left = s.players.length === 2 && v.other.thru === 9 ? `${v.them.name} finished with ${v.other.strokes}.`
+        : s.players.length > 2 && s.done.length ? `${s.done.length} of ${s.active.length} have finished.`
+        : `${9 - p.thru} ${p.thru === 8 ? 'hole' : 'holes'} to go.`;
+      await notify(db, env, p.id, c, 'soon', title, `Less than 3 hours left. ${left}`, true);
     }
   }
 }
-
 // ---------- invite page ----------
 
 // Public TestFlight link (beta testers join here until Dimple is on the App Store).
@@ -455,7 +580,14 @@ async function invitePage(db, rawCode, origin = '') {
 <a class="btn" href="dailydivot://friend/${esc(code)}">I have Dimple: add ${who}</a>
 <p class="small">New here? Tap Get Dimple and install it through Apple's TestFlight app. Then come back to this page and tap the button above, or type the code under Add friend in the app.</p></section>`
     : code ? '<section class="card invite"><p>That invite code was not found, but you can still get Dimple.</p></section>' : '';
-  const shots = SHOTS.map((_, i) => `<img src="/img/shot-${i}.jpg" alt="Dimple screenshot ${i + 1}" loading="lazy">`).join('');
+  // Pictures drift slowly across the full width in a loop: repeated to about 18 pictures so the strip never
+  // runs out, even on a 1920 px screen, and the second half is a copy so the loop is seamless (CSS moves it by exactly half).
+  // ?v= changes with the picture, so browsers that kept an old shot-0.jpg fetch the new one.
+  const one = SHOTS.map((b, i) => `<img src="/img/shot-${i}.jpg?v=${b.length}" alt="">`).join('');
+  const times = SHOTS.length ? Math.ceil(18 / SHOTS.length) : 0;
+  const set = one.repeat(times);
+  const seconds = SHOTS.length * times * 10;   // 10 s per picture, so the speed doesn't depend on how many there are
+  const shots = set ? `<div class="track">${set}${set}</div>` : '';
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title}</title>
 <meta property="og:title" content="${title}"><meta property="og:description" content="A new nine-hole golf course every day. Same course for everyone. Beat your friends.">
@@ -470,7 +602,11 @@ h2{font-size:21px;margin:0 0 6px}.code{font-size:38px;font-weight:900;letter-spa
 a.btn{display:block;background:#ff4d6d;color:#fff;font-weight:900;font-size:19px;text-decoration:none;padding:16px;border-radius:16px;margin-top:12px;border:3px solid #22163a}
 a.btn.get{background:#ffd23f;color:#22163a}.small{font-size:14px;color:#6d5f86;margin:12px 0 0}
 ul{list-style:none;padding:0;margin:0;text-align:left;font-weight:700;font-size:16px}li{padding:7px 0;border-bottom:2px dashed #eadff5}li:last-child{border:0}
-.shots{display:flex;gap:12px;overflow-x:auto;padding:6px 2px 14px;scroll-snap-type:x mandatory}.shots img{width:62%;flex:none;border-radius:22px;border:4px solid #22163a;scroll-snap-align:center}
+.shots{width:100vw;margin:6px 0 4px calc(50% - 50vw);overflow:hidden;padding:8px 0 16px}
+.track{display:flex;gap:14px;width:max-content;animation:drift ${seconds}s linear infinite}
+.track img{width:min(46vw,210px);flex:none;border-radius:22px;border:4px solid #22163a;box-shadow:0 6px 0 #22163a}
+@keyframes drift{from{transform:translateX(0)}to{transform:translateX(calc(-50% - 7px))}}
+@media (prefers-reduced-motion:reduce){.shots{overflow-x:auto}.track{animation:none}}
 footer{font-size:13px;color:#6d5f86;margin-top:22px}footer a{color:#6d5f86}
 </style></head>
 <body><main>
@@ -480,7 +616,7 @@ footer{font-size:13px;color:#6d5f86;margin-top:22px}footer a{color:#6d5f86}
 ${invite}
 <a class="btn get" href="${TESTFLIGHT}">Get Dimple</a>
 <p class="small">Free on iPhone while in beta, through Apple's TestFlight.</p>
-${shots ? `<div class="shots">${shots}</div>` : ''}
+${shots ? `<div class="shots" role="img" aria-label="Pictures from the game">${shots}</div>` : ''}
 <section class="card"><ul>
 <li>⛳️ One new course a day, the same for everyone</li>
 <li>🏆 Daily leaderboard with your friends</li>

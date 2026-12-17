@@ -55,7 +55,10 @@ final class Leaderboard {
     private(set) var lastError: String?
 
     var enabled: Bool { Leaderboard.server != nil }
-    var inviteURL: URL? { player.flatMap { p in Leaderboard.server?.appendingPathComponent("f/\(p.code)") } }
+    /// Invite links use Dimple's own web address (the same Worker as `server`, on dailydimple.com).
+    /// A test server from `-leaderboard` keeps its own address.
+    static let webSite: URL? = testServer ? server : URL(string: "https://dailydimple.com")
+    var inviteURL: URL? { player.flatMap { p in Leaderboard.webSite?.appendingPathComponent("f/\(p.code)") } }
 
     // Finished holes waiting to be posted.
     private struct Pending: Codable { var date: String; var hole: Int; var strokes: Int; var shots: [[Double]] }
@@ -103,7 +106,7 @@ final class Leaderboard {
     /// Is this hole of today's course the player's first time through it (so it counts)?
     func counts(date: String, hole: Int) -> Bool { enabled && (counted[date] ?? 0) == hole }
 
-    /// Call when a hole of today's course ends. `hole` is 0-based; `shots` is every [club, power, yaw] hit on it.
+    /// Call when a hole of today's course ends. `hole` is 0-based; `shots` is every [club, power, yaw] hit on it, plus [dir, step] when spin was swiped mid-air.
     func holeFinished(date: String, hole: Int, strokes: Int, shots: [[Double]]) {
         guard counts(date: date, hole: hole), !shots.isEmpty else { return }
         counted[date] = hole + 1
