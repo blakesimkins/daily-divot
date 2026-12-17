@@ -58,6 +58,14 @@ public final class Hole: @unchecked Sendable {
     public internal(set) var bands: [Band] = []
     public internal(set) var craters: [Crater] = []
     public internal(set) var decor: [Decor] = []
+    /// Real courses: the mapped ground (fairways, greens, bunkers, woods...) in priority order. Empty for generated holes.
+    public internal(set) var shapes: [RealShape] = []
+    /// Real courses: the real ground's heights. nil means Dimple's own gentle hills.
+    public internal(set) var dem: HeightGrid?
+    /// Real courses: what the ground no outline covers looks like from the air. nil means unknown.
+    public internal(set) var cover: RealCover?
+    /// Below this height a ball counts as gone (fallen off the world).
+    public var lostBelow: Double { (dem?.lowest ?? 0) - 25 }
 
     var phase: [Double] = []
     var freq: [Double] = []
@@ -150,6 +158,7 @@ public final class Hole: @unchecked Sendable {
 
     func baseHeight(_ x: Double, _ z: Double) -> Double {
         if theme.kind == .platform { return theme.floorY! }
+        if let dem { return dem.height(x, z) }
         if theme.amplitude == 0 { return 0 }
         let f = freq, p = phase
         let v = theme.amplitude * (sin(x * f[0] + p[0]) * cos(z * f[1] + p[1]) + 0.45 * sin((x + z) * f[2] + p[2]) + 0.3 * cos((x - z) * f[1] * 0.7 + p[3]))
@@ -210,6 +219,7 @@ public final class Hole: @unchecked Sendable {
 
     /// What the ground is made of at (x, z), for terrain worlds.
     public func surface(_ x: Double, _ z: Double) -> Surface {
+        if !shapes.isEmpty { return realSurface(x, z) }
         if hyp(x - cup.x, z - cup.z) < greenRadius { return theme.green }
         for b in bunkers where hyp(x - b.x, z - b.z) < b.r - 0.3 { return theme.bunker ?? theme.rough }
         for c in craters where hyp(x - c.x, z - c.z) < c.r * 0.75 { return theme.bunker ?? theme.rough }
@@ -217,6 +227,27 @@ public final class Hole: @unchecked Sendable {
         if d < fairwayHalfWidth { return theme.fair }
         if d < fairwayHalfWidth + 10 { return theme.rough }
         return theme.oob
+    }
+
+    /// What the ground is made of on a real course: the top outline at (x, z), or the world's outside ground.
+    func realSurface(_ x: Double, _ z: Double) -> Surface {
+        // The teeing ground is always a good lie, even where the map has no tee box drawn.
+        if hyp(x, z) < 6 { return theme.fair }
+        for s in shapes where s.contains(x, z) {
+            switch s.kind {
+            case .green: return theme.green
+            case .tee, .fairway: return theme.fair
+            case .bunker: return theme.bunker ?? theme.rough
+            case .rock: return .rock
+            case .water, .rough, .woods, .scrub: return theme.rough
+            }
+        }
+        switch cover?.kind(x, z) ?? .none {
+        case .grass, .trees: return theme.rough
+        case .dryGrass: return theme.id == "redrock" ? theme.oob : theme.rough
+        case .rock: return .rock
+        case .none, .desert, .redDirt, .houses: return theme.oob
+        }
     }
 
     /// Height of the highest box top under (x, z), if any.

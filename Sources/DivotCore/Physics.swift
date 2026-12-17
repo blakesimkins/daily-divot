@@ -184,7 +184,7 @@ public enum Physics {
         for bd in H.bands where bd.kind != .void && p.y < bd.base - 1.2 && H.inBand(bd, p.x, p.z) {
             return bd.kind == .lava ? .lava : .water
         }
-        if p.y < (th.kind == .platform ? th.floorY! + R + 0.5 : -25) { return .out }
+        if p.y < (th.kind == .platform ? th.floorY! + R + 0.5 : H.lostBelow) { return .out }
         let cp = H.closestPath(p.x, p.z)
         if cp.distance > H.fairwayHalfWidth + 70 || (floor != nil && cp.distance > H.fairwayHalfWidth + 30) || cp.t < -80 || cp.t > H.length + 90 {
             return .out
