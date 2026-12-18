@@ -60,7 +60,7 @@ async function salesDay(env, date) {
     if (apple >= 0 && r[apple] !== String(env.ASC_APP_ID)) continue;
     const n = Number(r[units]) || 0, t = r[type] || '';
     if (/^7/.test(t)) updates += n;       // 7, 7F, 7T: updates
-    else if (/^(1|3F|F1)/.test(t)) downloads += n; // 1, 1F, 1T...: first downloads; 3F: re-downloads
+    else if (/^(1|3|F1)/.test(t)) downloads += n; // 1, 1F, 1T...: first downloads; 3, 3F: re-downloads
   }
   return { date, downloads, updates };
 }

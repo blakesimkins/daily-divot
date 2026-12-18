@@ -21,7 +21,8 @@ export async function recordVisit(db, env, player, build) {
   const now = Date.now();
   const b = Number(build) > 0 && Number(build) < 1e13 ? Math.floor(Number(build)) : 0;
   await db.prepare(`INSERT INTO visits (player, date, build, first, last, calls) VALUES (?, ?, ?, ?, ?, 1)
-    ON CONFLICT (player, date) DO UPDATE SET last = excluded.last, calls = calls + 1, build = MAX(build, excluded.build)`)
+    ON CONFLICT (player, date) DO UPDATE SET last = excluded.last, calls = calls + 1,
+      build = CASE WHEN excluded.build > 0 THEN excluded.build ELSE build END`)
     .bind(player, dayIn(tzOf(env), now), b, now, now).run().catch(() => {});
 }
 

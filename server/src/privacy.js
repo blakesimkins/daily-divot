@@ -1,7 +1,7 @@
 // The privacy policy, served at /privacy (linked from TestFlight and, later, the App Store listing).
 // Keep it in step with what the app and this server really store (see schema.sql).
 export const CONTACT_EMAIL = 'blakesimkins@gmail.com';
-const UPDATED = 'December 17, 2026';
+const UPDATED = 'December 18, 2026';
 
 export function privacyPage() {
   const mail = `<a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>`;
@@ -16,7 +16,7 @@ ul{padding-left:20px}li{margin:6px 0}a{color:#d6334f}</style></head>
 <p class="muted">Last updated ${UPDATED}</p>
 
 <p>Dimple is a small daily golf game made by one person, Blake Simkins. It has no ads, no tracking and no
-analytics, and there are no accounts, emails or passwords. This page lists everything the game keeps about you.</p>
+third-party analytics (the game's own server only counts which days you play, see below), and there are no accounts, emails or passwords. This page lists everything the game keeps about you.</p>
 
 <h2>What stays on your phone</h2>
 <p>Your ball and club looks, settings, badges, stats, past rounds and the round you're playing are saved on your
