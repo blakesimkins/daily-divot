@@ -53,8 +53,7 @@ struct RoundLog: Codable, Equatable {
     var playedDays: Set<Int> { Set(rounds.map { CourseDate.dayNumber($0.date) }) }
 
     static func load() -> RoundLog {
-        if let d = UserDefaults.standard.data(forKey: "dd.rounds"), let v = try? JSONDecoder().decode(RoundLog.self, from: d) { return v }
-        return RoundLog()
+        SavedData.load(RoundLog.self, "dd.rounds") ?? RoundLog()
     }
 
     func save() {
@@ -77,4 +76,24 @@ struct RoundLog: Codable, Equatable {
         return log
     }
     #endif
+}
+
+/// Loads saved JSON from UserDefaults without ever losing it.
+///
+/// `try? JSONDecoder().decode(...)` on its own turns "can't read this" into "nothing saved", and the
+/// next save then writes the empty value over the player's real rounds, stats or badges. Here, data
+/// that is there but won't decode (a field renamed or made non-optional in an update) is first copied
+/// to "<key>.unreadable", so a later build can migrate it back. Only the first unreadable copy is kept.
+enum SavedData {
+    static func load<T: Decodable>(_ type: T.Type, _ key: String, defaults: UserDefaults = .standard) -> T? {
+        guard let data = defaults.data(forKey: key) else { return nil }
+        do {
+            return try JSONDecoder().decode(T.self, from: data)
+        } catch {
+            let backup = key + ".unreadable"
+            if defaults.data(forKey: backup) == nil { defaults.set(data, forKey: backup) }
+            print("SavedData: couldn't read \(key) (kept a copy in \(backup)): \(error)")
+            return nil
+        }
+    }
 }

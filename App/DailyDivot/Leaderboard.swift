@@ -99,7 +99,10 @@ final class Leaderboard {
         friends = load("dd.lb.friends") ?? []
         queue = load("dd.lb.queue") ?? []
         counted = load("dd.lb.counted") ?? [:]
-        if player != nil, Keychain.token == nil { player = nil }   // no secret any more: start fresh
+        // No secret any more: start fresh. Only when the Keychain says it truly isn't there: a read can
+        // also fail while the phone is still locked after a restart (say a push woke the app), and
+        // treating that as "gone" would make a new account and lose this one.
+        if player != nil, Keychain.tokenIsMissing { player = nil }
         // The secret outlives deleting the app (it's in the Keychain), so after a reinstall the
         // player gets their own name, code and friends back instead of a new account.
         if player == nil, Keychain.token != nil { Task { await restorePlayer() } }
@@ -286,17 +289,34 @@ final class Leaderboard {
         struct Posted: Decodable { var hole: Int; var strokes: Int }
         while let p = queue.first {
             let body: [String: Any] = ["shots": p.shots, "strokes": p.strokes]
-            let (status, _): (Int, Posted?) = await send("PUT", "v1/rounds/\(p.date)/\(p.hole)", body: body)
-            if status == 0 || status >= 500 { return }        // offline or server trouble: try later
+            let path = "v1/rounds/\(p.date)/\(p.hole)"
+            let (status, _): (Int, Posted?) = await send("PUT", path, body: body)
+            if Leaderboard.retryLater(status) { return }       // offline, server trouble, rate limit, sign-in trouble: try later
             // This build is too old to post: keep the hole for after the update, and show "Update Dimple".
             if status == 426 { markTooOld(); return }
             if !(200..<300).contains(status) {
-                // Refused for good: say so on the board instead of dropping it silently.
+                // Refused for good: say so on the board instead of dropping it silently, and keep the shots.
                 postProblem = "Hole \(p.hole) didn't count: \(lastError ?? "refused (\(status))")"
+                keepRefused(path: path, status: status, strokes: p.strokes, shots: p.shots)
             }
-            queue.removeFirst()                                 // accepted, or refused for good (logged)
+            queue.removeFirst()                                 // accepted, or refused for good (kept in dd.lb.refused)
             save()
         }
+    }
+
+    /// Statuses where the hole should stay queued and be tried again later, not dropped:
+    /// no answer (0), timeout (408), rate limit (429), server trouble (5xx), and 401, which a
+    /// Keychain that is still locked or an account being restored can cause (the shots are still good).
+    static func retryLater(_ status: Int) -> Bool { status == 0 || status == 401 || status == 408 || status == 429 || status >= 500 }
+
+    /// Holes the server refused for good (for example a replay that scored differently: see the
+    /// README's floating-point note). Kept on the phone, newest 50, so a refusal can be investigated.
+    struct Refused: Codable { var path: String; var status: Int; var error: String?; var strokes: Int; var shots: [[Double]]; var at: Date }
+
+    func keepRefused(path: String, status: Int, strokes: Int, shots: [[Double]]) {
+        var list: [Refused] = load("dd.lb.refused") ?? []
+        list.append(Refused(path: path, status: status, error: lastError, strokes: strokes, shots: shots, at: Date()))
+        defaults.set(try? JSONEncoder().encode(Array(list.suffix(50))), forKey: "dd.lb.refused")
     }
 
     // MARK: plumbing
@@ -362,7 +382,7 @@ final class Leaderboard {
     }
 
     private func load<T: Decodable>(_ key: String) -> T? {
-        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) }
+        SavedData.load(T.self, key, defaults: defaults)
     }
 
     private func save() {
@@ -379,21 +399,35 @@ enum Keychain {
     private static let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                                kSecAttrService as String: "com.blakesimkins.dailydivot.leaderboard",
                                                kSecAttrAccount as String: "token"]
+    private static func read() -> (token: String?, status: OSStatus) {
+        var q = query
+        q[kSecReturnData as String] = true
+        var out: CFTypeRef?
+        let status = SecItemCopyMatching(q as CFDictionary, &out)
+        guard status == errSecSuccess, let d = out as? Data else { return (nil, status) }
+        return (String(data: d, encoding: .utf8), status)
+    }
+
+    /// The token, or nil if it isn't there or can't be read right now.
     static var token: String? {
-        get {
-            var q = query
-            q[kSecReturnData as String] = true
-            var out: CFTypeRef?
-            guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
-            return String(data: d, encoding: .utf8)
-        }
+        get { read().token }
         set {
-            SecItemDelete(query as CFDictionary)
-            guard let v = newValue else { return }
-            var q = query
-            q[kSecValueData as String] = Data(v.utf8)
-            q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-            SecItemAdd(q as CFDictionary, nil)
+            guard let v = newValue else { SecItemDelete(query as CFDictionary); return }
+            let data = Data(v.utf8)
+            // Update in place; add only if there's nothing to update. (Delete-then-add could leave no
+            // token at all if the add failed.)
+            var status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+            if status == errSecItemNotFound {
+                var q = query
+                q[kSecValueData as String] = data
+                q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+                status = SecItemAdd(q as CFDictionary, nil)
+            }
+            if status != errSecSuccess { print("Keychain: couldn't save the leaderboard token (\(status))") }
         }
     }
+
+    /// True only when the Keychain answers that there is no token. Other failures (such as
+    /// errSecInteractionNotAllowed before the first unlock after a restart) don't count as missing.
+    static var tokenIsMissing: Bool { read().status == errSecItemNotFound }
 }
