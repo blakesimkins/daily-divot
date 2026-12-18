@@ -76,7 +76,7 @@ struct WelcomeView: View {
     private var lb: Leaderboard { .shared }
 
     /// Asking for a name only makes sense with a leaderboard and no player yet.
-    private var needsName: Bool { lb.enabled && lb.player == nil }
+    private var needsName: Bool { lb.enabled && lb.player == nil && !lb.restoring }
     private var nameOK: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
@@ -108,8 +108,8 @@ struct WelcomeView: View {
                             .clay(Ink.yellow, radius: 18)
                     }
                     .buttonStyle(.plain)
-                    .disabled(busy || (needsName && !nameOK))
-                    .opacity(busy || (needsName && !nameOK) ? 0.55 : 1)
+                    .disabled(busy || lb.restoring || (needsName && !nameOK))
+                    .opacity(busy || lb.restoring || (needsName && !nameOK) ? 0.55 : 1)
                     .padding(.top, 4)
 
                     Text("Next: one practice hole with a few tips. It doesn't count.")
@@ -150,6 +150,11 @@ struct WelcomeView: View {
                 if let error {
                     Text(error).font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(Color(hex: "#d1243f"))
                 }
+            }
+        } else if lb.restoring {
+            HStack(spacing: 10) {
+                ProgressView()
+                Text("Finding your account…").font(.system(size: 16, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted)
             }
         } else if let me = lb.player {
             HStack(spacing: 10) {

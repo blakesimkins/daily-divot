@@ -98,8 +98,14 @@ final class Leaderboard {
         if Leaderboard.testServer { Task { await testSetup() } }
     }
 
+    /// True while a reinstalled phone is getting its account back from the Keychain secret.
+    /// Don't make a new player meanwhile: that would replace the secret and lose the old account.
+    private(set) var restoring = false
+
     private func restorePlayer() async {
         struct Me: Decodable { var id: String; var name: String; var code: String; var golfer: String?; var friends: [Friend] }
+        restoring = true
+        defer { restoring = false }
         guard let me: Me = await call("GET", "v1/me") else {
             if lastError?.hasPrefix("unknown token") == true { Keychain.token = nil }
             return
@@ -107,6 +113,10 @@ final class Leaderboard {
         player = Player(id: me.id, name: me.name, code: me.code, golfer: me.golfer)
         friends = me.friends
         save()
+        // A reinstall lost the golfer picked on this phone: take the server's back instead of sending Rook.
+        if UserDefaults.standard.string(forKey: Golfer.defaultsKey) == nil, let g = me.golfer {
+            UserDefaults.standard.set(g, forKey: Golfer.defaultsKey)
+        }
         await syncGolfer()
         await refreshStanding(date: CourseDate.today())
     }
