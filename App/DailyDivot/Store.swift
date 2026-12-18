@@ -13,6 +13,11 @@ final class Store {
     /// Must match the In-App Purchase created in App Store Connect (type: Non-Consumable).
     static let allWorldsID = "com.blakesimkins.dailydivot.allworlds"
 
+    /// Whether the worlds are for sale at all. Off for now (Blake, 2026-12-18: not ready to make
+    /// courses paid): every world is free, and the padlocks, offer and Purchases rows are hidden.
+    /// Turn on to sell All Worlds again; nothing else needs changing.
+    static let selling = false
+
     /// Worlds everyone can play without buying anything.
     static let freeWorlds: Set<String> = ["daily", "challenge", "links"]
 
@@ -47,7 +52,7 @@ final class Store {
     var price: String { product?.displayPrice ?? "$3.99" }
 
     func canPlay(_ world: String) -> Bool {
-        ownsAllWorlds || Store.freeWorlds.contains(world) || ProcessInfo.processInfo.arguments.contains("-autoplay")
+        !Store.selling || ownsAllWorlds || Store.freeWorlds.contains(world) || ProcessInfo.processInfo.arguments.contains("-autoplay")
     }
 
     /// Loads the price and checks what this Apple Account owns. Called at launch and on return to the app.

@@ -511,7 +511,7 @@ struct CoursesView: View {
                 Text("The daily course changes every day and counts for the leaderboard. Worlds are for practice and fun.")
                     .font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
                     .padding(.horizontal, 4)
-                if !Store.shared.ownsAllWorlds {
+                if Store.selling && !Store.shared.ownsAllWorlds {
                     Button { wanted = nil; showOffer = true } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "lock.open.fill").font(.system(size: 20, weight: .black))
@@ -720,6 +720,7 @@ struct SettingsView: View {
                         Text("When a friend challenges you, when time is running out, and who won.")
                     }
                 }
+                if Store.selling {
                 Section {
                     if Store.shared.ownsAllWorlds {
                         LabeledContent("All Worlds", value: "Unlocked")
@@ -740,6 +741,7 @@ struct SettingsView: View {
                     Text("Purchases")
                 } footer: {
                     Text("Bought Dimple's worlds before, or on another iPhone? Restore Purchases brings them back.")
+                }
                 }
                 Section("Daily reminder") {
                     Toggle("Remind me when the new course is ready", isOn: Bindable(Reminders.shared).enabled)
