@@ -823,7 +823,7 @@ final class Game {
                 if Double(Shots.estimate(hole, ball, club: club, power: m).yards) < want { lo = m } else { hi = m }
             }
             shoot(min(1, hi))
-        case .holeCard:
+        case .holeCard where !tutorial:
             autoT += dt
             if autoT > 2.5 { autoT = 0; nextHole() }
         case .finished:

@@ -24,6 +24,8 @@ final class Onboarding {
         #if DEBUG
         // Test builds: `-onboarding` shows it every launch (for screenshots and testing).
         if args.contains("-onboarding") { stage = 0; showWelcome = true; return }
+        // `-practice` goes straight to the practice hole (add -autoplay to watch the coach's tips).
+        if args.contains("-practice") { game.startTutorial(); return }
         #endif
         // Screenshot and test launches go straight to what they asked for.
         if game.autoplay || args.contains("-menu") || args.contains("-world") { return }
