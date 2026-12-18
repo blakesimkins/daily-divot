@@ -6,12 +6,12 @@
                                          # height map) into tools/osm/<key>.dem.png/.dem.json and <key>.trees.json
                                          # (needs: pip install rasterio pillow numpy)
     python3 tools/osm_courses.py photo   # ground cover (grass, trees, desert, rock, houses) read from USDA NAIP aerial
-                                         # photos (USGS National Map) into tools/osm/<key>.cover.png/.cover.json
+                                         # photos (USGS National Map, or the newest year on Microsoft Planetary Computer) into tools/osm/<key>.cover.png/.cover.json
     python3 tools/osm_courses.py build   # write Sources/DivotCore/RealCourseData.swift and tools/osm/<key>.svg previews
 
 Map data © OpenStreetMap contributors, available under the Open Database License (ODbL).
 Elevation: AWS Terrain Tiles (USGS 3DEP and others, see github.com/tilezen/joerd/blob/master/docs/attribution.md).
-Ground cover: USDA NAIP orthoimagery via the USGS National Map (public domain).
+Ground cover: USDA NAIP orthoimagery via the USGS National Map and Microsoft Planetary Computer (public domain).
 Trees: High Resolution Canopy Height Maps by WRI and Meta (CC BY 4.0).
 Holes keep their real shape, scaled down to Dimple's shorter shots. Greens, fairway width and hills stay
 Dimple's own; bunkers and water are real, approximated by circles (the game's hazards are circles).
@@ -35,9 +35,9 @@ COURSES = [
          holes=[str(i) for i in range(1, 10)], par={"9": 5}),
     dict(key="pillowcreek", name="Pillow Creek", city="Sandy", theme="wasatch", osm=("relation", 3580055),
          holes=[str(i) for i in range(1, 10)]),
-    # The aerial photos predate the course: its building site reads as houses, so that becomes desert.
+    # White sand, like the real course's bunkers.
     dict(key="blackdessert", name="Black Dessert", city="Ivins", theme="redrock", osm=("way", 1180990815),
-         holes=["Black Desert %d" % i for i in range(1, 10)], cover_fix={7: 4}),
+         holes=["Black Desert %d" % i for i in range(1, 10)], sand="white", photo="naip-latest"),   # the USGS mosaic predates the course
     # Sand Hollow has two courses mapped (1-9 twice); its Championship back nine has the red cliff holes.
     dict(key="sandswallow", name="Sand Swallow", city="Hurricane", theme="redrock", osm=("relation", 3580189),
          holes=[str(i) for i in range(10, 19)], cover_fix={7: 4}),   # no houses near the played holes: pale rock
@@ -45,6 +45,7 @@ COURSES = [
 
 SCALE = 0.75          # real yards -> Dimple yards
 SIDE, BACK, PAST = 110, 75, 80   # drawn ground: yards beside the widest point, behind the tee, past the cup (Grid in WorldBuilder.swift)
+TREES = 240           # most trees drawn per hole
 GREEN_R = 12          # Dimple's green radius (Hole.greenRadius)
 YD = 0.9144
 
@@ -227,6 +228,39 @@ def cover_classes(a):
     return c
 
 
+PC = "https://planetarycomputer.microsoft.com/api"
+
+
+def naip_rgb(lat, lon):
+    """RGB at each latitude/longitude from the newest USDA NAIP year covering the area (Microsoft Planetary Computer)."""
+    import numpy as np
+    import rasterio
+    from rasterio.warp import transform
+    from rasterio.windows import from_bounds
+    os.environ.setdefault("GDAL_DISABLE_READDIR_ON_OPEN", "EMPTY_DIR")
+    q = {"collections": ["naip"], "bbox": [float(lon.min()), float(lat.min()), float(lon.max()), float(lat.max())], "limit": 200}
+    req = urllib.request.Request(PC + "/stac/v1/search", data=json.dumps(q).encode(), headers={"Content-Type": "application/json"})
+    fs = json.load(urllib.request.urlopen(req, timeout=120))["features"]
+    year = max(f["properties"]["datetime"][:4] for f in fs)
+    tok = json.load(urllib.request.urlopen(PC + "/sas/v1/token/naip", timeout=60))["token"]
+    out = np.zeros(lat.shape + (3,), np.uint8)
+    for f in fs:
+        if f["properties"]["datetime"][:4] != year: continue
+        with rasterio.open("/vsicurl/" + f["assets"]["image"]["href"] + "?" + tok) as ds:
+            xs, ys = transform("EPSG:4326", ds.crs, lon.ravel(), lat.ravel())
+            xs = np.asarray(xs).reshape(lat.shape); ys = np.asarray(ys).reshape(lat.shape)
+            l, b, r, t = ds.bounds
+            m = (xs >= l) & (xs < r) & (ys > b) & (ys <= t)
+            if not m.any(): continue
+            win = from_bounds(xs[m].min() - 2, ys[m].min() - 2, xs[m].max() + 2, ys[m].max() + 2, ds.transform).round_offsets().round_lengths()
+            a = ds.read([1, 2, 3], window=win, boundless=True)
+            tr = ds.window_transform(win)
+            col = ((xs - tr.c) / tr.a).astype(int); row = ((ys - tr.f) / tr.e).astype(int)
+            ok = m & (col >= 0) & (col < a.shape[2]) & (row >= 0) & (row < a.shape[1])
+            out[ok] = a[:, row[ok], col[ok]].T
+    return out, year
+
+
 def photo():
     import io
     import numpy as np
@@ -242,23 +276,32 @@ def photo():
         x0, y1 = merc_px(s, w, PHOTO_Z); x1, y0 = merc_px(nn, e, PHOTO_Z)
         x0, y0, x1, y1 = int(x0), int(y0), int(x1) + 1, int(y1) + 1
         W, H = x1 - x0, y1 - y0
-        cls = np.zeros((H, W), np.uint8)
-        C = 2000
-        for oy in range(0, H, C):
-            for ox in range(0, W, C):
-                w_, h_ = min(C, W - ox), min(C, H - oy)
-                a, b = m(x0 + ox, y0 + oy + h_); cc, dd = m(x0 + ox + w_, y0 + oy)
-                url = PHOTO.format(a=a, b=b, c=cc, d=dd, w=w_, h=h_)
-                for i in range(6):
-                    try:
-                        req = urllib.request.Request(url, headers={"User-Agent": "dimple-course-builder/0.1"})
-                        im = Image.open(io.BytesIO(urllib.request.urlopen(req, timeout=120).read())).convert("RGB")
-                        break
-                    except Exception as ex:
-                        print("retry photo", ex, file=sys.stderr); time.sleep(4 * (i + 1))
-                else:
-                    raise SystemExit("photo failed")
-                cls[oy:oy + h_, ox:ox + w_] = cover_classes(np.asarray(im))
+        if c.get("photo") == "naip-latest":
+            # Pixel centres of the course's Web Mercator grid as latitude/longitude, coloured from the newest NAIP year.
+            n = 256 * 2 ** PHOTO_Z
+            lon = (np.arange(x0, x1) + 0.5) / n * 360 - 180
+            lat = np.degrees(np.arctan(np.sinh(np.pi * (1 - 2 * (np.arange(y0, y1) + 0.5) / n))))
+            rgb, year = naip_rgb(*np.meshgrid(lat, lon, indexing="ij"))
+            print(c["key"], "NAIP", year)
+            cls = cover_classes(rgb)
+        else:   # the USGS National Map's NAIP mosaic: older in places, but evenly coloured
+            cls = np.zeros((H, W), np.uint8)
+            C = 2000
+            for oy in range(0, H, C):
+                for ox in range(0, W, C):
+                    w_, h_ = min(C, W - ox), min(C, H - oy)
+                    a, b = m(x0 + ox, y0 + oy + h_); cc, dd = m(x0 + ox + w_, y0 + oy)
+                    url = PHOTO.format(a=a, b=b, c=cc, d=dd, w=w_, h=h_)
+                    for i in range(6):
+                        try:
+                            req = urllib.request.Request(url, headers={"User-Agent": "dimple-course-builder/0.1"})
+                            im = Image.open(io.BytesIO(urllib.request.urlopen(req, timeout=120).read())).convert("RGB")
+                            break
+                        except Exception as ex:
+                            print("retry photo", ex, file=sys.stderr); time.sleep(4 * (i + 1))
+                    else:
+                        raise SystemExit("photo failed")
+                    cls[oy:oy + h_, ox:ox + w_] = cover_classes(np.asarray(im))
         # Smooth: count each class in 4x4-pixel cells, then over 5x5 cells (about 18 m). Mostly houses and
         # roads around a cell makes it all neighbourhood; otherwise the commonest class nearby wins.
         k = 4
@@ -282,6 +325,7 @@ def photo():
         else:
             out[(f[..., 7] > 0.4) | patchy] = 7
             out[out == 6] = 3          # dark patches up north are deep shade under trees
+            out[out == 2] = 1          # and the duller grass is mown rough and lawns, not dry grass
         for a, b in c.get("cover_fix", {}).items():
             out[out == a] = b
         for _ in range(2):   # tidy specks: each cell takes its neighbourhood's commonest class
@@ -483,6 +527,7 @@ def build():
                     if shape_kind(w["tags"]) and len(w["nodes"]) > 3 and w["nodes"][0] == w["nodes"][-1]]
         trees = [PL(a, b) for a, b in d.get("trees", [])]
         bunkers = polys(lambda t: t.get("golf") == "bunker")
+        cartpaths = [[P(n) for n in w["nodes"] if str(n) in N] for w in ways if w["tags"].get("golf") == "cartpath"]
         waters = polys(lambda t: t.get("golf") in ("water_hazard", "lateral_water_hazard") or t.get("natural") == "water")
         bunker_c = [circles(p, 1.2, 4, 3 / SCALE) for p in bunkers]
         water_c = [circles(p, 2, 24, 4 / SCALE, 0.05) for p in waters]
@@ -603,6 +648,8 @@ def build():
             for k in KINDS:
                 for (kk, pts), hs in zip(shapes, holes_in):
                     if kk != k: continue
+                    # Only this hole's own tee box: the others' rows of tee boxes look like stepping stones.
+                    if k == "t" and not (inside(tee, pts) or edge_dist(tee, pts) < 8): continue
                     q = ring(pts)
                     if not q: continue
                     # Holes in the outline (a clearing in a wood, say) follow after "/": they show the ground below.
@@ -610,6 +657,16 @@ def build():
                 if k == "t" and not any(e[0] == "t" and inside((0, 0), [tuple(map(float, v.split(","))) for v in e[1:].split("/")[0].split(" ")]) for e in enc):
                     # The map has no tee box under this tee: paint a small one so the ball doesn't sit on bare ground.
                     enc.append("t" + " ".join(f"{n(x)},{n(z)}" for x, z in [(-5, -4), (5, -4), (5, 5), (-5, 5)]))
+            # Cart paths, as lines (pieces inside the drawn ground).
+            for cp in cartpaths:
+                piece = []
+                for p in [T(q) for q in cp] + [None]:
+                    if p and win[0] < p[0] < win[2] and win[1] < p[1] < win[3]:
+                        piece.append(p); continue
+                    if len(piece) > 1:
+                        piece = simplify(piece, 0.7)
+                        enc.append("P" + " ".join(f"{n(x)},{n(z)}" for x, z in piece))
+                    piece = []
             if canopy:
                 # Tree tops from the canopy height map, kept off fairways, greens, tees, bunkers and water.
                 clear = []
@@ -622,8 +679,11 @@ def build():
                     q = T(p)
                     if win[0] < q[0] < win[2] and win[1] < q[1] < win[3] and not any(inside(q, cp) for cp in clear):
                         ct.append((q, h))
-                ct.sort(key=lambda t: -t[1])
-                ct = ct[:180]
+                # The trees that line this hole first (nearest the line of play), then the tallest further out.
+                near = [t for t in ct if dist_path(t[0], gpath) < 45]
+                near.sort(key=lambda t: dist_path(t[0], gpath))
+                far = sorted([t for t in ct if dist_path(t[0], gpath) >= 45], key=lambda t: -t[1])
+                ct = (near + far)[:TREES]
                 if ct: enc.append("U" + " ".join(f"{n(q[0])},{n(q[1])},{h}" for q, h in ct))
             else:
                 tp = [T(p) for p in trees]
@@ -663,7 +723,7 @@ def build():
                         vals.append(max(-32000, min(32000, round((e - e0) / YD * SCALE * 20))))
                 heights = f"{n(hx0)},{n(hz0)},{n(st)},{nx},{nz}|" + base64.b64encode(struct.pack("<%dh" % len(vals), *vals)).decode()
             real_len = sum(math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]) for i in range(1, len(path)))
-            out_holes.append(dict(par=par, real=round(real_len), path=gpath, bunkers=gb, ponds=gw, shapes=";".join(enc), heights=heights, cover=covers))
+            out_holes.append(dict(par=par, real=round(real_len), path=gpath, bunkers=gb, ponds=gw, shapes=";".join(enc), heights=heights, cover=covers, white=c.get("sand") == "white"))
             svg.append(hole_svg(ref, par, gpath, gb, gw))
         write_svg(c, svg)
         swift.append(course_swift(c, d["osm"], out_holes))
@@ -690,7 +750,7 @@ def course_swift(c, osm, holes):
                   f"                     ponds: [{p}],\n"
                   f"                     shapes: \"{h['shapes']}\",\n"
                   f"                     heights: \"{h['heights']}\",\n"
-                  f"                     cover: \"{h['cover']}\")")
+                  f"                     cover: \"{h['cover']}\"" + (", whiteSand: true" if h["white"] else "") + ")")
     return (f"        RealCourse(id: \"{c['key']}\", name: \"{c['name']}\", city: \"{c['city']}\", theme: \"{c['theme']}\", osm: \"{osm}\", holes: [\n"
             + ",\n".join(hs) + ",\n        ])")
 

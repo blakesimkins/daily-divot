@@ -460,11 +460,12 @@ enum WorldBuilder {
     }
 
     /// Colour of one kind of mapped ground on a real course.
-    static func realColor(_ k: RealShape.Kind, _ th: Theme) -> String {
+    static func realColor(_ k: RealShape.Kind, _ th: Theme, whiteSand: Bool = false) -> String {
         switch k {
-        case .green: return SurfaceColor.of(th.green, in: th)
-        case .tee, .fairway: return SurfaceColor.of(th.fair, in: th)
-        case .bunker: return SurfaceColor.of(th.bunker ?? th.rough, in: th)
+        // Real courses: a calmer fairway than Dimple's lime, so the brighter green stands out on it.
+        case .green: return "#9ee68a"
+        case .tee, .fairway: return "#6fbf5c"
+        case .bunker: return whiteSand ? "#f4f2ea" : SurfaceColor.of(th.bunker ?? th.rough, in: th)
         case .water: return "#2d6f9a"
         case .rough: return SurfaceColor.of(th.rough, in: th)
         case .woods: return "#469a52"
@@ -579,13 +580,13 @@ enum WorldBuilder {
         // Lowest priority first, so the top outline wins where they overlap (same order as the rules).
         for sh in H.shapes.reversed() {
             ctx.addPath(path(sh.rings))
-            ctx.setFillColor(UIColor(hex: realColor(sh.kind, th)).cgColor)
+            ctx.setFillColor(UIColor(hex: realColor(sh.kind, th, whiteSand: H.whiteSand)).cgColor)
             ctx.fillPath(using: .evenOdd)
             if sh.kind == .fairway {
                 // Mown stripes across the hole every 11 yards, clipped to the fairway.
                 ctx.saveGState()
                 ctx.addPath(path(sh.rings)); ctx.clip(using: .evenOdd)
-                ctx.setFillColor(UIColor(hex: realColor(.fairway, th)).mixed(with: .white, 0.13).cgColor)
+                ctx.setFillColor(UIColor(hex: realColor(.fairway, th)).mixed(with: .white, 0.06).cgColor)
                 var v = (v0 / 22).rounded(.down) * 22 + 11
                 while v < v1 {
                     let a = (x: D.x * v + Rt.x * -U, z: D.z * v + Rt.z * -U), b = (x: D.x * v + Rt.x * U, z: D.z * v + Rt.z * U)
@@ -594,6 +595,32 @@ enum WorldBuilder {
                     v += 22
                 }
                 ctx.restoreGState()
+            }
+        }
+        // Lava fields: broken black rock with tan desert and small shrubs between the rocks, not one flat colour.
+        var lr = SeededRandom(seed: UInt32(7))
+        var gx = -U
+        while gx < U {
+            var gv = v0
+            while gv < v1 {
+                let x = D.x * gv + Rt.x * gx + (lr.next() - 0.5) * 2.4, z = D.z * gv + Rt.z * gx + (lr.next() - 0.5) * 2.4
+                let roll = lr.next(), size = 0.5 + lr.next() * 1.1
+                if H.surface(x, z) == .rock && roll < 0.62 {
+                    let hex = roll < 0.3 ? "#2b2529" : (roll < 0.5 ? "#9c8466" : "#5f6a3c")
+                    ctx.setFillColor(UIColor(hex: hex).cgColor)
+                    ctx.fillEllipse(in: CGRect(x: x - size, y: z - size * 0.8, width: size * 2, height: size * 1.6))
+                }
+                gv += 2.5
+            }
+            gx += 2.5
+        }
+        // Cart paths.
+        if !H.cartPaths.isEmpty {
+            ctx.setStrokeColor(UIColor(hex: th.id == "redrock" ? "#d8c7ad" : "#d9d5c8").cgColor)
+            ctx.setLineWidth(1.9); ctx.setLineCap(.round); ctx.setLineJoin(.round)
+            for p in H.cartPaths {
+                ctx.addLines(between: p.map { CGPoint(x: $0.x, y: $0.z) })
+                ctx.strokePath()
             }
         }
         ctx.restoreGState()
@@ -705,7 +732,7 @@ enum WorldBuilder {
         // Real courses: ink round the mapped fairways, greens, tees and bunkers instead of the made-up ones.
         if !H.shapes.isEmpty {
             for sh in H.shapes where [.fairway, .green, .tee, .bunker].contains(sh.kind) {
-                let w = sh.kind == .bunker ? 0.45 : 0.55
+                let w = sh.kind == .bunker ? 0.3 : 0.35
                 for ring in sh.rings {
                     add(ring, closed: true, width: w) { x, z in
                         !H.ponds.contains { hypot(x - $0.x, z - $0.z) < $0.r + 2 } && !ws.contains { $0.contains(x, z, inset: -0.6) }
