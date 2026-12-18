@@ -143,6 +143,17 @@ final class Challenges {
 
     func challenge(_ id: String) -> Challenge? { list.first { $0.id == id } }
 
+    /// A friend's finished challenge hole: their shots, to fly their ball beside yours.
+    struct HoleShots: Decodable { var id: String; var name: String; var strokes: Int; var shots: [[Double]] }
+
+    /// Everyone else's shots on one challenge hole (1-based), for those who've played it already.
+    /// Empty when offline, or from a server that doesn't have this yet.
+    func holeShots(_ id: String, hole: Int) async -> [HoleShots] {
+        struct Res: Decodable { var players: [HoleShots] }
+        let r: Res? = await Leaderboard.shared.call("GET", "v1/challenges/\(id)/holes/\(hole)")
+        return r?.players ?? []
+    }
+
     // MARK: playing
 
     func progress(_ id: String) -> Progress { progress[id] ?? Progress() }

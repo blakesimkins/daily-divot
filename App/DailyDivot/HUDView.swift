@@ -126,7 +126,7 @@ struct HUDView: View {
                     .transition(.opacity)
             }
 
-            if game.showHint && game.phase == .aiming && !game.inIntro && !game.tutorial {
+            if game.showHint && game.phase == .aiming && !game.inIntro && !game.tutorial && game.watching == nil && !game.rivalsQueued {
                 Text("Put your finger anywhere and pull down to swing. Pull a little left or right to aim. Swipe sideways to turn. Let go to shoot.")
                     .font(.system(size: 15, weight: .heavy, design: .rounded))
                     .multilineTextAlignment(.center)
@@ -143,6 +143,20 @@ struct HUDView: View {
                     .id(c.id)
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
+            }
+
+            if let w = game.watching {
+                VStack(spacing: 2) {
+                    Text("\(w)'s shot").font(.system(size: 17, weight: .heavy, design: .rounded))
+                    Text("Tap to skip").font(.system(size: 12, weight: .heavy, design: .rounded)).opacity(0.75)
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 18).padding(.vertical, 9)
+                .background(Ink.ink.opacity(0.8), in: Capsule())
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .padding(.bottom, 230)
+                .allowsHitTesting(false)
+                .transition(.opacity)
             }
 
             if game.cancelArmed {
@@ -176,6 +190,13 @@ struct HUDView: View {
             VStack(spacing: 8) {
                 centerPill
                 windPill
+                // Challenges: who tees off first on this hole (shown on the tee only).
+                if let h = game.honors, game.strokes == 0, game.phase == .aiming, game.watching == nil {
+                    Text(h == "You" ? "You have the honors" : "\(h) has the honors")
+                        .font(.system(size: 13, weight: .black, design: .rounded))
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .pill(radius: 13)
+                }
             }
             .padding(.top, 6)
         }

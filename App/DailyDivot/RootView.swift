@@ -67,8 +67,12 @@ struct RootView: View {
             .onAppear {
                 game.screenSize = geo.size
                 Onboarding.shared.start(game)
+                game.onHold = splash || showMenu || Onboarding.shared.showWelcome
             }
             .animation(.easeOut(duration: 0.3), value: Onboarding.shared.showWelcome)
+            .onChange(of: splash) { _, v in game.onHold = v || showMenu || Onboarding.shared.showWelcome }
+            .onChange(of: showMenu) { _, v in game.onHold = v || splash || Onboarding.shared.showWelcome }
+            .onChange(of: Onboarding.shared.showWelcome) { _, v in game.onHold = v || splash || showMenu }
             // Check what this Apple Account owns at launch too (bought on another phone, refunds).
             .task { await Store.shared.refresh() }
             .onChange(of: scenePhase) { _, p in

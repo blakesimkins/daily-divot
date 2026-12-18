@@ -166,6 +166,14 @@ test('friend challenges: same course, replay-checked, won / lost / expired / dec
   assert.equal(annView.me.strokes, annTotal);
   assert.equal(annView.other.thru, 9);
   console.log(`  challenge: Ann ${annTotal}, Ben 90`);
+  // Each player can fetch the others' shots on a hole, to fly their balls beside their own.
+  const seen = (await call('GET', `/v1/challenges/${ch.id}/holes/1`, null, b.token)).body;
+  assert.equal(seen.players.length, 1);
+  assert.equal(seen.players[0].name, 'Ann');
+  assert.equal(seen.players[0].strokes, replayHole(holeOf(co, 0), seen.players[0].shots).strokes);
+  assert.equal((await call('GET', `/v1/challenges/${ch.id}/holes/1`, null, a.token)).body.players[0].shots.length, 10);
+  assert.equal((await call('GET', `/v1/challenges/${ch.id}/holes/10`, null, a.token)).status, 400);
+  assert.equal((await call('GET', `/v1/challenges/${ch.id}/holes/1`, null, c.token)).status, 404);
 
   // Declining: only the friend who was challenged, and only before playing.
   const ch2 = (await call('POST', '/v1/challenges', { to: b.id, world: 'moon', date }, a.token)).body.challenge;

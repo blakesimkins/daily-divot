@@ -150,7 +150,8 @@ async function route(req, env, ctx) {
 
   // Friend challenges: POST /v1/challenges {to, world, date} (to: one friend's id, or a list of up
   // to 6 for a group); GET /v1/challenges; PUT /v1/challenges/:id/holes/:n {shots, strokes};
-  // POST /v1/challenges/:id/decline
+  // POST /v1/challenges/:id/decline; GET /v1/challenges/:id/holes/:n (everyone else's shots on a hole,
+  // so the app can fly their balls beside yours)
   if (p[1] === 'challenges') {
     const ttl = Number(env.CHALLENGE_TTL_MS) || 24 * 3600e3;
     if (m === 'POST' && p.length === 2) {
@@ -170,6 +171,12 @@ async function route(req, env, ctx) {
       // Everyone left may have finished already: then my leaving settles it.
       ctx.waitUntil(tellResults(db, env, fresh));
       return json({ challenge: await challengeView(db, me, fresh) });
+    }
+    if (m === 'GET' && p.length === 5 && p[3] === 'holes') {
+      const c = await challengeFor(db, me, p[2]);
+      const hole = Number(p[4]);
+      if (!Number.isInteger(hole) || hole < 1 || hole > 9) fail(400, 'hole must be 1-9');
+      return json({ hole, players: await holeShots(db, me, c, hole) });
     }
     if (m === 'PUT' && p.length === 5 && p[3] === 'holes') {
       const c = await challengeFor(db, me, p[2]);
@@ -466,6 +473,13 @@ async function challengeView(db, me, c, s = null) {
     players: s.players.map(p => ({ ...p, me: p.id === me.id })),
     par: s.pars.reduce((a, b) => a + b, 0), pars: s.pars, status: statusFor(s, me.id),
   };
+}
+
+/** The others' shots on one challenge hole (only those who have finished it), oldest first. */
+async function holeShots(db, me, c, hole) {
+  const { results } = await db.prepare(`SELECT h.player AS id, p.name, h.strokes, h.shots, h.created FROM challenge_holes h
+      JOIN players p ON p.id = h.player WHERE h.challenge = ? AND h.hole = ? AND h.player != ? ORDER BY h.created`).bind(c.id, hole, me.id).all();
+  return results.map(r => ({ id: r.id, name: r.name, strokes: r.strokes, shots: JSON.parse(r.shots), played: r.created }));
 }
 
 async function postChallengeHole(db, me, c, hole, body) {
