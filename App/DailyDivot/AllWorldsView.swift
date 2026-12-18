@@ -1,4 +1,5 @@
 import SwiftUI
+import StoreKit
 import DivotCore
 
 /// The All Worlds offer: what it opens, what stays free, one Buy button and Restore Purchases.
@@ -6,6 +7,7 @@ import DivotCore
 struct AllWorldsView: View {
     var onUnlocked: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
+    @State private var redeeming = false
     private var store: Store { Store.shared }
 
     var body: some View {
@@ -56,6 +58,9 @@ struct AllWorldsView: View {
                         .font(.system(size: 16, weight: .heavy, design: .rounded)).foregroundStyle(Ink.ink)
                         .frame(minHeight: 44)
                         .disabled(store.busy)
+                        Button("Have a code? Redeem it") { redeeming = true }
+                            .font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted)
+                            .frame(minHeight: 36)
                     }
                 }
                 .padding(.horizontal, 16).padding(.top, 8)
@@ -70,6 +75,7 @@ struct AllWorldsView: View {
             }
             .task { await store.refresh() }
             .onAppear { store.problem = nil }
+            .redeemCode(isPresented: $redeeming) { if store.ownsAllWorlds { dismiss(); onUnlocked() } }
         }
     }
 
@@ -115,5 +121,18 @@ struct LockChip: View {
         .padding(.horizontal, 8).padding(.vertical, 4)
         .background(Ink.card, in: Capsule())
         .overlay(Capsule().stroke(Ink.ink, lineWidth: 2))
+    }
+}
+
+extension View {
+    /// Apple's "Redeem Code" sheet, for All Worlds offer codes given to family and friends.
+    /// The unlock itself arrives as a transaction (Store listens for those); this then re-checks.
+    func redeemCode(isPresented: Binding<Bool>, then: @escaping () -> Void = {}) -> some View {
+        offerCodeRedemption(isPresented: isPresented) { _ in
+            Task { @MainActor in
+                await Store.shared.refresh()
+                then()
+            }
+        }
     }
 }
