@@ -856,10 +856,10 @@ struct RoundSetupView: View {
     var body: some View {
         let c = game.practiceConditions
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 10) {
                 VStack(spacing: 0) {
                     CourseArt(theme: theme)
-                        .frame(height: 140)
+                        .frame(height: 92)
                         .overlay(alignment: .bottom) { Rectangle().fill(Ink.ink).frame(height: 3) }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(name).font(.system(size: 22, weight: .black, design: .rounded))
@@ -867,7 +867,7 @@ struct RoundSetupView: View {
                             .lineLimit(3).fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 14).padding(.vertical, 12)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
                 }
                 .clay()
 
@@ -879,7 +879,7 @@ struct RoundSetupView: View {
                             .font(.system(size: 15, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted)
                     }
                 }
-                .padding(.horizontal, 4).padding(.top, 6)
+                .padding(.horizontal, 4)
 
                 ConditionRow(title: "Wind", options: Conditions.Wind.allCases, current: c.wind,
                              note: Self.note(c.wind)) { game.practiceConditions.wind = $0 }
@@ -888,15 +888,16 @@ struct RoundSetupView: View {
                 ConditionRow(title: "Rain", options: [false, true], current: c.rain,
                              note: c.rain ? "Wet ground: the ball bounces and rolls a lot less." : "Dry ground.") { game.practiceConditions.rain = $0 }
 
-                Text(c.isStandard
-                     ? "Standard conditions. This round can set a best score."
-                     : "Changed conditions. This round goes in Past rounds but won't count for best scores.")
-                    .font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
-                    .padding(.horizontal, 4)
             }
             .padding(16).padding(.bottom, 12)
         }
         .safeAreaInset(edge: .bottom) {
+          VStack(spacing: 6) {
+            Text(c.isStandard
+                 ? "Standard conditions: this round can set a best score."
+                 : "Changed conditions: this round won't count for best scores.")
+                .font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(Ink.ink.opacity(0.75))
+                .multilineTextAlignment(.center)
             Button {
                 Haptics.tick()
                 game.playWorld(world)
@@ -909,7 +910,8 @@ struct RoundSetupView: View {
                     .clay(Ink.yellow, radius: 18)
             }
             .buttonStyle(.plain)
-            .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 8)
+          }
+            .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 4)
             .background(Ink.cream.opacity(0.96).ignoresSafeArea())
         }
         .foregroundStyle(Ink.ink)
@@ -945,7 +947,7 @@ struct ConditionRow<T: Hashable>: View {
     let set: (T) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             Text(title).font(.system(size: 16, weight: .heavy, design: .rounded))
             HStack(spacing: 8) {
                 ForEach(options, id: \.self) { o in
@@ -953,7 +955,7 @@ struct ConditionRow<T: Hashable>: View {
                         Text(Self.label(o))
                             .font(.system(size: 15, weight: .black, design: .rounded))
                             .lineLimit(1).minimumScaleFactor(0.7)
-                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .frame(maxWidth: .infinity, minHeight: 40)
                             .background(o == current ? Ink.yellow : Color.white, in: RoundedRectangle(cornerRadius: 12))
                             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Ink.ink, lineWidth: o == current ? 2.5 : 1.2))
                     }
@@ -966,7 +968,7 @@ struct ConditionRow<T: Hashable>: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .foregroundStyle(Ink.ink)
-        .padding(14)
+        .padding(.horizontal, 14).padding(.vertical, 10)
         .clay()
     }
 
