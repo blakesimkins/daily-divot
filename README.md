@@ -98,7 +98,7 @@ print(event.outcome, event.yards, play.strokes)
 
 To draw a shot in flight, call `strike(club:power:yaw:)` once, then `advance(steps:)` each frame (240 steps per second of game time) until it returns an outcome, then pass that outcome to `finish(_:)`.
 
-The physics runs at a fixed 240 steps per second, so a shot lands in the same spot on every phone and on the server. The app's menu has **Check the physics on this phone**, which replays the 288 test shots on the device.
+The physics runs at a fixed 240 steps per second so the server can replay a shot step for step. That alone doesn't guarantee the same result everywhere: Swift's `sin`, `cos` and `atan2` could differ from JavaScript's in the last bit, and if that ever changed a hole's stroke count the server would refuse the hole. The 288 test shots match on Linux, a Mac and an iPhone, and the app's menu has **Check the physics on this phone** to replay them on any device. If a shot ever drifts, the fix is to bundle a portable version of those three functions in DivotCore.
 
 ## Real courses
 
