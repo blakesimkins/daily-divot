@@ -41,7 +41,20 @@ COURSES = [
     # Sand Hollow has two courses mapped (1-9 twice); its Championship back nine has the red cliff holes.
     dict(key="sandswallow", name="Sand Swallow", city="Hurricane", theme="redrock", osm=("relation", 3580189),
          holes=[str(i) for i in range(10, 19)], cover_fix={7: 4}),   # no houses near the played holes: pale rock
+    # Famous courses, back nines. Wink names, like the Utah ones. The Peter Hay par-3 course next door
+    # also uses refs 1-9, so the back nine is safe to pick by ref.
+    dict(key="pebblebreach", name="Pebble Breach", city="Carmel Bay", theme="coast", osm=("relation", 3741806),
+         holes=[str(i) for i in range(10, 19)], sea=True, sand="white"),   # Carmel Bay plays as water
+    # The Stadium and Valley courses share refs 1-18: pick by name.
+    dict(key="sawgrassisle", name="Sawgrass Isle", city="Ponte Vedra Beach", theme="lowcountry", osm=("relation", 1783123),
+         holes=["Stadium %d" % i for i in range(10, 19)], by_name=True, sand="white"),
 ]
+
+
+def picked():
+    """The courses named on the command line (all when none are)."""
+    keys = sys.argv[2:]
+    return [c for c in COURSES if not keys or c["key"] in keys]
 
 SCALE = 0.75          # real yards -> Dimple yards
 SIDE, BACK, PAST = 110, 75, 80   # drawn ground: yards beside the widest point, behind the tee, past the cup (Grid in WorldBuilder.swift)
@@ -68,7 +81,7 @@ def get(url):
 
 def fetch():
     os.makedirs(OSM, exist_ok=True)
-    for c in COURSES:
+    for c in picked():
         t, i = c["osm"]
         full = get(f"https://api.openstreetmap.org/api/0.6/{t}/{i}/full.json")["elements"]
         lat = [n["lat"] for n in full if n["type"] == "node"]
@@ -87,7 +100,10 @@ def fetch():
         for e in m:
             tg = e.get("tags", {})
             if e["type"] == "way" and (tg.get("golf") or shape_kind(tg)):
-                ways.append({"id": e["id"], "tags": tags(tg), "nodes": e["nodes"]})
+                t2 = tags(tg)
+                if c.get("by_name") and tg.get("golf") == "hole" and tg.get("name"):
+                    t2["ref"] = tg["name"]   # holes picked by name: the name stands in for the ref
+                ways.append({"id": e["id"], "tags": t2, "nodes": e["nodes"]})
                 keepn.update(e["nodes"])
             if e["type"] == "relation" and tg.get("type") == "multipolygon" and shape_kind(tg):
                 # Multipolygons (fairways, grass, woods drawn with holes in them): each outer ring as a way,
@@ -149,7 +165,7 @@ def land():
     from rasterio.warp import transform_bounds
     from rasterio.windows import from_bounds
     os.environ.setdefault("GDAL_DISABLE_READDIR_ON_OPEN", "EMPTY_DIR")
-    for c in COURSES:
+    for c in picked():
         d = json.load(open(os.path.join(OSM, c["key"] + ".json")))
         s, w, nn, e = course_bounds(d, c["holes"])
         # Elevation: a mosaic of terrarium tiles, cropped to the course, stored as decimetres in a 16-bit PNG.
@@ -209,10 +225,12 @@ PHOTO = ("https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/M
 # Cover classes (RealCover in RealCourses.swift): 0 none, 1 grass, 2 dry grass/scrub, 3 trees,
 # 4 desert, 5 red dirt, 6 dark rock, 7 houses and roads.
 COVER_N = 8
+DARK = {"lowcountry": 112}   # trees darker than this (brightest channel), per look
 
 
-def cover_classes(a):
-    """Classes for each pixel of an RGB photo, by colour."""
+def cover_classes(a, dark=70):
+    """Classes for each pixel of an RGB photo, by colour. `dark`: how dark green must be to count as trees
+    (Florida's woods photograph lighter than Utah's)."""
     import numpy as np
     a = a.astype(np.float32)
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
@@ -223,8 +241,8 @@ def cover_classes(a):
     c[(r - g > 30) & (sat > 0.3)] = 5                     # red dirt
     c[(v < 115) & (exg <= 6)] = 6                         # dark grey: lava rock, shade
     c[(exg > 6) & (v < 200)] = 2                          # a little green: dry grass, scrub
-    c[(exg > 22) & (v >= 70)] = 1                         # watered grass
-    c[(exg > 6) & (v < 70)] = 3                           # dark green: trees
+    c[(exg > 22) & (v >= dark)] = 1                       # watered grass
+    c[(exg > 6) & (v < dark)] = 3                         # dark green: trees
     return c
 
 
@@ -270,7 +288,7 @@ def photo():
     def m(x, y):   # global pixel -> Web Mercator metres
         n = 256 * 2 ** PHOTO_Z
         return x / n * 2 * math.pi * R - math.pi * R, math.pi * R - y / n * 2 * math.pi * R
-    for c in COURSES:
+    for c in picked():
         d = json.load(open(os.path.join(OSM, c["key"] + ".json")))
         s, w, nn, e = course_bounds(d, c["holes"])
         x0, y1 = merc_px(s, w, PHOTO_Z); x1, y0 = merc_px(nn, e, PHOTO_Z)
@@ -283,7 +301,7 @@ def photo():
             lat = np.degrees(np.arctan(np.sinh(np.pi * (1 - 2 * (np.arange(y0, y1) + 0.5) / n))))
             rgb, year = naip_rgb(*np.meshgrid(lat, lon, indexing="ij"))
             print(c["key"], "NAIP", year)
-            cls = cover_classes(rgb)
+            cls = cover_classes(rgb, DARK.get(c["theme"], 70))
         else:   # the USGS National Map's NAIP mosaic: older in places, but evenly coloured
             cls = np.zeros((H, W), np.uint8)
             C = 2000
@@ -301,7 +319,7 @@ def photo():
                             print("retry photo", ex, file=sys.stderr); time.sleep(4 * (i + 1))
                     else:
                         raise SystemExit("photo failed")
-                    cls[oy:oy + h_, ox:ox + w_] = cover_classes(np.asarray(im))
+                    cls[oy:oy + h_, ox:ox + w_] = cover_classes(np.asarray(im), DARK.get(c["theme"], 70))
         # Smooth: count each class in 4x4-pixel cells, then over 5x5 cells (about 18 m). Mostly houses and
         # roads around a cell makes it all neighbourhood; otherwise the commonest class nearby wins.
         k = 4
@@ -319,9 +337,11 @@ def photo():
         f = wide / wide.sum(-1, keepdims=True)
         # Neighbourhoods are a patchwork (roofs, yards, shade); golf grass and desert are even.
         patchy = (f[..., 7] > 0.1) & (f.max(-1) < 0.6) & (f[..., 3] + f[..., 6] + f[..., 7] > 0.25)
-        if c["theme"] == "redrock":
-            out[out == 7] = 4          # even pale ground in the desert is pale rock or sand, unless it's patchy
+        if c["theme"] in ("redrock", "coast"):
+            out[out == 7] = 4          # even pale ground in the desert (or a beach) is pale rock or sand, unless it's patchy
             out[patchy] = 7
+            if c["theme"] == "coast":
+                out[out == 6] = 3      # dark ground by the sea is cypress shade
         else:
             out[(f[..., 7] > 0.4) | patchy] = 7
             out[out == 6] = 3          # dark patches up north are deep shade under trees
@@ -483,6 +503,37 @@ def circles(poly, step, max_n, min_r, rest=0.25):
     return out
 
 
+SEA_M = 1.3   # the height map has open sea flat at about 1.2 m
+
+
+def sea_ponds(win, is_sea, cup, step=4.0, max_n=24):
+    """The sea inside a hole's drawn ground as pond circles (game yards): each time the biggest circle that
+    stays off the land, until nearly all the sea is covered. Circles stop at the shore, so the cliffs stay put."""
+    import numpy as np
+    xs = np.arange(win[0] + step / 2, win[2], step); zs = np.arange(win[1] + step / 2, win[3], step)
+    X, Z = np.meshgrid(xs, zs)
+    m = np.array([[is_sea(x, z) for x in xs] for z in zs])
+    if m.sum() < 6:
+        return []
+    sea = np.stack([X[m], Z[m]], -1); land = np.stack([X[~m], Z[~m]], -1)
+    if len(land):
+        d = np.sqrt(((sea[:, None, :] - land[None, :, :]) ** 2).sum(-1)).min(1) - step / 2
+    else:
+        d = np.full(len(sea), 200.0)
+    d = np.minimum(d, 70)
+    out, left = [], np.ones(len(sea), bool)
+    while left.sum() > len(sea) * 0.03 and len(out) < max_n:
+        k = int(np.argmax(np.where(left, d, -1)))
+        x, z, r = float(sea[k, 0]), float(sea[k, 1]), float(d[k])
+        r = min(r, math.hypot(x - cup[0], z - cup[1]) - GREEN_R - 5, math.hypot(x, z) - 14)
+        if r < 4:
+            left[k] = False
+            continue
+        out.append((x, z, r))
+        left &= np.hypot(sea[:, 0] - x, sea[:, 1] - z) > r + step / 2
+    return out
+
+
 # ---------- build ----------
 
 def build():
@@ -561,6 +612,11 @@ def build():
                 x, y = merc_px(lat, lon, cm["z"])
                 i = int((x - cm["px0"]) / cm["cell"]); j = int((y - cm["py0"]) / cm["cell"])
                 return int(cov[j, i]) if 0 <= j < cov.shape[0] and 0 <= i < cov.shape[1] else 0
+        if c.get("sea") and dem and cover:
+            photo_cover = cover
+
+            def cover(lat, lon):   # the sea (flat at sea level in the height map) is class 0, drawn as open water
+                return 0 if dem(lat, lon) < SEA_M else photo_cover(lat, lon)
         canopy = []
         if os.path.exists(os.path.join(OSM, c["key"] + ".trees.json")):
             canopy = [(PL(a, b), h) for a, b, h in json.load(open(os.path.join(OSM, c["key"] + ".trees.json")))]
@@ -637,6 +693,11 @@ def build():
                     R = min(R, math.hypot(X - cup[0], Z - cup[1]) - GREEN_R - 5, math.hypot(X, Z) - 14)
                     if R > 3:
                         gw.append((X, Z, R))
+            def G(gx, gz):   # game frame -> real yards
+                rx, rz = gx / SCALE, gz / SCALE
+                return (tee[0] + rx * uz + rz * ux, tee[1] - rx * ux + rz * uz)
+            if c.get("sea") and dem:
+                gw += sea_ponds(win, lambda x, z: dem(*latlon(G(x, z))) < SEA_M, cup)
             # The real ground around this hole, clipped to the part Dimple draws.
             enc = []
             def ring(pts):
@@ -689,9 +750,6 @@ def build():
                 tp = [T(p) for p in trees]
                 tp = [p for p in tp if win[0] < p[0] < win[2] and win[1] < p[1] < win[3]]
                 if tp: enc.append("T" + " ".join(f"{n(x)},{n(z)}" for x, z in tp))
-            def G(gx, gz):   # game frame -> real yards
-                rx, rz = gx / SCALE, gz / SCALE
-                return (tee[0] + rx * uz + rz * ux, tee[1] - rx * ux + rz * uz)
             covers = ""
             if cover:
                 # Ground cover from aerial photos on a 3-yard grid, for the ground no outline covers:

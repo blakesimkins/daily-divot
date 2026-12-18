@@ -214,8 +214,10 @@ enum WorldBuilder {
             if let ground = terrain(H, D: D, Rt: Rt) { world.addChild(ground) }
             // Real courses sit on real ground that can drop well below the tee: keep the endless ground plane under it.
             let baseY: Double = th.sea != nil ? th.sea! - 4 : (th.id == "house" ? -0.8 : min(-6, (H.dem?.lowest ?? 0) - 6))
+            // Real courses: same as the unmapped ground; by the ocean, open sea all round.
             let baseColor = th.sea != nil ? "#e8c98a" : (th.id == "house" ? "#b77a4b"
-                : (!H.shapes.isEmpty && th.id == "wasatch" ? "#3f9450" : SurfaceColor.of(th.oob, in: th)))   // real courses: same as the unmapped ground
+                : (th.id == "coast" ? "#2a7fa8"
+                : (!H.shapes.isEmpty && ["wasatch", "lowcountry"].contains(th.id) ? "#3f9450" : SurfaceColor.of(th.oob, in: th))))
             let base = ModelEntity(mesh: .generatePlane(width: 4000, depth: 4000), materials: [matte(baseColor)])
             world.addChild(at(base, 0, baseY, 0))
         } else {
@@ -477,6 +479,29 @@ enum WorldBuilder {
     /// Colours for the ground seen in aerial photos, softened to sit under the mapped outlines.
     nonisolated static func coverColor(_ k: RealCover.Kind, _ th: Theme) -> String {
         let red = th.id == "redrock"
+        if th.id == "coast" {   // the sea is "none": the height map has it flat at sea level
+            switch k {
+            case .none: return "#2a7fa8"
+            case .grass: return "#5bb05e"
+            case .dryGrass: return "#a3a865"
+            case .trees: return "#2f7a45"
+            case .desert: return "#efe3c4"
+            case .redDirt: return "#c9774c"
+            case .rock: return "#5a5552"
+            case .houses: return "#a9ad9c"
+            }
+        }
+        if th.id == "lowcountry" {
+            switch k {
+            case .none, .grass: return "#5fb860"
+            case .dryGrass: return "#8fa858"
+            case .trees: return "#2f7a40"
+            case .desert: return "#ece2c2"
+            case .redDirt: return "#c9774c"
+            case .rock: return "#4a4a40"
+            case .houses: return "#9fae98"
+            }
+        }
         switch k {
         case .none: return red ? SurfaceColor.of(th.oob, in: th) : "#3f9450"
         case .grass: return "#5bb05e"
@@ -952,6 +977,13 @@ enum WorldBuilder {
             }
         }
         switch th.id {
+        case "coast", "lowcountry":
+            // Low wooded hills (Monterey) or a far tree line (Florida), well past the drawn ground.
+            let big = th.id == "coast"
+            ring(big ? 16 : 28) { x, z, r in
+                let s = big ? 70 + r.next() * 90 : 40 + r.next() * 30, k = 1.6 + r.next() * 0.3
+                world.addChild(at(sphere(s, th.farColor), mx + (x - mx) * k, -s * (big ? 0.62 : 0.8) - 6, mz + (z - mz) * k))
+            }
         case "links", "cove":
             ring(18) { x, z, r in
                 let s = 60 + r.next() * 80
@@ -998,7 +1030,7 @@ enum WorldBuilder {
         default:
             break
         }
-        if ["links", "glacier", "cove", "city", "wasatch", "redrock"].contains(th.id) {
+        if ["links", "glacier", "cove", "city", "wasatch", "redrock", "coast", "lowcountry"].contains(th.id) {
             for _ in 0..<12 {
                 let cloud = Entity()
                 for k in 0..<4 {

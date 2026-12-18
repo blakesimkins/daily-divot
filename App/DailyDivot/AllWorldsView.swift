@@ -15,7 +15,7 @@ struct AllWorldsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("All Worlds").font(.system(size: 34, weight: .black, design: .rounded))
-                    Text("Every practice world and every real Utah course, yours for good. Pay once, no subscription.")
+                    Text("Every practice world and every real course, yours for good. Pay once, no subscription.")
                         .font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
 
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {

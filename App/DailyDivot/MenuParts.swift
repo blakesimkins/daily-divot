@@ -128,7 +128,7 @@ struct CourseArt: View {
                 }
                 let m = Path(ellipseIn: CGRect(x: 62, y: 25, width: 15, height: 15))
                 ctx.fill(m, with: .color(Color(hex: "#cfe0ff"))); ctx.stroke(m, with: ink, lineWidth: line)
-            } else if ["links", "glacier", "cove", "wasatch", "redrock"].contains(id) {
+            } else if ["links", "glacier", "cove", "wasatch", "redrock", "coast", "lowcountry"].contains(id) {
                 ctx.fill(Path(ellipseIn: CGRect(x: 66, y: 27, width: 13, height: 13)), with: .color(Color(hex: "#fff6c9").opacity(0.9)))
             }
             if id == "city" {
@@ -167,10 +167,10 @@ struct CourseArt: View {
                 hills.addCurve(to: CGPoint(x: 90, y: 56), control1: CGPoint(x: 30, y: 40), control2: CGPoint(x: 60, y: 46))
                 hills.addCurve(to: CGPoint(x: 170, y: 50), control1: CGPoint(x: 120, y: 66), control2: CGPoint(x: 140, y: 40))
                 hills.addLine(to: CGPoint(x: 170, y: 140)); hills.addLine(to: CGPoint(x: -10, y: 140)); hills.closeSubpath()
-                let hillColor = id == "redrock" ? Color(hex: "#e0a070") : (id == "wasatch" ? Color(hex: "#6fb873") : far)
+                let hillColor = id == "redrock" ? Color(hex: "#e0a070") : (["wasatch", "coast", "lowcountry"].contains(id) ? Color(hex: "#6fb873") : far)
                 ctx.fill(hills, with: .color(hillColor)); ctx.stroke(hills, with: ink, lineWidth: line)
-                if id == "cove" {
-                    // Open sea in front of the far islands.
+                if id == "cove" || id == "coast" {
+                    // Open sea in front of the far islands (or below the cliffs).
                     let sea = Path(CGRect(x: -40, y: 58, width: 240, height: 90))
                     ctx.fill(sea, with: .color(band)); ctx.stroke(sea, with: ink, lineWidth: line)
                 }
@@ -534,9 +534,9 @@ struct CoursesView: View {
                         .buttonStyle(.plain)
                         .overlay(alignment: .topTrailing) { MapButton(label: true) { mapOf = MapTarget(id: th.id) } }
                 }
-                Text("Real Utah courses").font(.system(size: 21, weight: .black, design: .rounded)).foregroundStyle(Ink.ink)
+                Text("Real courses").font(.system(size: 21, weight: .black, design: .rounded)).foregroundStyle(Ink.ink)
                     .padding(.horizontal, 4).padding(.top, 10)
-                Text("The front nine of real courses: every hole's shape, par, bunkers and water, shrunk to Dimple size.")
+                Text("Nine holes of real courses: every hole's shape, par, bunkers and water, shrunk to Dimple size.")
                     .font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
                     .padding(.horizontal, 4)
                 ForEach(RealCourses.all) { rc in
