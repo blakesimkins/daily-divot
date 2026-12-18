@@ -43,6 +43,12 @@ struct RootView: View {
 
                 HUDView(game: game, showMenu: $showMenu)
 
+                // First time: name and golfer, before the practice hole.
+                if Onboarding.shared.showWelcome {
+                    WelcomeView(game: game)
+                        .transition(.opacity)
+                }
+
                 // The launch picture stays a moment longer, then fades into the course.
                 if splash {
                     // Same framing as the launch screen (full screen, aspect fill), so the hand-off doesn't jump.
@@ -58,7 +64,11 @@ struct RootView: View {
                         }
                 }
             }
-            .onAppear { game.screenSize = geo.size }
+            .onAppear {
+                game.screenSize = geo.size
+                Onboarding.shared.start(game)
+            }
+            .animation(.easeOut(duration: 0.3), value: Onboarding.shared.showWelcome)
             .onChange(of: scenePhase) { _, p in if p == .active { game.checkNewDay() } }
             .onChange(of: geo.size) { _, s in game.screenSize = s }
             // A challenge alert was tapped: the menu opens and goes to Challenges.

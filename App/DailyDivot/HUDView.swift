@@ -12,7 +12,14 @@ struct HUDView: View {
             if game.conditions.rain {
                 Color(hex: "#3a4a5c").opacity(0.2).ignoresSafeArea().allowsHitTesting(false)
             }
-            if game.phase == .holeCard || game.phase == .finished {
+            if game.tutorial && game.phase == .holeCard {
+                Color(hex: "#22163a").opacity(0.28).ignoresSafeArea()
+                TutorialDoneCard(game: game)
+                    .padding(16)
+                if let c = game.celebration, c.kind != .great {
+                    ConfettiView(celebration: c, delay: 0).id(c.id).ignoresSafeArea().allowsHitTesting(false)
+                }
+            } else if game.phase == .holeCard || game.phase == .finished {
                 Color(hex: "#22163a").opacity(0.28).ignoresSafeArea()
                 ScoreCardView(game: game, showMenu: $showMenu)
                     .padding(16)
@@ -27,6 +34,7 @@ struct HUDView: View {
             }
         }
         .animation(.spring(response: 0.25, dampingFraction: 0.7), value: game.toast)
+        .animation(.easeOut(duration: 0.2), value: game.coachTip)
     }
 
     private var playHUD: some View {
@@ -60,7 +68,30 @@ struct HUDView: View {
                     .padding(.bottom, 300)
             }
 
-            if game.showSpinHint && game.canSwipe {
+            if game.tutorial {
+                if let tip = game.coachTip, !game.isPulling {
+                    CoachBubble(step: tip)
+                        .id(tip)
+                        .transition(.scale(scale: 0.85).combined(with: .opacity))
+                        .allowsHitTesting(false)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .padding(.top, 150)
+                        .padding(.horizontal, 16)
+                }
+                Button { Onboarding.shared.skip(game) } label: {
+                    Text("Skip practice")
+                        .font(.system(size: 14, weight: .heavy, design: .rounded))
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .pill(radius: 14)
+                }
+                .buttonStyle(.plain)
+                .opacity(game.isPulling ? 0 : 1)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .padding(.top, 92)
+                .padding(.trailing, 12)
+            }
+
+            if game.showSpinHint && game.canSwipe && !game.tutorial {
                 Text("While it flies: swipe down for backspin, up for topspin")
                     .font(.system(size: 15, weight: .heavy, design: .rounded))
                     .multilineTextAlignment(.center)
@@ -73,7 +104,7 @@ struct HUDView: View {
                     .transition(.opacity)
             }
 
-            if game.showHint && game.phase == .aiming && !game.inIntro {
+            if game.showHint && game.phase == .aiming && !game.inIntro && !game.tutorial {
                 Text("Put your finger anywhere and pull down to swing. Pull a little left or right to aim. Swipe sideways to turn. Let go to shoot.")
                     .font(.system(size: 15, weight: .heavy, design: .rounded))
                     .multilineTextAlignment(.center)
@@ -116,7 +147,7 @@ struct HUDView: View {
     private var topBar: some View {
         ZStack(alignment: .top) {
             HStack(alignment: .top) {
-                StatBlock(value: "\(game.holeIndex + 1)", caption: "PAR \(game.hole.par)", alignment: .leading)
+                StatBlock(value: game.tutorial ? "1" : "\(game.holeIndex + 1)", caption: "PAR \(game.hole.par)", alignment: .leading)
                 Spacer()
                 StatBlock(value: game.toParText, caption: "\(game.strokes) \(game.strokes == 1 ? "SHOT" : "SHOTS")", alignment: .trailing)
             }
