@@ -686,7 +686,7 @@ final class SceneRig {
                 root.addChild(ball)
                 let label = Entity()
                 let text = ModelEntity(mesh: .generateText(r.shortName, extrusionDepth: 0.04,
-                                                          font: .systemFont(ofSize: 0.9, weight: .heavy),
+                                                          font: .systemFont(ofSize: 0.55, weight: .heavy),
                                                           containerFrame: .zero, alignment: .center, lineBreakMode: .byTruncatingTail),
                                        materials: [WorldBuilder.bright(UIColor(hex: r.color))])
                 // Centre the text over the ball.
@@ -706,10 +706,13 @@ final class SceneRig {
             guard show else { continue }
             let b = r.draw
             e.ball.position = f3(b.x, b.y - Ball.radius * (1 - Self.ballLook) + 0.06, b.z)
-            // The name stays readable from far away: it grows with distance from the camera.
+            // Small up close; grows a little with distance so it stays readable, but never covers the hole.
             let d = simd_distance(SIMD3<Double>(b.x, b.y, b.z), camPos)
-            let k = Float(max(1, d / 22))
-            e.label.position = f3(b.x, b.y + 1.0 + 0.9 * Double(k), b.z)
+            let k = Float(min(2.5, max(1, d / 45)))
+            // Near the cup the name would hide the flag: show just the ball.
+            let nearCup = hypot(b.x - g.hole.cup.x, b.z - g.hole.cup.z) < 6 && !r.flying
+            e.label.isEnabled = !nearCup
+            e.label.position = f3(b.x, b.y + 0.8 + 0.5 * Double(k), b.z)
             e.label.scale = SIMD3(repeating: k)
         }
     }

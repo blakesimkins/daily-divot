@@ -552,19 +552,20 @@ final class Game {
             let queued = watchQueue.filter { $0 == i }.count
             for _ in 0..<max(0, rivalTarget(i) - rivals[i].hit - queued) { watchQueue.append(i) }
         }
-        if !watchQueue.isEmpty && watchingIndex == nil { watchDelay = max(watchDelay, 0.7) }
+        if !watchQueue.isEmpty && watchingIndex == nil { watchDelay = max(watchDelay, 0.5) }
     }
 
     private func tickRivals(_ dt: Double) {
         if let w = watchingIndex {
-            rivalAcc += dt
+            // Friends' shots play a bit faster than real time, so watching them costs little.
+            rivalAcc += dt * 1.6
             let steps = Int(rivalAcc / Physics.dt)
             rivalAcc -= Double(steps) * Physics.dt
             if rivals[w].advance(steps: min(steps, 40)) {
                 rivalAcc = 0
                 watchingIndex = nil
                 watching = nil
-                watchDelay = 0.9
+                watchDelay = 0.5
                 let r = rivals[w]
                 if r.holed || r.play.finished {
                     let n = r.play.strokes
