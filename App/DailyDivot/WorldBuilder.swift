@@ -901,6 +901,13 @@ enum WorldBuilder {
             for (a, b, c, r, hex) in [(0.0, 7.6, 0.0, 3.6, "#3a9e50"), (-2.3, 6.0, 0.8, 2.9, "#349148"), (2.3, 6.2, -0.6, 2.8, "#3fa654"), (0.4, 6.0, -2.4, 2.6, "#35964b")] {
                 g.addChild(at(inkedSphere(r, hex, outline: 0.1), a, b, c))
             }
+        case "lavarock":
+            // A low clump of broken black lava, a few tilted chunks.
+            for (x, z, w, h, d, yaw) in [(0.0, 0.0, 2.2, 0.9, 1.7, 0.3), (1.3, 0.6, 1.3, 0.6, 1.1, 1.1), (-1.1, -0.5, 1.4, 0.7, 1.0, 2.0)] {
+                let b = box(w, h, d, "#2a2428")
+                b.orientation = simd_quatf(angle: Float(yaw), axis: [0, 1, 0]) * simd_quatf(angle: 0.25, axis: [1, 0, 0.4])
+                g.addChild(at(b, x, h * 0.35, z))
+            }
         case "pine":
             g.addChild(at(cylinder(0.5, 2, "#6b4a2e"), 0, 1, 0))
             for i in 0..<3 {

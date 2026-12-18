@@ -223,6 +223,20 @@ extension HoleGenerator {
             H.cylinders.append(Cylinder(x: x, z: z, r: 0.7 * s, y0: y - 1, y1: y + 5 * s, surface: .wood))
             H.decor.append(Decor(kind: H.theme.props == .pine ? "pine" : (real ? "realtree" : "tree"), x: x, y: y, z: z, scale: s))
         }
+        // Lava fields near play get low 3D rock clumps, so the rock stays sharp close to the camera
+        // (the ground picture alone blurs up close). Looks only: they don't stop the ball.
+        var placed = 0
+        var t = 4.0
+        while t < H.length && placed < 70 {
+            for side in [-1.0, 1.0] {
+                let p = H.along(t, (14 + r.next() * 30) * side), x = p.x, z = p.z
+                if H.surface(x, z) == .rock && open(x, z) {
+                    H.decor.append(Decor(kind: "lavarock", x: x, y: H.height(x, z), z: z, scale: 0.6 + r.next() * 0.9))
+                    placed += 1
+                }
+            }
+            t += 5
+        }
         // Real tree tops from the canopy map, sized by their height (4 m is a small tree, 20 m a big one).
         if !canopy.isEmpty {
             for t in canopy where open(t.x, t.z) { tree(t.x, t.z, clamp(0.45 + (t.h - 4) * 0.06, 0.45, 1.5), real: true) }
