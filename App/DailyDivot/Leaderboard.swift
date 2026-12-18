@@ -13,11 +13,25 @@ final class Leaderboard {
 
     /// The live Worker (server/ in this repo, on Blake's Cloudflare account). Nil would turn the leaderboard off.
     /// For testing, launch with `-leaderboard http://localhost:8787` to use a local `npm run dev` server instead.
-    static let server: URL? = {
+    static let server: URL? = servers.first
+
+    /// Same Worker on two addresses. Dimple's own domain comes first; the old workers.dev address is the
+    /// backup, because some Wi-Fi filters, VPNs and ad blockers refuse workers.dev (error -1200).
+    /// If a phone can't connect to one, it switches to the other and remembers which one worked.
+    static let servers: [URL] = {
         let args = ProcessInfo.processInfo.arguments
-        if let i = args.firstIndex(of: "-leaderboard"), i + 1 < args.count { return URL(string: args[i + 1]) }
-        return URL(string: "https://daily-divot.blakesimkins.workers.dev")
+        if let i = args.firstIndex(of: "-leaderboard"), i + 1 < args.count { return [URL(string: args[i + 1])].compactMap { $0 } }
+        return ["https://dailydimple.com", "https://daily-divot.blakesimkins.workers.dev"].compactMap { URL(string: $0) }
     }()
+    /// Index into `servers` of the address that last worked on this phone.
+    @ObservationIgnored private var serverIndex = UserDefaults.standard.integer(forKey: "dd.lb.server")
+    /// Connection errors where the request never reached the server, so trying the other address is safe.
+    private static let switchCodes: Set<Int> = [
+        NSURLErrorSecureConnectionFailed, NSURLErrorServerCertificateHasBadDate, NSURLErrorServerCertificateUntrusted,
+        NSURLErrorServerCertificateHasUnknownRoot, NSURLErrorServerCertificateNotYetValid,
+        NSURLErrorClientCertificateRejected, NSURLErrorClientCertificateRequired,
+        NSURLErrorCannotFindHost, NSURLErrorCannotConnectToHost, NSURLErrorDNSLookupFailed, NSURLErrorAppTransportSecurityRequiresSecureConnection,
+    ]
     static let testServer = ProcessInfo.processInfo.arguments.contains("-leaderboard")
 
     struct Player: Codable, Equatable { var id: String; var name: String; var code: String }
@@ -241,12 +255,30 @@ final class Leaderboard {
     private struct Err: Decodable { var error: String }
 
     func send<T: Decodable>(_ method: String, _ path: String, body: [String: Any]? = nil, auth: Bool = true) async -> (Int, T?) {
-        guard let base = Leaderboard.server, let url = URL(string: path, relativeTo: base) else { return (0, nil) }
+        let servers = Leaderboard.servers
+        guard !servers.isEmpty else { return (0, nil) }
+        let first = min(max(serverIndex, 0), servers.count - 1)
+        var result: (Int, T?) = (0, nil)
+        for step in 0..<servers.count {
+            let i = (first + step) % servers.count
+            let (r, connectFailed): ((Int, T?), Bool) = await send(to: servers[i], method, path, body: body, auth: auth)
+            result = r
+            if !connectFailed {
+                if i != serverIndex { serverIndex = i; defaults.set(i, forKey: "dd.lb.server") }
+                break
+            }
+        }
+        return result
+    }
+
+    /// One try at one address. `connectFailed` means the request never got there (blocked, bad certificate, no such host).
+    private func send<T: Decodable>(to base: URL, _ method: String, _ path: String, body: [String: Any]?, auth: Bool) async -> ((Int, T?), Bool) {
+        guard let url = URL(string: path, relativeTo: base) else { return ((0, nil), false) }
         var req = URLRequest(url: url, timeoutInterval: 15)
         req.httpMethod = method
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if auth {
-            guard let t = Keychain.token else { return (0, nil) }
+            guard let t = Keychain.token else { return ((0, nil), false) }
             req.setValue("Bearer \(t)", forHTTPHeaderField: "Authorization")
         }
         if let body { req.httpBody = try? JSONSerialization.data(withJSONObject: body) }
@@ -256,18 +288,20 @@ final class Leaderboard {
             if !(200..<300).contains(status) {
                 lastError = (try? JSONDecoder().decode(Err.self, from: data))?.error ?? "Something went wrong (\(status))"
                 print("Leaderboard \(method) \(path): \(status) \(lastError ?? "")")
-                return (status, nil)
+                return ((status, nil), false)
             }
             lastError = nil
-            return (status, try? JSONDecoder().decode(T.self, from: data))
+            return ((status, try? JSONDecoder().decode(T.self, from: data)), false)
         } catch {
             // The screen closed or refreshed mid-request: that's not a problem worth showing.
-            if error is CancellationError || (error as NSError).code == NSURLErrorCancelled { return (0, nil) }
+            if error is CancellationError || (error as NSError).code == NSURLErrorCancelled { return ((0, nil), false) }
             // Keep the system's error code visible, so a screenshot tells us why (e.g. -1009 offline, -1003 host not found).
             let code = (error as NSError).code
-            lastError = "Can't reach the leaderboard right now (\(code))."
-            print("Leaderboard \(method) \(path): \(error)")
-            return (0, nil)
+            lastError = Leaderboard.switchCodes.contains(code) && code != NSURLErrorCannotFindHost && code != NSURLErrorDNSLookupFailed
+                ? "This Wi-Fi seems to block the leaderboard. Try cellular or another network (\(code))."
+                : "Can't reach the leaderboard right now (\(code))."
+            print("Leaderboard \(method) \(base.host ?? "") \(path): \(error)")
+            return ((0, nil), Leaderboard.switchCodes.contains(code))
         }
     }
 
