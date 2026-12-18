@@ -157,6 +157,18 @@ final class Game {
     private(set) var holeCounts = false
     /// The friend challenge being played (worldID is then "challenge").
     private(set) var challenge: Challenge?
+    /// Friends' balls on this challenge hole (those who played it before you), replayed between your shots.
+    @ObservationIgnored private(set) var rivals: [Rival] = []
+    /// The friend whose shot is flying right now (the camera follows it), for the HUD's banner.
+    private(set) var watching: String?
+    @ObservationIgnored private var watchingIndex: Int?
+    /// Who has the honors on this hole: "You" or a friend's name (challenges only).
+    private(set) var honors: String?
+    /// Friends' shots still to show, one entry (rival index) per shot.
+    @ObservationIgnored private var watchQueue: [Int] = []
+    @ObservationIgnored private var watchDelay = 0.0
+    @ObservationIgnored private var rivalAcc = 0.0
+    @ObservationIgnored private var rivalLoad = 0
     /// Every shot of this hole, for the leaderboard's replay check. Kept here, not in the shared Leaderboard:
     /// SwiftUI can make spare Game objects at any time, and those must not wipe the shots of the real one.
     @ObservationIgnored private var shots: [[Double]] = []
@@ -335,6 +347,7 @@ final class Game {
         inIntro = true
         phase = .aiming
         holeVersion += 1
+        loadRivals()
         let w = hypot(hole.wind.x, hole.wind.z)
         let windText = w > 0.3 ? " · wind \(Game.mph(w)) mph" : ""
             + (hole.conditions.rain ? " · rain" : "") + (hole.conditions.greens == .firm ? " · firm greens" : hole.conditions.greens == .soft ? " · soft greens" : "")
@@ -452,6 +465,157 @@ final class Game {
         if let c = challenge, !autoplay { Challenges.shared.holeFinished(c.id, hole: cards.count - 1, strokes: n, shots: shots) }
     }
 
+    // MARK: friends' balls (challenges)
+
+    /// What the camera follows: a friend's ball while their shot is shown, otherwise yours.
+    var camBall: Vec3 { watchingIndex.map { rivals[$0].draw } ?? ballDraw }
+    var camFlying: Bool { watchingIndex != nil || phase == .flying }
+    var camVelocity: Vec3 { watchingIndex.map { rivals[$0].play.ball.velocity } ?? ball.velocity }
+    var camYaw: Double { watchingIndex.map { rivals[$0].yaw } ?? aimYaw }
+    /// Friends' shots are being shown, or are about to be: your swing waits for them (a tap skips them).
+    var rivalsBusy: Bool { watchingIndex != nil || !watchQueue.isEmpty }
+
+    /// On a challenge hole, fetch the shots of friends who've played it already and line their balls up.
+    private func loadRivals() {
+        rivals = []
+        watchQueue = []
+        watching = nil
+        watchingIndex = nil
+        honors = nil
+        rivalLoad += 1
+        #if DEBUG
+        // Test builds: `-ghosts` puts two made-up friends on every practice hole, to try this without a server.
+        if challenge == nil, ProcessInfo.processInfo.arguments.contains("-ghosts") {
+            honors = "Ghost"
+            let fake = [("ghost1", "Ghost", 0.9), ("ghost2", "Casper", 1.08)].map { id, name, k in
+                Challenges.HoleShots(id: id, name: name, strokes: 0, shots: Game.botShots(hole, k))
+            }
+            rivals = fake.enumerated().map { i, h in
+                Rival(id: h.id, name: h.name, color: Rival.colors[i], shots: h.shots.compactMap(ShotInput.init(array:)),
+                      strokes: h.shots.count, first: i == 0, hole: hole)
+            }
+            queueRivals()
+            return
+        }
+        #endif
+        guard let c = challenge, !autoplay else { return }
+        let token = rivalLoad, n = holeIndex
+        honors = honorsOrder(c).first.map { $0 == myID(c) ? "You" : name(of: $0, c) }
+        Task { @MainActor in
+            let list = await Challenges.shared.holeShots(c.id, hole: n + 1)
+            guard token == rivalLoad, !list.isEmpty else { return }
+            setRivals(list, c)
+        }
+    }
+
+    private func myID(_ c: Challenge) -> String { c.everyone.first(where: \.me)?.id ?? "me" }
+    private func name(of id: String, _ c: Challenge) -> String {
+        let n = c.everyone.first { $0.id == id }?.name ?? "Someone"
+        return String(n.split(separator: " ").first ?? Substring(n))
+    }
+
+    /// Tee order for this hole, from everyone's scores so far (your own from this phone, the freshest).
+    private func honorsOrder(_ c0: Challenge) -> [String] {
+        let c = Challenges.shared.challenge(c0.id) ?? c0
+        let players = c.everyone.filter { !$0.declined }.map { p -> (id: String, cards: [Int?]) in
+            (p.id, p.me ? cards.map { Optional($0) } : p.cards)
+        }
+        return Rival.honors(players, hole: holeIndex)
+    }
+
+    private func setRivals(_ list: [Challenges.HoleShots], _ c: Challenge) {
+        let order = honorsOrder(c), me = order.firstIndex(of: myID(c)) ?? 0
+        let ranked = list.sorted { (order.firstIndex(of: $0.id) ?? 99) < (order.firstIndex(of: $1.id) ?? 99) }
+        rivals = ranked.enumerated().compactMap { i, h in
+            let shots = h.shots.compactMap(ShotInput.init(array:))
+            guard !shots.isEmpty else { return nil }
+            return Rival(id: h.id, name: h.name, color: Rival.colors[i % Rival.colors.count], shots: shots,
+                         strokes: h.strokes, first: (order.firstIndex(of: h.id) ?? 99) < me, hole: hole)
+        }
+        // Coming back to a hole part-way through: their balls go straight to where they'd be by now.
+        if !shots.isEmpty || phase != .aiming {
+            for i in rivals.indices { while rivals[i].hit < rivalTarget(i) { rivals[i].playInstantly() } }
+        }
+        queueRivals()
+    }
+
+    /// How many of a friend's shots should have been shown by now: one for each of yours (one more if
+    /// they have the honors), and all of them once you've holed out.
+    private func rivalTarget(_ i: Int) -> Int {
+        let r = rivals[i]
+        let n = play.finished ? r.shots.count : (r.first ? shots.count + 1 : shots.count)
+        return min(n, r.shots.count)
+    }
+
+    private func queueRivals() {
+        for i in rivals.indices {
+            let queued = watchQueue.filter { $0 == i }.count
+            for _ in 0..<max(0, rivalTarget(i) - rivals[i].hit - queued) { watchQueue.append(i) }
+        }
+        if !watchQueue.isEmpty && watchingIndex == nil { watchDelay = max(watchDelay, 0.7) }
+    }
+
+    private func tickRivals(_ dt: Double) {
+        if let w = watchingIndex {
+            rivalAcc += dt
+            let steps = Int(rivalAcc / Physics.dt)
+            rivalAcc -= Double(steps) * Physics.dt
+            if rivals[w].advance(steps: min(steps, 40)) {
+                rivalAcc = 0
+                watchingIndex = nil
+                watching = nil
+                watchDelay = 0.9
+                let r = rivals[w]
+                if r.holed || r.play.finished {
+                    let n = r.play.strokes
+                    showToast("\(r.shortName): \(n)", n == 1 ? "Hole in one!" : Game.scoreName(n - hole.par))
+                }
+            }
+            return
+        }
+        guard !watchQueue.isEmpty, drag == nil, introT <= 0, !overview,
+              phase == .aiming || (phase == .holing && holedT <= 0) else { return }
+        watchDelay -= dt
+        guard watchDelay <= 0 else { return }
+        let i = watchQueue.removeFirst()
+        guard rivals[i].hit < rivals[i].shots.count else { return }
+        rivals[i].strike()
+        rivalAcc = 0
+        watchingIndex = i
+        watching = rivals[i].shortName
+    }
+
+    #if DEBUG
+    /// A simple bot's shots for a hole (aims at the cup, `k` scales how far it tries to hit).
+    static func botShots(_ hole: Hole, _ k: Double) -> [[Double]] {
+        var p = HolePlay(hole: hole), out: [[Double]] = []
+        while !p.finished && out.count < 10 {
+            let b = p.ball, club = Shots.suggestedClub(hole, b), yaw = Shots.suggestedYaw(hole, b)
+            let d = hypot(hole.cup.x - b.position.x, hole.cup.z - b.position.z)
+            let want = (club == .putter ? d * 1.08 : d * 0.92) * k
+            var lo = 0.05, hi = 1.0
+            for _ in 0..<20 {
+                let m = (lo + hi) / 2
+                if Double(Shots.estimate(hole, b, club: club, power: m).yards) < want { lo = m } else { hi = m }
+            }
+            let power = min(1, hi)
+            p.play(club: club, power: power, yaw: yaw)
+            out.append([Double(club.rawValue), power, yaw])
+        }
+        return out
+    }
+    #endif
+
+    /// A tap while friends' shots are shown: jump them all to where they end up.
+    private func skipRivals() {
+        if let w = watchingIndex { while !rivals[w].advance(steps: 2000) {} }
+        for i in watchQueue where rivals[i].hit < rivals[i].shots.count { rivals[i].playInstantly() }
+        watchQueue = []
+        watchingIndex = nil
+        watching = nil
+        watchDelay = 0
+    }
+
     // MARK: input
 
     func selectClub(_ c: ClubChoice) {
@@ -466,6 +630,8 @@ final class Game {
 
     func touchBegan(_ p: CGPoint) {
         if phase == .flying { flick = p; return }
+        // A tap while a friend's shot is shown (or about to be) skips to where their balls end up.
+        if watchingIndex != nil || (!watchQueue.isEmpty && introT <= 0 && !overview) { skipRivals(); return }
         // play.finished is set while the 10-stroke pick-up toast shows; a swing then would trap in HolePlay.strike.
         guard phase == .aiming, drag == nil, !play.finished else { return }
         if overview || introT > 0 {
@@ -626,6 +792,7 @@ final class Game {
         if inIntro && introT <= 0 { inIntro = false }
 
         if autoplay { autoStep(dt) }
+        tickRivals(dt)
 
         switch phase {
         case .flying:
@@ -689,7 +856,9 @@ final class Game {
             }
             if pickUpT > 0 {
                 pickUpT -= dt
-                if pickUpT <= 0 { finishHole(HolePlay.maxStrokes) }
+                if pickUpT <= 0 {
+                    if rivalsBusy { pickUpT = 0.01 } else { finishHole(HolePlay.maxStrokes) }
+                }
             }
         case .holing:
             holedT -= dt
@@ -709,7 +878,7 @@ final class Game {
                 ballDraw = Vec3(x, y, z)
                 holeAnim = A
             }
-            if holedT <= 0 {
+            if holedT <= 0 && !rivalsBusy {
                 holeAnim = nil
                 finishHole(play.strokes)
             }
@@ -778,6 +947,7 @@ final class Game {
             else if puttsThisHole >= 3 { pop(Quips.threePutt) }
             phase = .holing
             holedT = 1.6
+            queueRivals()
             let p = play.ball.position
             holeAnim = (p.x, p.z, max(p.y, hole.cup.y + Ball.radius), 0)
             Haptics.holed()
@@ -786,6 +956,7 @@ final class Game {
             return
         }
         phase = .aiming
+        queueRivals()
         if ev.pickedUp {
             showToast("Pick up", "10 is the max")
             pop(Quips.pickUp)

@@ -42,6 +42,9 @@ final class SceneRig {
     private var puffID: UUID?
     private let splashRing: ModelEntity
     private var trailBeads: [ModelEntity] = []
+    /// Friends' balls in a challenge, each with their name floating above it.
+    private var rivalBalls: [(ball: ModelEntity, label: Entity)] = []
+    private var rivalKey = ""
     private var shells: [Entity] = []
     private var props: [(entity: Entity, x: Double, z: Double, r: Double, fade: Double)] = []
     private var arcPoints: [Vec3] = []
@@ -338,8 +341,9 @@ final class SceneRig {
         }
 
         updateCamera(g, H, dt: dt)
+        updateRivals(g)
 
-        let aiming = g.phase == .aiming && !g.overview && g.introT <= 0
+        let aiming = g.phase == .aiming && !g.overview && g.introT <= 0 && g.watching == nil
         ballRing.isEnabled = false   // kept simple: just the ball
         let sy = groundY(g, b.x, b.z)
         ballShadow.isEnabled = g.ballVisible && b.y - sy < 12 && g.phase != .holing
@@ -667,6 +671,49 @@ final class SceneRig {
         }
     }
 
+    // MARK: friends' balls (challenges)
+
+    private func updateRivals(_ g: Game) {
+        let list = g.rivals
+        let key = list.map { $0.id + $0.color }.joined(separator: ",")
+        if key != rivalKey {
+            rivalKey = key
+            for r in rivalBalls { r.ball.removeFromParent(); r.label.removeFromParent() }
+            rivalBalls = list.map { r in
+                let ball = ModelEntity(mesh: BallTexture.mesh(radius: 0.45),
+                                       materials: [SimpleMaterial(color: UIColor(hex: r.color), roughness: 0.5, isMetallic: false)])
+                ball.scale = SIMD3(repeating: Float(Self.ballLook))
+                root.addChild(ball)
+                let label = Entity()
+                let text = ModelEntity(mesh: .generateText(r.shortName, extrusionDepth: 0.04,
+                                                          font: .systemFont(ofSize: 0.9, weight: .heavy),
+                                                          containerFrame: .zero, alignment: .center, lineBreakMode: .byTruncatingTail),
+                                       materials: [WorldBuilder.bright(UIColor(hex: r.color))])
+                // Centre the text over the ball.
+                let bounds = text.visualBounds(relativeTo: nil)
+                text.position = [-bounds.center.x, 0, 0]
+                label.addChild(text)
+                label.components.set(BillboardComponent())
+                root.addChild(label)
+                return (ball, label)
+            }
+        }
+        for (i, r) in list.enumerated() where i < rivalBalls.count {
+            let show = r.visible && !r.holed
+            let e = rivalBalls[i]
+            e.ball.isEnabled = show
+            e.label.isEnabled = show
+            guard show else { continue }
+            let b = r.draw
+            e.ball.position = f3(b.x, b.y - Ball.radius * (1 - Self.ballLook) + 0.06, b.z)
+            // The name stays readable from far away: it grows with distance from the camera.
+            let d = simd_distance(SIMD3<Double>(b.x, b.y, b.z), camPos)
+            let k = Float(max(1, d / 22))
+            e.label.position = f3(b.x, b.y + 1.0 + 0.9 * Double(k), b.z)
+            e.label.scale = SIMD3(repeating: k)
+        }
+    }
+
     // MARK: camera (same rules as the web game)
 
     private func overviewPose(_ H: Hole) -> (pos: SIMD3<Double>, look: SIMD3<Double>) {
@@ -678,17 +725,18 @@ final class SceneRig {
     }
 
     private func updateCamera(_ g: Game, _ H: Hole, dt: Double) {
-        let b = g.ballDraw
+        // Usually your ball; a friend's while their shot is shown in a challenge.
+        let b = g.camBall
         var V: SIMD3<Double>, VL: SIMD3<Double>, k: Double
         if g.overview || g.introT > 1.3 {
             let o = overviewPose(H)
             V = o.pos; VL = o.look
             k = 1 - pow(0.15, dt)
-        } else if g.phase == .flying {
-            let v = g.ball.velocity, hv = hypot(v.x, v.z)
+        } else if g.camFlying {
+            let v = g.camVelocity, hv = hypot(v.x, v.z)
             // Follow the ball's heading only while it goes forward; if it bounces back (off a tree), keep
             // looking down the hole, so the camera never spins round to face the tee.
-            let ax = sin(g.aimYaw), az = cos(g.aimYaw)
+            let ax = sin(g.camYaw), az = cos(g.camYaw)
             let forward = hv > 3 && (v.x * ax + v.z * az) / hv > 0.3
             let fx = forward ? v.x / hv : ax, fz = forward ? v.z / hv : az
             // Back and up a little, looking ahead, so the green stays in view while the ball flies.
