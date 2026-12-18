@@ -3,7 +3,7 @@ import XCTest
 
 final class RoundTests: XCTestCase {
     /// A simple bot that aims where the game suggests, with a little human error.
-    func playRound(_ course: Course, seed: UInt32) -> (scores: [Int], shots: [[ShotInput]]) {
+    static func playRound(_ course: Course, seed: UInt32) -> (scores: [Int], shots: [[ShotInput]]) {
         var r = SeededRandom(seed: seed)
         var scores: [Int] = [], all: [[ShotInput]] = []
         for i in 0..<9 {
@@ -18,9 +18,16 @@ final class RoundTests: XCTestCase {
                 }
                 power = clamp(power * (1 + (r.next() - 0.5) * 0.12), 0.05, 1)
                 let yaw = Shots.suggestedYaw(play.hole, play.ball) + (r.next() - 0.5) * 0.09
-                let s = ShotInput(club: club, power: power, yaw: yaw)
+                var s = ShotInput(club: club, power: power, yaw: yaw)
+                // On courses with swipe spin, the bot swipes some full shots at a random moment.
+                if play.hole.spinRules && club != .putter && r.next() < 0.5 {
+                    s.spinDir = r.next() < 0.5 ? 1 : -1
+                    s.spinStep = 10 + Int(r.next() * 400)
+                }
+                play.play(club: s.club, power: s.power, yaw: s.yaw, swipe: s.swipe)
+                // Record the swipe only if it counted (as the app does): a late one after landing does nothing.
+                if s.spinDir != nil && play.shotSwipe == nil { s.spinDir = nil; s.spinStep = nil }
                 inputs.append(s)
-                play.play(club: s.club, power: s.power, yaw: s.yaw)
             }
             scores.append(play.strokes)
             all.append(inputs)
@@ -31,7 +38,7 @@ final class RoundTests: XCTestCase {
     func testEveryWorldIsPlayable() {
         for (k, theme) in Themes.all.enumerated() {
             let course = Course(date: "2026-12-14", seed: UInt32(1000 + k), theme: theme)
-            let (scores, _) = playRound(course, seed: 7)
+            let (scores, _) = Self.playRound(course, seed: 7)
             let total = scores.reduce(0, +)
             XCTAssertEqual(scores.count, 9)
             XCTAssertTrue(scores.allSatisfy { (1...HolePlay.maxStrokes).contains($0) })
@@ -42,7 +49,7 @@ final class RoundTests: XCTestCase {
     /// The server-side check: replaying recorded inputs must give the same score.
     func testReplayReproducesScore() {
         let course = Course(date: "2026-12-14")
-        let (scores, shots) = playRound(course, seed: 99)
+        let (scores, shots) = Self.playRound(course, seed: 99)
         for i in 0..<9 {
             XCTAssertEqual(Replay.score(course.hole(i), shots: shots[i]), scores[i], "hole \(i + 1)")
         }

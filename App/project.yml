@@ -1,0 +1,63 @@
+# XcodeGen spec for the Daily Divot iPhone app.
+# Regenerate the Xcode project with:  cd App && xcodegen
+name: DailyDivot
+options:
+  bundleIdPrefix: com.blakesimkins
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+packages:
+  DivotCore:
+    path: ..
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.3"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  DailyDivot:
+    type: application
+    platform: iOS
+    sources:
+      - path: DailyDivot
+      - path: ../Tests/DivotCoreTests/Fixtures/golden.json
+        buildPhase: resources
+    dependencies:
+      - package: DivotCore
+    # Runs from Xcode use a pretend App Store (Dimple.storekit) so All Worlds can be bought for free in tests.
+    # TestFlight and App Store builds ignore this and use the real product in App Store Connect.
+    scheme:
+      storeKitConfiguration: Dimple.storekit
+    info:
+      path: DailyDivot/Info.plist
+      properties:
+        # dailydivot://friend/CODE links from the leaderboard's invite page.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.blakesimkins.dailydivot
+            CFBundleURLSchemes: [dailydivot]
+        # Lets a test build talk to a leaderboard server running on the Mac (http://localhost).
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+    # Push notifications. Xcode switches this to "production" when it exports for TestFlight.
+    entitlements:
+      path: DailyDivot/DailyDivot.entitlements
+      properties:
+        aps-environment: development
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.blakesimkins.dailydivot
+        PRODUCT_NAME: Dimple
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchStoryboardName: LaunchScreen
+        INFOPLIST_KEY_UIRequiresFullScreen: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_CFBundleDisplayName: Dimple
+        INFOPLIST_KEY_UIStatusBarHidden: YES
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+        # Ball textures are built pixel by pixel; unoptimised builds make the ball maker lag.
+        SWIFT_OPTIMIZATION_LEVEL: "-O"
+        ENABLE_PREVIEWS: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.sports-games

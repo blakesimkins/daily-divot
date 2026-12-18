@@ -19,6 +19,9 @@ public enum Surface: String, Codable, Sendable, CaseIterable {
         }
     }
 
+    /// Rough under the softer roll-out rules (`Hole.spinRules`): it grabs the ball. Same as core.js `ROUGH2`.
+    static let softRough: [Surface: (e: Double, mu: Double)] = [.rough: (0.12, 2.2), .oob: (0.12, 2.4)]
+
     static let table: [Surface: (e: Double, mu: Double)] = [
         .fair: (0.25, 0.62), .rough: (0.2, 1.3), .sand: (0.04, 4), .green: (0.25, 0.2),
         .wood: (0.42, 0.5), .bounce: (0.72, 0.4), .ice: (0.3, 0.08), .snow: (0.08, 1.9),
@@ -33,11 +36,16 @@ public enum Club: Int, CaseIterable, Codable, Sendable {
 
     public var name: String { ["Driver", "Iron", "Wedge", "Putter"][rawValue] }
     /// Launch speed at full power, in yards per second, at normal gravity.
-    public var speed: Double { [95, 60, 41, 26][rawValue] }
+    public var speed: Double { [84, 56, 41, 26][rawValue] }
     /// Launch angle in degrees.
-    public var loft: Double { [13, 26, 50, 0][rawValue] }
+    public var loft: Double { [18, 33, 50, 0][rawValue] }
     /// Backspin that bleeds speed on the first hard bounces.
     public var spin: Double { [0.08, 0.3, 0.6, 0][rawValue] }
+    /// Natural spin under the softer roll-out rules (`Hole.spinRules`): drives run about a third less,
+    /// irons land softer. Same as core.js `SPIN2`.
+    public var softSpin: Double { [0.27, 0.4, 0.6, 0][rawValue] }
+    /// How hard a full mid-air swipe works for this club (the putter gets none). Same as core.js `SWIPE`.
+    public var swipeStrength: Double { [24, 8, 3, 0][rawValue] }
     public var carryLabel: String { ["~180", "~130", "~75", "roll"][rawValue] }
     /// Carry the aim helper plans for.
     var planCarry: Double { [175, 125, 70, 40][rawValue] }
@@ -121,11 +129,65 @@ public enum Themes {
               skyTop: "#4fcbff", skyBottom: "#d2f4ff", farColor: "#5aa36a", flagColor: "#111111", bandColor: "#1fa3c6", floorColor: nil),
     ]
 
-    public static func byID(_ id: String) -> Theme? { all.first { $0.id == id } }
+    /// Looks for the real courses (RealCourses). Not in `all`, so the daily rotation never changes.
+    public static let realCourseLooks: [Theme] = [
+        Theme(id: "wasatch", name: "Wasatch Front", blurb: "Mountain courses along the Wasatch: tree-lined, bunkered, a canyon breeze.",
+              kind: .terrain, amplitude: 2.4, fairwayWidth: 13, fair: .fair, rough: .rough, bunker: .sand, green: .green, oob: .oob,
+              gravity: normalGravity, wind: 1, sea: nil, floorY: nil, props: .tree,
+              ponds: nil, bunkers: nil, craters: nil, bands: nil, gap: 0...0, segment: 0...0, step: 0,
+              skyTop: "#4fb4f5", skyBottom: "#e4f4ff", farColor: "#7f8fae", flagColor: "#ff4d4d", bandColor: "#3fa34d", floorColor: nil),
+        Theme(id: "redrock", name: "Red Rock", blurb: "Desert golf in Utah's Dixie: green ribbons through red sand and rock.",
+              kind: .terrain, amplitude: 1.8, fairwayWidth: 13, fair: .fair, rough: .rough, bunker: .sand, green: .green, oob: .dust,
+              gravity: normalGravity, wind: 1.1, sea: nil, floorY: nil, props: .tree,
+              ponds: nil, bunkers: nil, craters: nil, bands: nil, gap: 0...0, segment: 0...0, step: 0,
+              skyTop: "#3aa6f0", skyBottom: "#ffe9cf", farColor: "#c4573a", flagColor: "#ffd23f", bandColor: "#d9452b", floorColor: nil),
+        Theme(id: "coast", name: "Ocean Cliffs", blurb: "Cliff-top golf on the Pacific: cypress, crashing surf and a stiff sea breeze.",
+              kind: .terrain, amplitude: 2, fairwayWidth: 13, fair: .fair, rough: .rough, bunker: .sand, green: .green, oob: .oob,
+              gravity: normalGravity, wind: 1.3, sea: nil, floorY: nil, props: .tree,
+              ponds: nil, bunkers: nil, craters: nil, bands: nil, gap: 0...0, segment: 0...0, step: 0,
+              skyTop: "#5aaee8", skyBottom: "#eaf4f8", farColor: "#6f8a78", flagColor: "#ff4d4d", bandColor: "#2a7fa8", floorColor: nil),
+        Theme(id: "lowcountry", name: "Florida Lakes", blurb: "Flat Florida golf through pines and palmettos, with water on nearly every hole.",
+              kind: .terrain, amplitude: 1, fairwayWidth: 13, fair: .fair, rough: .rough, bunker: .sand, green: .green, oob: .oob,
+              gravity: normalGravity, wind: 1.1, sea: nil, floorY: nil, props: .tree,
+              ponds: nil, bunkers: nil, craters: nil, bands: nil, gap: 0...0, segment: 0...0, step: 0,
+              skyTop: "#3aa6f0", skyBottom: "#f2fbff", farColor: "#3e7a4a", flagColor: "#ffd23f", bandColor: "#2d6f9a", floorColor: nil),
+    ]
 
-    /// The world for a given day: the eight worlds rotate daily.
+    public static func byID(_ id: String) -> Theme? { all.first { $0.id == id } ?? realCourseLooks.first { $0.id == id } }
+
+    /// First course day of the weekly plan: 2026-12-28 (day 28), a Monday. Before it the eight worlds
+    /// took turns in a fixed 8-day loop, and those days keep their courses. Same constant as core.js `WEEK_DAY`.
+    public static let weeklyFromDay = 28
+
+    /// How hard a world usually plays, shown next to today's course. From bot rounds (Dec 2026, after the
+    /// bunker fix in Shots.inBunker): Living Room and Moon Base about 7 under par, Rooftops about 5 over,
+    /// the rest between 4 under and even.
+    public static func difficulty(_ id: String) -> String {
+        switch id {
+        case "house", "moon": return "Easy"
+        case "city": return "Hard"
+        default: return "Medium"
+        }
+    }
+
+    /// The world for a given day. From `weeklyFromDay` each weekday has its own world:
+    /// Mon Pinecrest Links, Tue Living Room / Kitchen Counter (alternate weeks), Wed Moon Base / Glacier Pass
+    /// (alternate weeks), Thu Downtown Rooftops, Fri Pirate Cove, Sat Pinecrest Links (a real course once the
+    /// leaderboard server can replay them), Sun Lava Lands. Before that, the old 8-day loop.
     public static func forDate(_ date: String) -> Theme {
+        let day = CourseDate.dayNumber(date)
+        if day >= weeklyFromDay {
+            let k = day - weeklyFromDay, odd = (k / 7) % 2 == 1
+            switch k % 7 {
+            case 1: return byID(odd ? "kitchen" : "house")!
+            case 2: return byID(odd ? "glacier" : "moon")!
+            case 3: return byID("city")!
+            case 4: return byID("cove")!
+            case 6: return byID("lava")!
+            default: return byID("links")!
+            }
+        }
         let n = all.count
-        return all[((CourseDate.dayNumber(date) % n) + n) % n]
+        return all[((day % n) + n) % n]
     }
 }

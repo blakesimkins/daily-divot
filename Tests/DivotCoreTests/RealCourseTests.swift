@@ -1,0 +1,51 @@
+import XCTest
+@testable import DivotCore
+
+final class RealCourseTests: XCTestCase {
+    func testRealCoursesArePlayable() {
+        XCTAssertGreaterThanOrEqual(RealCourses.all.count, 4)
+        for rc in RealCourses.all {
+            let course = Course(real: rc, date: "2026-12-17")
+            XCTAssertEqual(course.pars.count, 9, rc.id)
+            for i in 0..<9 {
+                let h = course.hole(i)
+                // Aerial-photo cover is there and mostly known.
+                let cv = try! XCTUnwrap(h.cover, "\(rc.id) \(i + 1): no cover")
+                // (On the coast "none" is the open sea.)
+                if rc.theme != "coast" {
+                    XCTAssertLessThan(Double(cv.kinds.filter { $0 == .none }.count) / Double(cv.kinds.count), 0.05, "\(rc.id) \(i + 1)")
+                }
+                // The tee and the cup are on dry ground, and the hole is a sensible Dimple length.
+                XCTAssertEqual(h.surface(0, 0) == h.theme.green, false, "\(rc.id) \(i + 1)")
+                XCTAssertFalse(h.ponds.contains { hypot($0.x, $0.z) < $0.r + 4 }, "\(rc.id) \(i + 1): pond on the tee")
+                XCTAssertFalse(h.ponds.contains { hypot($0.x - h.cup.x, $0.z - h.cup.z) < h.greenRadius + $0.r }, "\(rc.id) \(i + 1): pond on the green")
+                let range: ClosedRange<Double> = h.par == 3 ? 70...200 : (h.par == 4 ? 180...400 : 280...480)
+                XCTAssertTrue(range.contains(h.length), "\(rc.id) \(i + 1): par \(h.par) is \(Int(h.length)) yards")
+            }
+            for seed in [7, 21] as [UInt32] {
+                let (scores, _) = RoundTests.playRound(course, seed: seed)
+                XCTAssertTrue(scores.allSatisfy { (1...HolePlay.maxStrokes).contains($0) })
+                let total = scores.reduce(0, +)
+                print("\(rc.id): \(scores) = \(total) (par \(course.totalPar))")
+            }
+        }
+    }
+
+    func testSameLayoutEveryDayWindChanges() {
+        let rc = RealCourses.all[0]
+        let a = Course(real: rc, date: "2026-12-17"), b = Course(real: rc, date: "2026-12-18")
+        XCTAssertEqual(a.hole(2).cup, b.hole(2).cup)
+        XCTAssertEqual(a.hole(2).bunkers.count, b.hole(2).bunkers.count)
+        XCTAssertEqual(a.hole(2).cylinders.count, b.hole(2).cylinders.count)
+        XCTAssertNotEqual(a.hole(2).wind.x, b.hole(2).wind.x)
+    }
+
+    func testDailyRotationUnchanged() {
+        // The real-course looks must never join the daily rotation.
+        XCTAssertEqual(Themes.all.count, 8)
+        XCTAssertNotNil(Themes.byID("wasatch"))
+        XCTAssertNotNil(Themes.byID("redrock"))
+        XCTAssertNotNil(Themes.byID("coast"))
+        XCTAssertNotNil(Themes.byID("lowcountry"))
+    }
+}

@@ -31,7 +31,9 @@ public enum Shots {
         ball.restTime = 0
         ball.flightTime = 0
         ball.airborne = club != .putter
-        ball.spin = club.spin
+        ball.spin = H.spinRules ? club.softSpin : club.spin
+        ball.swipe = 0
+        ball.landed = false
     }
 
     /// Rough carry (full swings) or roll (putter) in yards, ignoring wind and bounces.
@@ -39,7 +41,7 @@ public enum Shots {
         let v = launchVelocity(H, ball, club: club, power: power, yaw: 0)
         let sp = hyp(v.x, v.y, v.z)
         if club == .putter {
-            return (Int((sp * sp / (2 * ball.lie.friction * H.gravity)).rounded()), true)
+            return (Int((sp * sp / (2 * H.friction(ball.lie) * H.gravity)).rounded()), true)
         }
         let a = club.loft * Double.pi / 180
         return (Int((sp * sp * sin(2 * a) / H.gravity).rounded()), false)
@@ -57,10 +59,21 @@ public enum Shots {
 
     public static func onGreen(_ H: Hole, _ ball: Ball) -> Bool { ball.lie == H.theme.green }
 
+    /// Is the ball sitting in a bunker (or a moon crater)? Lava Lands' bunkers are ash like its fairway and
+    /// Glacier Pass's are snow like its rough, so on Dimple's own worlds the ball must be inside a bunker or crater,
+    /// not just on the same kind of ground. (Before this, every ash fairway lie counted as a bunker: the game
+    /// picked the iron and the iron swung the short wedge from 300 yards.)
+    public static func inBunker(_ H: Hole, _ ball: Ball) -> Bool {
+        guard let bunker = H.theme.bunker, ball.lie == bunker else { return false }
+        if !H.shapes.isEmpty { return true }   // real courses: sand only where the map has a bunker
+        let p = ball.position
+        return H.bunkers.contains { hyp(p.x - $0.x, p.z - $0.z) < $0.r } || H.craters.contains { hyp(p.x - $0.x, p.z - $0.z) < $0.r * 0.8 }
+    }
+
     public static func suggestedClub(_ H: Hole, _ ball: Ball) -> Club {
         let d = hyp(H.cup.x - ball.position.x, H.cup.z - ball.position.z)
         if onGreen(H, ball) { return .putter }
-        if let bunker = H.theme.bunker, ball.lie == bunker { return .wedge }
+        if inBunker(H, ball) { return .wedge }
         if d > 165 { return .driver }
         if d > 90 { return .iron }
         return .wedge
@@ -80,7 +93,7 @@ public enum Shots {
             return H.top(x, z, groundOnly: true) != nil && !H.boxes.contains { !$0.ground && hyp(x - $0.x, z - $0.z) < $0.hx + $0.hz + 1 }
         }
         let h = H.height(x, z)
-        if h < -20 { return false }
+        if h < H.lostBelow + 5 { return false }
         if let sea = H.theme.sea, h < sea + 0.3 { return false }
         if H.ponds.contains(where: { hyp(x - $0.x, z - $0.z) < $0.r + 4 }) { return false }
         if H.bands.contains(where: { abs((x - $0.x) * $0.tx + (z - $0.z) * $0.tz) < $0.halfWidth + 4 }) { return false }

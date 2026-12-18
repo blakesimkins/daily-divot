@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "daily-divot",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  // dailydimple.com (bought on Blake's Cloudflare account 2026-12-16) serves the same Worker. The old
+  // workers.dev address stays on, because builds already on phones talk to it.
+  "workers_dev": true,
+  "routes": [
+    { "pattern": "dailydimple.com", "custom_domain": true },
+    { "pattern": "www.dailydimple.com", "custom_domain": true }
+  ],
+  // Push notifications (src/push.js). The key itself is a secret: npx wrangler secret put APNS_KEY / APNS_KEY_ID
+  // MIN_BUILD: oldest app build that may post scores (see tooOld in src/index.js). "0" lets every build post.
+  "vars": { "APNS_TEAM_ID": "CBD7REQZX5", "APNS_TOPIC": "com.blakesimkins.dailydivot", "MIN_BUILD": "0" },
+  "triggers": { "crons": ["*/30 * * * *"] },
+  "d1_databases": [
+    // database_id comes from `npx wrangler d1 create daily-divot`.
+    { "binding": "DB", "database_name": "daily-divot", "database_id": "734b7b13-b36e-47a1-9517-045adbaff55d" }
+  ]
+  // Replaying a hole usually takes 1-8 ms of CPU, now and then up to ~30 ms. The free plan allows 10 ms
+  // with some room for occasional overruns; a cut-off post is retried by the app. On Workers Paid,
+  // add "limits": { "cpu_ms": 1000 } to remove the risk.
+}

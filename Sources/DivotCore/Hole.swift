@@ -47,6 +47,9 @@ public final class Hole: @unchecked Sendable {
     public let greenRadius: Double = 12
     public var gravity: Double { theme.gravity }
     public internal(set) var wind: (x: Double, z: Double) = (0, 0)
+    /// Practice-round conditions (see `Conditions`); `.standard` for the daily and challenges.
+    public internal(set) var conditions = Conditions.standard
+    var baseWind: (x: Double, z: Double)?
 
     public internal(set) var boxes: [Box] = []
     public internal(set) var cylinders: [Cylinder] = []
@@ -55,11 +58,50 @@ public final class Hole: @unchecked Sendable {
     public internal(set) var bands: [Band] = []
     public internal(set) var craters: [Crater] = []
     public internal(set) var decor: [Decor] = []
+    /// Real courses: the mapped ground (fairways, greens, bunkers, woods...) in priority order. Empty for generated holes.
+    public internal(set) var shapes: [RealShape] = []
+    /// Real courses: the real ground's heights. nil means Dimple's own gentle hills.
+    public internal(set) var dem: HeightGrid?
+    /// Real courses: what the ground no outline covers looks like from the air. nil means unknown.
+    public internal(set) var cover: RealCover?
+    /// Real courses: cart paths (drawn only; they play as the ground under them).
+    public internal(set) var cartPaths: [[(x: Double, z: Double)]] = []
+    /// Real courses: the bunkers are white sand.
+    public internal(set) var whiteSand = false
+    /// Below this height a ball counts as gone (fallen off the world).
+    public var lostBelow: Double { (dem?.lowest ?? 0) - 25 }
 
     var phase: [Double] = []
     var freq: [Double] = []
     var teeY: Double?
     var cupBase: Double?
+    /// Courses from `HoleGenerator.breaksFromDay` on: greens have gentle breaks, and bunkers by the sea stay dry.
+    /// Off: flat greens and the old bunkers, so earlier days replay exactly as they were played.
+    public internal(set) var greenBreaks = false
+    /// Courses from `HoleGenerator.spinFromDay` on: softer roll-out (more natural spin on the driver and
+    /// iron, rough that grabs the ball) and mid-air swipe spin. Off: earlier days replay exactly as played.
+    public internal(set) var spinRules = false
+    /// Practice worlds (not scored online) get the spin rules on any date.
+    public func useSpinRules() { spinRules = true }
+
+    /// Bounciness and rolling friction of a surface on this hole, with its rules and conditions.
+    func bounce(_ s: Surface) -> Double { conditions.bounce(s, base: spinRules ? Surface.softRough[s]?.e : nil) }
+    func friction(_ s: Surface) -> Double { conditions.friction(s, base: spinRules ? Surface.softRough[s]?.mu : nil) }
+
+    /// Ponds close enough for their banks to meet get the lowest of their levels, so they are one pond
+    /// in the rules, the ground and the drawing. Same as core.js `joinPonds`.
+    func joinPonds() {
+        var changed = true
+        while changed {
+            changed = false
+            for i in ponds.indices { for j in ponds.indices where j > i {
+                let a = ponds[i], b = ponds[j]
+                if hyp(a.x - b.x, a.z - b.z) < a.r + b.r + 8 && a.base != b.base {
+                    let m = min(a.base, b.base); ponds[i].base = m; ponds[j].base = m; changed = true
+                }
+            } }
+        }
+    }
 
     init(theme: Theme, par: Int, path: [(x: Double, z: Double)]) {
         self.theme = theme
@@ -120,6 +162,7 @@ public final class Hole: @unchecked Sendable {
 
     func baseHeight(_ x: Double, _ z: Double) -> Double {
         if theme.kind == .platform { return theme.floorY! }
+        if let dem { return dem.height(x, z) }
         if theme.amplitude == 0 { return 0 }
         let f = freq, p = phase
         let v = theme.amplitude * (sin(x * f[0] + p[0]) * cos(z * f[1] + p[1]) + 0.45 * sin((x + z) * f[2] + p[2]) + 0.3 * cos((x - z) * f[1] * 0.7 + p[3]))
@@ -132,11 +175,14 @@ public final class Hole: @unchecked Sendable {
         if theme.kind == .platform { return theme.floorY! }
         var h = baseHeight(x, z)
         h = lerp(teeY ?? h, h, smoothstep(5, 12, hyp(x, z)))
-        h = lerp(cupBase ?? h, h, smoothstep(greenRadius, greenRadius + 8, hyp(x - cup.x, z - cup.z)))
+        h = lerp((cupBase ?? h) + greenBreak(x, z), h, smoothstep(greenRadius, greenRadius + 8, hyp(x - cup.x, z - cup.z)))
         for b in bunkers {
             let d = hyp(x - b.x, z - b.z)
             if d < b.r { h -= b.depth * (1 - (d / b.r) * (d / b.r)) }
         }
+        // Island worlds: a bunker dug below sea level filled with water. From the same day as the
+        // sloped greens, bunkers keep a dry sand floor just above the sea. Same as core.js hAt.
+        if greenBreaks, let sea = theme.sea, bunkers.contains(where: { hyp(x - $0.x, z - $0.z) < $0.r }) { h = max(h, sea + 0.35) }
         for c in craters {
             let d = hyp(x - c.x, z - c.z)
             if d < c.r { h -= c.depth * (1 - (d / c.r) * (d / c.r)) }
@@ -160,12 +206,24 @@ public final class Hole: @unchecked Sendable {
         return h
     }
 
+    /// The green's own rise and fall: a gentle tilt plus a soft roll, flat right around the cup.
+    /// Built from the hole's terrain phases so no extra random numbers are drawn. Same formula as core.js `gBrk`.
+    func greenBreak(_ x: Double, _ z: Double) -> Double {
+        if !greenBreaks { return 0 }
+        let dx = x - cup.x, dz = z - cup.z
+        let a = phase[0] + phase[3]
+        let tilt = 0.06 * (dx * sin(a) + dz * cos(a))
+        let roll = 0.32 * sin(dx * 0.3 + phase[1]) * cos(dz * 0.26 + phase[2])
+        return (tilt + roll) * smoothstep(1.2, 3.5, hyp(dx, dz))
+    }
+
     func inBand(_ b: Band, _ x: Double, _ z: Double) -> Bool {
         abs((x - b.x) * b.tx + (z - b.z) * b.tz) < b.halfWidth
     }
 
     /// What the ground is made of at (x, z), for terrain worlds.
     public func surface(_ x: Double, _ z: Double) -> Surface {
+        if !shapes.isEmpty { return realSurface(x, z) }
         if hyp(x - cup.x, z - cup.z) < greenRadius { return theme.green }
         for b in bunkers where hyp(x - b.x, z - b.z) < b.r - 0.3 { return theme.bunker ?? theme.rough }
         for c in craters where hyp(x - c.x, z - c.z) < c.r * 0.75 { return theme.bunker ?? theme.rough }
@@ -173,6 +231,27 @@ public final class Hole: @unchecked Sendable {
         if d < fairwayHalfWidth { return theme.fair }
         if d < fairwayHalfWidth + 10 { return theme.rough }
         return theme.oob
+    }
+
+    /// What the ground is made of on a real course: the top outline at (x, z), or the world's outside ground.
+    func realSurface(_ x: Double, _ z: Double) -> Surface {
+        // The teeing ground is always a good lie, even where the map has no tee box drawn.
+        if hyp(x, z) < 6 { return theme.fair }
+        for s in shapes where s.contains(x, z) {
+            switch s.kind {
+            case .green: return theme.green
+            case .tee, .fairway: return theme.fair
+            case .bunker: return theme.bunker ?? theme.rough
+            case .rock: return .rock
+            case .water, .rough, .woods, .scrub: return theme.rough
+            }
+        }
+        switch cover?.kind(x, z) ?? .none {
+        case .grass, .trees: return theme.rough
+        case .dryGrass: return theme.id == "redrock" ? theme.oob : theme.rough
+        case .rock: return .rock
+        case .none, .desert, .redDirt, .houses: return theme.oob
+        }
     }
 
     /// Height of the highest box top under (x, z), if any.

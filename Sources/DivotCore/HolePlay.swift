@@ -11,6 +11,12 @@ public struct HolePlay: Sendable {
     public private(set) var strokes = 0
     public private(set) var finished = false
     public private(set) var lastRest: Vec3
+    /// Physics steps run since the last strike (a swipe is recorded at this count, for replays).
+    public private(set) var shotSteps = 0
+    /// The club of the shot in play.
+    public private(set) var shotClub: Club = .driver
+    /// The swipe made on the shot in play: direction (1 backspin, -1 topspin) and the step it came at.
+    public private(set) var shotSwipe: (dir: Int, step: Int)?
 
     public init(hole: Hole, resumeAt: Vec3? = nil, strokes: Int = 0) {
         self.hole = hole
@@ -41,11 +47,23 @@ public struct HolePlay: Sendable {
         lastRest = ball.position
         Shots.strike(hole, &ball, club: club, power: clamp(power, 0, 1), yaw: yaw)
         strokes += 1
+        shotSteps = 0
+        shotClub = club
+        shotSwipe = nil
+    }
+
+    /// Swipe spin onto the shot in flight (see `Physics.swipe`). Returns the strength applied, 0 if it doesn't count.
+    @discardableResult
+    public mutating func swipe(dir: Int) -> Double {
+        let k = Physics.swipe(hole, &ball, club: shotClub, dir: dir)
+        if k > 0 { shotSwipe = (dir, shotSteps) }
+        return k
     }
 
     /// Run up to `steps` physics steps. Returns the outcome when the shot ends.
     public mutating func advance(steps: Int) -> ShotOutcome? {
         for _ in 0..<steps {
+            shotSteps += 1
             if let r = Physics.step(hole, &ball) { return r }
         }
         return nil
@@ -84,11 +102,13 @@ public struct HolePlay: Sendable {
 
     /// Hit and simulate a whole shot instantly (for tests, bots and server replays).
     @discardableResult
-    public mutating func play(club: Club, power: Double, yaw: Double, trailEvery: Int = 0) -> ShotEvent {
+    public mutating func play(club: Club, power: Double, yaw: Double, swipe: (dir: Int, step: Int)? = nil, trailEvery: Int = 0) -> ShotEvent {
         strike(club: club, power: power, yaw: yaw)
         var trail: [Vec3] = []
         var n = 0
         while true {
+            if let s = swipe, s.step == n { self.swipe(dir: s.dir) }
+            shotSteps += 1
             if let r = Physics.step(hole, &ball) { return finish(r, trail: trail) }
             n += 1
             if trailEvery > 0 && n % trailEvery == 0 { trail.append(ball.position) }
@@ -102,7 +122,28 @@ public struct ShotInput: Codable, Equatable, Sendable {
     public var club: Club
     public var power: Double
     public var yaw: Double
-    public init(club: Club, power: Double, yaw: Double) { self.club = club; self.power = power; self.yaw = yaw }
+    /// Mid-air swipe: 1 backspin, -1 topspin, nil none.
+    public var spinDir: Int?
+    /// Physics steps after the strike when the swipe came.
+    public var spinStep: Int?
+    public init(club: Club, power: Double, yaw: Double, spinDir: Int? = nil, spinStep: Int? = nil) {
+        self.club = club; self.power = power; self.yaw = yaw; self.spinDir = spinDir; self.spinStep = spinStep
+    }
+
+    /// The shape posted to the server: [club, power, yaw] or [club, power, yaw, dir, step].
+    public var array: [Double] {
+        var a = [Double(club.rawValue), power, yaw]
+        if let d = spinDir, let s = spinStep { a += [Double(d), Double(s)] }
+        return a
+    }
+
+    public init?(array a: [Double]) {
+        guard a.count >= 3, let c = Club(rawValue: Int(a[0])) else { return nil }
+        self.init(club: c, power: a[1], yaw: a[2])
+        if a.count >= 5 { spinDir = Int(a[3]); spinStep = Int(a[4]) }
+    }
+
+    public var swipe: (dir: Int, step: Int)? { spinDir.flatMap { d in spinStep.map { (d, $0) } } }
 }
 
 public enum Replay {
@@ -111,7 +152,7 @@ public enum Replay {
         var play = HolePlay(hole: hole)
         for s in shots {
             if play.finished { return nil }
-            play.play(club: s.club, power: s.power, yaw: s.yaw)
+            play.play(club: s.club, power: s.power, yaw: s.yaw, swipe: s.swipe)
         }
         return play.finished ? play.strokes : nil
     }
