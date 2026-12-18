@@ -72,3 +72,7 @@ CREATE INDEX IF NOT EXISTS challenges_expires ON challenges (expires);
 CREATE TABLE IF NOT EXISTS push_log (
   created INTEGER NOT NULL, player TEXT NOT NULL, kind TEXT, challenge TEXT, status INTEGER NOT NULL, reason TEXT
 );
+-- Looks only: which golfer face each player picked (an id from the app's cast, e.g. "moe").
+CREATE TABLE IF NOT EXISTS looks (
+  player TEXT PRIMARY KEY, golfer TEXT
+);

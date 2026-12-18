@@ -51,7 +51,7 @@ struct HUDView: View {
 
             if let c = game.comic {
                 // Off to the side, low, so the flight up the middle of the screen stays clear.
-                ComicPop(comic: c)
+                ComicPop(comic: c, golfer: game.golfer)
                     .scaleEffect(0.7)
                     .id(c.id)
                     .allowsHitTesting(false)
@@ -539,6 +539,8 @@ struct ClubPick: View {
 /// A comic-book sound word on a starburst ("WHACK!"): pops in, wobbles, then fades.
 struct ComicPop: View {
     let comic: Comic
+    /// Your golfer, peeking in from the burst's lower corner (looks only).
+    var golfer: String? = nil
     @State private var shown = false
     @State private var gone = false
 
@@ -560,6 +562,14 @@ struct ComicPop: View {
                 .foregroundStyle(.white)
                 .shadow(color: Ink.ink, radius: 0, x: 2.5, y: 3)
                 .shadow(color: Ink.ink, radius: 0, x: -1.2, y: -1.2)
+        }
+        .overlay(alignment: comic.tilt < 0 ? .bottomLeading : .bottomTrailing) {
+            if let golfer {
+                GolferFace(id: golfer, size: 92)
+                    .background(Circle().fill(Ink.ink).offset(x: 3, y: 5))
+                    .rotationEffect(.degrees(-comic.tilt))
+                    .offset(x: comic.tilt < 0 ? -18 : 18, y: 40)
+            }
         }
         .rotationEffect(.degrees(comic.tilt))
         .scaleEffect(gone ? 1.25 : (shown ? 1 : 0.2))

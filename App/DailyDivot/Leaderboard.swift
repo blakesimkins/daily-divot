@@ -34,8 +34,10 @@ final class Leaderboard {
     ]
     static let testServer = ProcessInfo.processInfo.arguments.contains("-leaderboard")
 
-    struct Player: Codable, Equatable { var id: String; var name: String; var code: String }
-    struct Friend: Codable, Identifiable, Hashable { var id: String; var name: String }
+    struct Player: Codable, Equatable { var id: String; var name: String; var code: String
+        /// The golfer face the server has for me (nil until sent; older saves don't have it).
+        var golfer: String? }
+    struct Friend: Codable, Identifiable, Hashable { var id: String; var name: String; var golfer: String? }
     struct Standing: Codable, Equatable {
         struct Ahead: Codable, Equatable { var name: String; var by: Int }
         var rank: Int
@@ -45,6 +47,7 @@ final class Leaderboard {
     struct Row: Codable, Identifiable, Equatable {
         var id: String
         var name: String
+        var golfer: String?
         var thru: Int
         var strokes: Int
         var toPar: Int
@@ -91,18 +94,20 @@ final class Leaderboard {
         // The secret outlives deleting the app (it's in the Keychain), so after a reinstall the
         // player gets their own name, code and friends back instead of a new account.
         if player == nil, Keychain.token != nil { Task { await restorePlayer() } }
+        if player != nil { Task { await syncGolfer() } }
         if Leaderboard.testServer { Task { await testSetup() } }
     }
 
     private func restorePlayer() async {
-        struct Me: Decodable { var id: String; var name: String; var code: String; var friends: [Friend] }
+        struct Me: Decodable { var id: String; var name: String; var code: String; var golfer: String?; var friends: [Friend] }
         guard let me: Me = await call("GET", "v1/me") else {
             if lastError?.hasPrefix("unknown token") == true { Keychain.token = nil }
             return
         }
-        player = Player(id: me.id, name: me.name, code: me.code)
+        player = Player(id: me.id, name: me.name, code: me.code, golfer: me.golfer)
         friends = me.friends
         save()
+        await syncGolfer()
         await refreshStanding(date: CourseDate.today())
     }
 
@@ -138,6 +143,7 @@ final class Leaderboard {
         Keychain.token = c.token
         player = Player(id: c.id, name: c.name, code: c.code)
         save()
+        await syncGolfer()
         await flush()
         await refreshStanding(date: CourseDate.today())
         return true
@@ -146,14 +152,25 @@ final class Leaderboard {
     /// Changes your nickname everywhere on the leaderboard. Returns false on failure (see `lastError`).
     @discardableResult
     func rename(_ name: String) async -> Bool {
-        struct Me: Decodable { var id: String; var name: String; var code: String; var friends: [Friend] }
+        struct Me: Decodable { var id: String; var name: String; var code: String; var golfer: String?; var friends: [Friend] }
         guard let me: Me = await call("PATCH", "v1/me", body: ["name": name]) else { return false }
         apply(me.name, me.code, me.friends)
         return true
     }
 
+    /// Sends the golfer picked on this phone if the server has a different one. Looks only.
+    func syncGolfer() async {
+        struct Me: Decodable { var golfer: String? }
+        let mine = Golfer.saved
+        guard player != nil, player?.golfer != mine else { return }
+        if let me: Me = await call("PATCH", "v1/me", body: ["golfer": mine]) {
+            player?.golfer = me.golfer
+            save()
+        }
+    }
+
     func refreshFriends() async {
-        struct Me: Decodable { var id: String; var name: String; var code: String; var friends: [Friend] }
+        struct Me: Decodable { var id: String; var name: String; var code: String; var golfer: String?; var friends: [Friend] }
         if let me: Me = await call("GET", "v1/me") { apply(me.name, me.code, me.friends) }
     }
 

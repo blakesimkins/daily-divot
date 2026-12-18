@@ -163,10 +163,16 @@ struct LeaderboardView: View {
     private func row(_ r: Leaderboard.Row) -> some View {
         HStack(spacing: 10) {
             Text("\(r.rank)").font(.system(size: 15, weight: .black, design: .rounded)).foregroundStyle(Ink.muted).frame(width: 30, alignment: .trailing)
-            Circle()
-                .fill(RadialGradient(colors: [.white, Self.color(for: r.id)], center: UnitPoint(x: 0.35, y: 0.3), startRadius: 1, endRadius: 12))
-                .frame(width: 22, height: 22)
-                .overlay(Circle().stroke(Ink.ink, lineWidth: 2))
+            // Their golfer face (mine from this phone, so a new pick shows at once); a coloured ball if they haven't picked.
+            if let g = Golfer.find(r.me ? Golfer.saved : r.golfer) {
+                GolferFace(id: g.id, size: 36)
+            } else {
+                Circle()
+                    .fill(RadialGradient(colors: [.white, Self.color(for: r.id)], center: UnitPoint(x: 0.35, y: 0.3), startRadius: 1, endRadius: 12))
+                    .frame(width: 22, height: 22)
+                    .overlay(Circle().stroke(Ink.ink, lineWidth: 2))
+                    .frame(width: 36, height: 36)
+            }
             VStack(alignment: .leading, spacing: 0) {
                 Text(r.me ? "You" : r.name).font(.system(size: 17, weight: .heavy, design: .rounded)).lineLimit(1)
                 Text(sub(r)).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
@@ -384,6 +390,7 @@ struct FriendsView: View {
                     }
                     ForEach(lb.friends) { f in
                         HStack {
+                            GolferFace(id: f.golfer, size: 34)
                             Text(f.name).font(.system(size: 18, weight: .heavy, design: .rounded))
                             Spacer()
                             Button { Task { await remove(f) } } label: {
