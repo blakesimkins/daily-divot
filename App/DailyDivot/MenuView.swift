@@ -24,6 +24,12 @@ struct MenuView: View {
         guard let i = a.firstIndex(of: name), i + 1 < a.count else { return nil }
         return a[i + 1]
     }
+    /// The course whose hole maps are showing (test builds: `-holemap <world>` opens one at launch).
+    @State private var mapOf: MapTarget? = {
+        let a = ProcessInfo.processInfo.arguments
+        guard let i = a.firstIndex(of: "-holemap"), i + 1 < a.count else { return nil }
+        return MapTarget(id: a[i + 1])
+    }()
 
     var body: some View {
         NavigationStack {
@@ -108,6 +114,10 @@ struct MenuView: View {
         .sheet(isPresented: Binding(get: { wanted != nil }, set: { if !$0 { wanted = nil } })) {
             let w = wanted
             AllWorldsView { if let w { Task { try? await Task.sleep(for: .seconds(0.45)); setupFor = w } } }
+        }
+        .sheet(item: $mapOf) { t in
+            HoleMapView(course: t.id == "daily" ? today : Game.makeCourse(t.id), title: MapTarget.title(t.id, today: today))
+                .presentationDetents([.large])
         }
         .sheet(isPresented: $showSettings) {
             SettingsView(game: game, onRestart: { dismiss() })
@@ -198,6 +208,17 @@ struct MenuView: View {
                     }
                     .buttonStyle(.plain)
                 }
+                Button { mapOf = MapTarget(id: "daily") } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "map.fill")
+                        Text("See all 9 holes")
+                    }
+                    .font(.system(size: 17, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Ink.ink)
+                    .frame(maxWidth: .infinity, minHeight: 46)
+                    .clay(radius: 16)
+                }
+                .buttonStyle(.plain)
                 StandingLine(date: today.date, counted: true)
             }
             .padding(16)
@@ -256,6 +277,7 @@ struct MenuView: View {
                                    locked: !Store.shared.canPlay(th.id))
                     }
                     .buttonStyle(.plain)
+                    .overlay(alignment: .topTrailing) { MapButton { mapOf = MapTarget(id: th.id) } }
                 }
             }
             .padding(.horizontal, 16).padding(.bottom, 6).padding(.top, 2)
@@ -271,6 +293,7 @@ struct MenuView: View {
                                    locked: !Store.shared.canPlay(rc.id))
                     }
                     .buttonStyle(.plain)
+                    .overlay(alignment: .topTrailing) { MapButton { mapOf = MapTarget(id: rc.id) } }
                 }
             }
             .padding(.horizontal, 16).padding(.bottom, 6).padding(.top, 2)

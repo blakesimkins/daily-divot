@@ -282,7 +282,7 @@ struct CourseTile: View {
             CourseArt(theme: theme)
                 .frame(width: 150, height: 96)
                 .overlay(alignment: .topLeading) { if playing { Chip(text: "Playing", fill: Ink.yellow).padding(8) } }
-                .overlay(alignment: .topTrailing) { if locked { LockChip().padding(8) } }
+                .overlay(alignment: .bottomLeading) { if locked { LockChip().padding(8).padding(.bottom, 3) } }
                 .overlay(alignment: .bottom) { Rectangle().fill(Ink.ink).frame(height: 3) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(name ?? theme.name).font(.system(size: 15, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.75).frame(height: 20)
@@ -483,6 +483,7 @@ struct CoursesView: View {
     private func tap(_ id: String) {
         if Store.shared.canPlay(id) { setupFor = id } else { wanted = id; showOffer = true }
     }
+    @State private var mapOf: MapTarget?
 
     var body: some View {
         ScrollView {
@@ -511,6 +512,7 @@ struct CoursesView: View {
                 ForEach(Themes.all, id: \.id) { th in
                     Button { tap(th.id) } label: { card(th, id: th.id, name: th.name, blurb: th.blurb) }
                         .buttonStyle(.plain)
+                        .overlay(alignment: .topTrailing) { MapButton(label: true) { mapOf = MapTarget(id: th.id) } }
                 }
                 Text("Real Utah courses").font(.system(size: 21, weight: .black, design: .rounded)).foregroundStyle(Ink.ink)
                     .padding(.horizontal, 4).padding(.top, 10)
@@ -523,6 +525,7 @@ struct CoursesView: View {
                              blurb: "\(rc.city) · par \(rc.par) · \(rc.realYards.formatted()) real yards")
                     }
                     .buttonStyle(.plain)
+                    .overlay(alignment: .topTrailing) { MapButton(label: true) { mapOf = MapTarget(id: rc.id) } }
                 }
                 Text(RealCourses.credit)
                     .font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
@@ -536,6 +539,10 @@ struct CoursesView: View {
             AllWorldsView { if let w = wanted { Task { try? await Task.sleep(for: .seconds(0.45)); setupFor = w } } }
         }
         .navigationDestination(item: $setupFor) { w in RoundSetupView(game: game, world: w, onPlay: onPlay) }
+        .sheet(item: $mapOf) { t in
+            HoleMapView(course: Game.makeCourse(t.id), title: MapTarget.title(t.id))
+                .presentationDetents([.large])
+        }
     }
 
     private func card(_ th: Theme, id: String, name: String, blurb: String) -> some View {
@@ -544,7 +551,7 @@ struct CoursesView: View {
             CourseArt(theme: th)
                 .frame(height: 120)
                 .overlay(alignment: .topLeading) { if game.worldID == id { Chip(text: "Playing", fill: Ink.yellow).padding(10) } }
-                .overlay(alignment: .topTrailing) { if !Store.shared.canPlay(id) { LockChip().padding(10) } }
+                .overlay(alignment: .bottomLeading) { if !Store.shared.canPlay(id) { LockChip().padding(10).padding(.bottom, 3) } }
                 .overlay(alignment: .bottom) { Rectangle().fill(Ink.ink).frame(height: 3) }
             HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -975,5 +982,40 @@ struct ConditionRow<T: Hashable>: View {
     static func label(_ v: T) -> String {
         if let b = v as? Bool { return b ? "On" : "Off" }
         return "\(v)".capitalized
+    }
+}
+
+/// Which course's hole maps to show: "daily" or a world / real course id.
+struct MapTarget: Identifiable {
+    let id: String
+
+    @MainActor static func title(_ id: String, today: Course? = nil) -> String {
+        if let rc = RealCourses.byID(id) { return rc.name }
+        if id == "daily" { return "Today · " + (today ?? Game.makeCourse("daily")).theme.name }
+        return Themes.byID(id)?.name ?? "Course"
+    }
+}
+
+/// A little round map button that sits on a course's picture and opens its hole maps.
+struct MapButton: View {
+    var label = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: "map.fill").font(.system(size: 14, weight: .black))
+                if label { Text("Holes").font(.system(size: 14, weight: .heavy, design: .rounded)) }
+            }
+            .foregroundStyle(Ink.ink)
+            .padding(.horizontal, label ? 12 : 0)
+            .frame(minWidth: 36, minHeight: 36)
+            .background(Capsule().fill(.white))
+            .overlay(Capsule().stroke(Ink.ink, lineWidth: 2.5))
+            .padding(8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("See the holes")
     }
 }
