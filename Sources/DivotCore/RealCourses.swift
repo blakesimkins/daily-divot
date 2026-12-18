@@ -237,6 +237,16 @@ extension HoleGenerator {
             }
             t += 5
         }
+        // And thickly in front of the tee, where the camera is closest (off the tee box and fairway).
+        var k = 0
+        while k < 220 && placed < 150 {
+            let t = 8 + r.next() * 85, p = H.along(t, (r.next() * 2 - 1) * 40)
+            if H.surface(p.x, p.z) == .rock && open(p.x, p.z) {
+                H.decor.append(Decor(kind: "lavarock", x: p.x, y: H.height(p.x, p.z), z: p.z, scale: 0.7 + r.next() * 0.9))
+                placed += 1
+            }
+            k += 1
+        }
         // Real tree tops from the canopy map, sized by their height (4 m is a small tree, 20 m a big one).
         if !canopy.isEmpty {
             for t in canopy where open(t.x, t.z) { tree(t.x, t.z, clamp(0.45 + (t.h - 4) * 0.06, 0.45, 1.5), real: true) }

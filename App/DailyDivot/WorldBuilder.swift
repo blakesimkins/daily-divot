@@ -549,8 +549,8 @@ enum WorldBuilder {
     static func realTerrain(_ H: Hole, pos: [SIMD3<Float>], grid: Grid, D: (x: Double, z: Double), Rt: (x: Double, z: Double)) -> ModelEntity? {
         let th = H.theme
         let U = grid.U, v0 = grid.v0, v1 = grid.v1, nu = grid.nu, nv = grid.nv, stride = nu + 1
-        // About 2.5 pixels a yard, within texture limits.
-        let ppy = min(2.5, 4096 / (v1 - v0), 2048 / (2 * U))
+        // About 3.5 pixels a yard, within texture limits.
+        let ppy = min(3.5, 4096 / (v1 - v0), 3072 / (2 * U))   // sharper ground near the camera; fits phone texture limits
         let W = Int((2 * U * ppy).rounded()), Hp = Int(((v1 - v0) * ppy).rounded())
         let space = CGColorSpaceCreateDeviceRGB()
         guard let ctx = CGContext(data: nil, width: W, height: Hp, bitsPerComponent: 8, bytesPerRow: W * 4, space: space,
@@ -903,7 +903,7 @@ enum WorldBuilder {
             }
         case "lavarock":
             // A low clump of broken black lava, a few tilted chunks.
-            for (x, z, w, h, d, yaw) in [(0.0, 0.0, 2.2, 0.9, 1.7, 0.3), (1.3, 0.6, 1.3, 0.6, 1.1, 1.1), (-1.1, -0.5, 1.4, 0.7, 1.0, 2.0)] {
+            for (x, z, w, h, d, yaw) in [(0.0, 0.0, 2.4, 1.3, 1.9, 0.3), (1.4, 0.7, 1.5, 1.0, 1.2, 1.1), (-1.2, -0.6, 1.6, 1.1, 1.2, 2.0), (0.3, -1.3, 1.1, 0.8, 0.9, 0.7)] {
                 let b = box(w, h, d, "#2a2428")
                 b.orientation = simd_quatf(angle: Float(yaw), axis: [0, 1, 0]) * simd_quatf(angle: 0.25, axis: [1, 0, 0.4])
                 g.addChild(at(b, x, h * 0.35, z))
