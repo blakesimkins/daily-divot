@@ -708,7 +708,7 @@ final class SceneRig {
             e.ball.position = f3(b.x, b.y - Ball.radius * (1 - Self.ballLook) + 0.06, b.z)
             // Small up close; grows a little with distance so it stays readable, but never covers the hole.
             let d = simd_distance(SIMD3<Double>(b.x, b.y, b.z), camPos)
-            let k = Float(min(2.5, max(1, d / 45)))
+            let k = Float(min(2.5, max(0.45, d / 45)))
             // Near the cup the name would hide the flag: show just the ball.
             let nearCup = hypot(b.x - g.hole.cup.x, b.z - g.hole.cup.z) < 6 && !r.flying
             e.label.isEnabled = !nearCup

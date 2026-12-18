@@ -168,6 +168,8 @@ final class Game {
     @ObservationIgnored private var watchQueue: [Int] = []
     @ObservationIgnored private var watchDelay = 0.0
     @ObservationIgnored private var rivalAcc = 0.0
+    /// After a friend holes out, a moment to read their score before the hole card comes up.
+    @ObservationIgnored private var rivalHold = 0.0
     @ObservationIgnored private var rivalLoad = 0
     /// Every shot of this hole, for the leaderboard's replay check. Kept here, not in the shared Leaderboard:
     /// SwiftUI can make spare Game objects at any time, and those must not wipe the shots of the real one.
@@ -473,7 +475,7 @@ final class Game {
     var camVelocity: Vec3 { watchingIndex.map { rivals[$0].play.ball.velocity } ?? ball.velocity }
     var camYaw: Double { watchingIndex.map { rivals[$0].yaw } ?? aimYaw }
     /// Friends' shots are being shown, or are about to be: your swing waits for them (a tap skips them).
-    var rivalsBusy: Bool { watchingIndex != nil || !watchQueue.isEmpty }
+    var rivalsBusy: Bool { watchingIndex != nil || !watchQueue.isEmpty || rivalHold > 0 }
 
     /// On a challenge hole, fetch the shots of friends who've played it already and line their balls up.
     private func loadRivals() {
@@ -482,6 +484,7 @@ final class Game {
         watching = nil
         watchingIndex = nil
         honors = nil
+        rivalHold = 0
         rivalLoad += 1
         #if DEBUG
         // Test builds: `-ghosts` puts two made-up friends on every practice hole, to try this without a server.
@@ -570,16 +573,21 @@ final class Game {
                 if r.holed || r.play.finished {
                     let n = r.play.strokes
                     showToast("\(r.shortName): \(n)", n == 1 ? "Hole in one!" : Game.scoreName(n - hole.par))
+                    if play.finished { rivalHold = 1.5 }
                 }
             }
             return
         }
-        guard !watchQueue.isEmpty, drag == nil, introT <= 0, !overview,
+        if rivalHold > 0 { rivalHold -= dt }
+        // Waits while you pull back a swing; a finger just resting (or left over from a tap) doesn't count.
+        guard !watchQueue.isEmpty, drag?.moved != true, introT <= 0, !overview,
               phase == .aiming || (phase == .holing && holedT <= 0) else { return }
         watchDelay -= dt
         guard watchDelay <= 0 else { return }
         let i = watchQueue.removeFirst()
         guard rivals[i].hit < rivals[i].shots.count else { return }
+        drag = nil
+        power = 0
         rivals[i].strike()
         rivalAcc = 0
         watchingIndex = i
@@ -615,6 +623,7 @@ final class Game {
         watchingIndex = nil
         watching = nil
         watchDelay = 0
+        rivalHold = 0
     }
 
     // MARK: input
