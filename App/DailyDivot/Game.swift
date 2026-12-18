@@ -167,7 +167,9 @@ final class Game {
     /// Who has the honors on this hole: "You" or a friend's name (challenges only).
     private(set) var honors: String?
     /// Friends' shots still to show, one entry (rival index) per shot.
-    @ObservationIgnored private var watchQueue: [Int] = []
+    @ObservationIgnored private var watchQueue: [Int] = [] { didSet { if rivalsQueued != !watchQueue.isEmpty { rivalsQueued = !watchQueue.isEmpty } } }
+    /// Friends' shots are waiting to be shown (observed, so the swing tip stays hidden till they've played).
+    private(set) var rivalsQueued = false
     @ObservationIgnored private var watchDelay = 0.0
     @ObservationIgnored private var rivalAcc = 0.0
     /// After a friend holes out, a moment to read their score before the hole card comes up.

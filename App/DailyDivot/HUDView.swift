@@ -73,7 +73,7 @@ struct HUDView: View {
                     .transition(.opacity)
             }
 
-            if game.showHint && game.phase == .aiming && !game.inIntro && game.watching == nil {
+            if game.showHint && game.phase == .aiming && !game.inIntro && game.watching == nil && !game.rivalsQueued {
                 Text("Put your finger anywhere and pull down to swing. Pull a little left or right to aim. Swipe sideways to turn. Let go to shoot.")
                     .font(.system(size: 15, weight: .heavy, design: .rounded))
                     .multilineTextAlignment(.center)
