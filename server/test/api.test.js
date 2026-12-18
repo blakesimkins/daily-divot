@@ -49,6 +49,13 @@ test('players, friends, verified holes and the leaderboard', async () => {
   assert.equal((await call('POST', '/v1/friends', { id: found[0].id }, blake.token)).status, 201);
   assert.equal((await call('DELETE', '/v1/friends/' + found[0].id, null, blake.token)).status, 200);
   assert.deepEqual((await call('GET', '/v1/me', null, blake.token)).body.friends.map(f => f.name), ['Sam']);
+  // Golfer faces: looks only, shown to friends and on the board. Renaming keeps the face.
+  assert.equal((await call('GET', '/v1/me', null, sam.token)).body.golfer, null);
+  assert.equal((await call('PATCH', '/v1/me', { golfer: 'Bad Id!' }, sam.token)).status, 400);
+  assert.equal((await call('PATCH', '/v1/me', { golfer: 'slick' }, sam.token)).body.golfer, 'slick');
+  const renamed = (await call('PATCH', '/v1/me', { name: 'Sam' }, sam.token)).body;
+  assert.deepEqual([renamed.name, renamed.golfer], ['Sam', 'slick']);
+  assert.deepEqual((await call('GET', '/v1/me', null, blake.token)).body.friends.map(f => [f.name, f.golfer]), [['Sam', 'slick']]);
 
   const date = rounds[0].date, r = rounds[0], r2 = rounds[1];
   // Holes must replay to the claimed score. A refused hole doesn't block the ones after it.
@@ -81,6 +88,7 @@ test('players, friends, verified holes and the leaderboard', async () => {
   const fr = (await call('GET', `/v1/leaderboard/${date}`, null, blake.token)).body;
   assert.equal(fr.total, 2);
   assert.deepEqual(fr.rows.map(x => x.name).sort(), ['Blake', 'Sam']);
+  assert.deepEqual(fr.rows.map(x => [x.name, x.golfer]).sort(), [['Blake', null], ['Sam', 'slick']]);
   assert.ok(fr.standing);
   const all = (await call('GET', `/v1/leaderboard/${date}?scope=all`, null, stranger.token)).body;
   assert.equal(all.total, 3);

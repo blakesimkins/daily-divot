@@ -52,6 +52,19 @@ final class Game {
     var clubStyle: ClubStyle = ClubStyle(rawValue: UserDefaults.standard.string(forKey: "dd.clubStyle") ?? "") ?? .classic {
         didSet { UserDefaults.standard.set(clubStyle.rawValue, forKey: "dd.clubStyle") }
     }
+    /// The player's golfer face (looks only), remembered between launches and shown to friends on the leaderboard.
+    var golfer: String = {
+        // Test builds: `-golfer ID` picks a golfer at launch (for screenshots).
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "-golfer"), i + 1 < args.count { UserDefaults.standard.set(args[i + 1], forKey: Golfer.defaultsKey) }
+        return Golfer.saved
+    }() {
+        didSet {
+            guard golfer != oldValue else { return }
+            UserDefaults.standard.set(golfer, forKey: Golfer.defaultsKey)
+            Task { await Leaderboard.shared.syncGolfer() }
+        }
+    }
     /// Holes, rounds, birdies and eagles so far, for unlocking club looks.
     private(set) var stats = PlayerStats.load()
     /// Practice conditions (wind, greens, rain), picked on the Courses screen. Never used on the

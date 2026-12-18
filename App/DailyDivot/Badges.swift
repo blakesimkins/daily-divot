@@ -240,6 +240,15 @@ struct NewBadgesRow: View {
                         Text("New badge: \(b.name)").font(.system(size: 17, weight: .black, design: .rounded))
                         Text(b.how).font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(Ink.muted)
                     }
+                    if let g = b.golfer {
+                        Spacer(minLength: 4)
+                        VStack(spacing: 0) {
+                            GolferFace(id: g.id, size: 40)
+                            Text("New golfer").font(.system(size: 10, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted)
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Unlocks the golfer \(g.name)")
+                    }
                 }
             }
         }

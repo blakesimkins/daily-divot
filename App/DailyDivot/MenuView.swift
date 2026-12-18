@@ -9,6 +9,8 @@ struct MenuView: View {
     @State private var showSettings = false
     @State private var showBoard = false
     @State private var showChallenges = false
+    /// Test builds: `-bag` opens the bag at launch (for screenshots).
+    @State private var showBag = ProcessInfo.processInfo.arguments.contains("-bag")
     @State private var today = Game.makeCourse("daily")
     /// A locked world that was tapped: shows the All Worlds offer, then its round setup once bought.
     @State private var wanted: String?
@@ -47,6 +49,7 @@ struct MenuView: View {
                     NavigationLink { BagView(game: game) } label: { bagCard }
                         .buttonStyle(.plain)
                         .padding(.horizontal, 16)
+                        .navigationDestination(isPresented: $showBag) { BagView(game: game) }
 
                     SectionHead(title: "Courses") { CoursesView(game: game, onPlay: { dismiss() }) }
                     coursesStrip
@@ -243,8 +246,10 @@ struct MenuView: View {
     private var bagCard: some View {
         HStack(spacing: 14) {
             BagArt(clubStyle: game.clubStyle, ball: game.ballDesign).frame(width: 74, height: 104)
+                .overlay(alignment: .bottomTrailing) { GolferFace(id: game.golfer, size: 44).offset(x: 12, y: 6) }
             VStack(alignment: .leading, spacing: 6) {
-                Text("\(game.clubStyle.name) clubs").font(.system(size: 18, weight: .black, design: .rounded))
+                Text((Golfer.find(game.golfer)?.name ?? "Your golfer") + " · \(game.clubStyle.name) clubs").font(.system(size: 18, weight: .black, design: .rounded))
+                    .lineLimit(2).minimumScaleFactor(0.8)
                 Text((game.usingCustom ? "Your own ball" : "\(game.ballStyle.name) ball") + lockedText)
                     .font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
                     .fixedSize(horizontal: false, vertical: true)

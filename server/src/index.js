@@ -58,12 +58,20 @@ async function route(req, env, ctx) {
   const me = await auth(req, db);
   if (p[1] === 'me' && p.length === 2) {
     if (m === 'PATCH') {
+      // Either or both: {name} renames, {golfer} picks the face shown next to my name (looks only).
       const body = await readJson(req);
-      me.name = cleanName(body.name);
-      await db.prepare('UPDATE players SET name = ? WHERE id = ?').bind(me.name, me.id).run();
+      if (body.name !== undefined || body.golfer === undefined) {
+        me.name = cleanName(body.name);
+        await db.prepare('UPDATE players SET name = ? WHERE id = ?').bind(me.name, me.id).run();
+      }
+      if (body.golfer !== undefined) {
+        me.golfer = cleanGolfer(body.golfer);
+        await db.prepare('INSERT INTO looks (player, golfer) VALUES (?, ?) ON CONFLICT (player) DO UPDATE SET golfer = excluded.golfer')
+          .bind(me.id, me.golfer).run();
+      }
     } else if (m !== 'GET') fail(405, 'method not allowed');
     const friends = await friendList(db, me.id);
-    return json({ id: me.id, name: me.name, code: me.code, friends });
+    return json({ id: me.id, name: me.name, code: me.code, golfer: me.golfer ?? null, friends });
   }
 
   // The phone's push token: POST /v1/devices {token, sandbox, tz}; DELETE /v1/devices/:token turns alerts off.
@@ -193,6 +201,14 @@ function cleanName(raw) {
   return name;
 }
 
+/** A golfer id from the app's cast, e.g. "moe". Not checked against the cast so new faces need no server change. */
+function cleanGolfer(raw) {
+  if (raw === null || raw === '') return null;
+  const g = String(raw);
+  if (!/^[a-z0-9-]{1,24}$/.test(g)) fail(400, 'bad golfer');
+  return g;
+}
+
 function randomString(n, chars) {
   const bytes = crypto.getRandomValues(new Uint8Array(n));
   return Array.from(bytes, b => chars[b % chars.length]).join('');
@@ -223,13 +239,13 @@ async function auth(req, db) {
   const h = req.headers.get('Authorization') || '';
   const token = h.startsWith('Bearer ') ? h.slice(7).trim() : '';
   if (!token) fail(401, 'missing token');
-  const me = await db.prepare('SELECT id, name, code FROM players WHERE token_hash = ?').bind(await sha256(token)).first();
+  const me = await db.prepare('SELECT p.id, p.name, p.code, l.golfer FROM players p LEFT JOIN looks l ON l.player = p.id WHERE p.token_hash = ?').bind(await sha256(token)).first();
   if (!me) fail(401, 'unknown token');
   return me;
 }
 
 async function friendList(db, id) {
-  const { results } = await db.prepare('SELECT p.id, p.name FROM friends f JOIN players p ON p.id = f.b WHERE f.a = ? ORDER BY p.name').bind(id).all();
+  const { results } = await db.prepare('SELECT p.id, p.name, l.golfer FROM friends f JOIN players p ON p.id = f.b LEFT JOIN looks l ON l.player = p.id WHERE f.a = ? ORDER BY p.name').bind(id).all();
   return results;
 }
 
@@ -297,20 +313,20 @@ function rank(rows) {
 async function leaderboard(db, me, date, scope) {
   const pars = dailyCourse(date).pars;
   const friendIds = new Set((await db.prepare('SELECT b FROM friends WHERE a = ?').bind(me.id).all()).results.map(r => r.b));
-  const shape = r => ({ id: r.player, name: r.name, thru: r.thru, strokes: r.strokes, toPar: r.to_par, done: r.thru === 9, me: r.player === me.id, friend: friendIds.has(r.player), updated: r.updated });
+  const shape = r => ({ id: r.player, name: r.name, golfer: r.golfer ?? null, thru: r.thru, strokes: r.strokes, toPar: r.to_par, done: r.thru === 9, me: r.player === me.id, friend: friendIds.has(r.player), updated: r.updated });
 
   let rows, total;
   if (scope === 'friends') {
     const ids = [me.id, ...friendIds];
-    const q = `SELECT r.*, p.name FROM rounds r JOIN players p ON p.id = r.player WHERE r.date = ? AND r.player IN (${ids.map(() => '?').join(',')})`;
+    const q = `SELECT r.*, p.name, l.golfer FROM rounds r JOIN players p ON p.id = r.player LEFT JOIN looks l ON l.player = r.player WHERE r.date = ? AND r.player IN (${ids.map(() => '?').join(',')})`;
     rows = rank((await db.prepare(q).bind(date, ...ids).all()).results.map(shape).sort(byScore));
     total = rows.length;
   } else {
-    const top = (await db.prepare('SELECT r.*, p.name FROM rounds r JOIN players p ON p.id = r.player WHERE r.date = ? ORDER BY r.to_par, r.thru DESC, r.updated LIMIT 100').bind(date).all()).results.map(shape);
+    const top = (await db.prepare('SELECT r.*, p.name, l.golfer FROM rounds r JOIN players p ON p.id = r.player LEFT JOIN looks l ON l.player = r.player WHERE r.date = ? ORDER BY r.to_par, r.thru DESC, r.updated LIMIT 100').bind(date).all()).results.map(shape);
     rows = rank(top);
     total = (await db.prepare('SELECT COUNT(*) AS n FROM rounds WHERE date = ?').bind(date).first()).n;
     if (!rows.some(r => r.me)) {
-      const mine = await db.prepare('SELECT r.*, p.name FROM rounds r JOIN players p ON p.id = r.player WHERE r.date = ? AND r.player = ?').bind(date, me.id).first();
+      const mine = await db.prepare('SELECT r.*, p.name, l.golfer FROM rounds r JOIN players p ON p.id = r.player LEFT JOIN looks l ON l.player = r.player WHERE r.date = ? AND r.player = ?').bind(date, me.id).first();
       if (mine) {
         const better = (await db.prepare('SELECT COUNT(*) AS n FROM rounds WHERE date = ? AND (to_par < ? OR (to_par = ? AND thru > ?))')
           .bind(date, mine.to_par, mine.to_par, mine.thru).first()).n;
@@ -398,7 +414,7 @@ async function myChallenges(db, me) {
 async function standings(db, c) {
   const seats = await seatsOf(db, c);
   const ids = seats.map(s => s.player);
-  const { results: people } = await db.prepare(`SELECT id, name FROM players WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all();
+  const { results: people } = await db.prepare(`SELECT p.id, p.name, l.golfer FROM players p LEFT JOIN looks l ON l.player = p.id WHERE p.id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all();
   const { results: holes } = await db.prepare('SELECT player, hole, strokes FROM challenge_holes WHERE challenge = ?').bind(c.id).all();
   const pars = challengeCourse(c.id, c.world, c.date).pars;
   const players = seats.map(s => {
@@ -407,8 +423,9 @@ async function standings(db, c) {
     for (const h of mine) cards[h.hole - 1] = h.strokes;
     const strokes = mine.reduce((a, h) => a + h.strokes, 0);
     const toPar = strokes - mine.reduce((a, h) => a + pars[h.hole - 1], 0);
-    const name = people.find(p => p.id === s.player)?.name ?? 'Someone';
-    return { id: s.player, name, host: s.seat === 0, declined: !!s.declined, thru: mine.length, strokes, toPar, cards, place: null };
+    const who = people.find(p => p.id === s.player);
+    const name = who?.name ?? 'Someone';
+    return { id: s.player, name, golfer: who?.golfer ?? null, host: s.seat === 0, declined: !!s.declined, thru: mine.length, strokes, toPar, cards, place: null };
   });
   const active = players.filter(p => !p.declined);
   const off = !!c.declined || active.length < 2;

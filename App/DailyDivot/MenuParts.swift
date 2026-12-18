@@ -378,6 +378,26 @@ struct BagView: View {
                 .clay(Color(hex: "#ffe1dc"))
                 .padding(.horizontal, 16).padding(.top, 8)
 
+                head("Golfer", "Looks only")
+                let me = Golfer.find(game.golfer)
+                HStack(spacing: 14) {
+                    GolferFace(id: game.golfer, size: 76)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(me?.name ?? "Pick a golfer").font(.system(size: 22, weight: .black, design: .rounded))
+                        Text(me?.bio ?? "").font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text("Shows next to your name for friends. Every golfer swings the same.")
+                            .font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(Ink.ink)
+                .padding(14)
+                .clay()
+                .padding(.horizontal, 16)
+                GolferShelves(game: game)
+
                 let openClubs = ClubStyle.allCases.filter { $0.unlocked(game.stats) }.count
                 head("Clubs", "\(openClubs) of \(ClubStyle.allCases.count)")
                 ScrollView(.horizontal, showsIndicators: false) {
