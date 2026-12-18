@@ -474,7 +474,7 @@ enum WorldBuilder {
     }
 
     /// Colours for the ground seen in aerial photos, softened to sit under the mapped outlines.
-    static func coverColor(_ k: RealCover.Kind, _ th: Theme) -> String {
+    nonisolated static func coverColor(_ k: RealCover.Kind, _ th: Theme) -> String {
         let red = th.id == "redrock"
         switch k {
         case .none: return red ? SurfaceColor.of(th.oob, in: th) : "#3f9450"
@@ -489,7 +489,7 @@ enum WorldBuilder {
     }
 
     /// The aerial-photo cover as a small picture, one pixel a cell, far end (largest z) in the first row.
-    static func coverImage(_ cv: RealCover, _ th: Theme) -> CGImage? {
+    nonisolated static func coverImage(_ cv: RealCover, _ th: Theme) -> CGImage? {
         var lut: [RealCover.Kind: (UInt8, UInt8, UInt8)] = [:]
         for k in [RealCover.Kind.none, .grass, .dryGrass, .trees, .desert, .redDirt, .rock, .houses] {
             var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
