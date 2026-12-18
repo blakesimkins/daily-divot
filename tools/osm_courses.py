@@ -719,11 +719,14 @@ def build():
                 q = simplify_ring(q, 0.7)
                 if len(q) < 3 or abs(sum(q[i-1][0]*q[i][1]-q[i][0]*q[i-1][1] for i in range(len(q)))) < 4: return None
                 return " ".join(f"{n(x)},{n(z)}" for x, z in q)
+            # Only this hole's own tee box: the one the tee is on, else the nearest.
+            tees = [pts for kk, pts in shapes if kk == "t"]
+            my_tee = min(tees, key=lambda q: 0 if inside(tee, q) else edge_dist(tee, q)) if tees else None
             for k in KINDS:
                 for (kk, pts), hs in zip(shapes, holes_in):
                     if kk != k: continue
                     # Only this hole's own tee box: the others' rows of tee boxes look like stepping stones.
-                    if k == "t" and not (inside(tee, pts) or edge_dist(tee, pts) < 8): continue
+                    if k == "t" and (pts is not my_tee or not (inside(tee, pts) or edge_dist(tee, pts) < 8)): continue
                     q = ring(pts)
                     if not q: continue
                     if k == "t" and area([T(p) for p in pts]) > 80:

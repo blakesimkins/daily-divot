@@ -914,6 +914,10 @@ struct RoundSetupView: View {
                 }
                 .clay()
 
+                if let rc = real, rc.hasEighteen {
+                    ConditionRow(title: "Holes", options: RealNine.allCases, current: nine ?? rc.nine,
+                                 note: Self.note(rc.playing(nine ?? rc.nine))) { nine = $0 }
+                }
                 HStack(alignment: .firstTextBaseline) {
                     Text("Conditions").font(.system(size: 21, weight: .black, design: .rounded))
                     Spacer()
@@ -931,10 +935,6 @@ struct RoundSetupView: View {
                 ConditionRow(title: "Rain", options: [false, true], current: c.rain,
                              note: c.rain ? "Wet ground: the ball bounces and rolls a lot less." : "Dry ground.") { game.practiceConditions.rain = $0 }
 
-                if let rc = real, rc.hasEighteen {
-                    ConditionRow(title: "Holes", options: RealNine.allCases, current: nine ?? rc.nine,
-                                 note: Self.note(rc.playing(nine ?? rc.nine))) { nine = $0 }
-                }
 
             }
             .padding(16).padding(.bottom, 12)

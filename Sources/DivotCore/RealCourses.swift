@@ -312,7 +312,8 @@ extension HoleGenerator {
         }
         // Real tree tops from the canopy map, sized by their height (4 m is a small tree, 20 m a big one).
         if !canopy.isEmpty {
-            for t in canopy where open(t.x, t.z) { tree(t.x, t.z, clamp(0.45 + (t.h - 4) * 0.06, 0.45, 1.5), real: true) }
+            // Not right on the line of play near the tee, where a real tree would only hide the shot.
+            for t in canopy where open(t.x, t.z) && !(hyp(t.x, t.z) < 90 && H.closestPath(t.x, t.z).distance < 6) { tree(t.x, t.z, clamp(0.45 + (t.h - 4) * 0.06, 0.45, 1.5), real: true) }
             return
         }
         for p in mapped where open(p.x, p.z) { tree(p.x, p.z, 0.8 + r.next() * 0.6) }
