@@ -181,6 +181,78 @@ final class Game {
     /// The ball is in the air on a shot that can still take a swipe (for the spin hint).
     var canSwipe: Bool { phase == .flying && hole.spinRules && lastSwing != .putter && !swipedThisShot && play.ball.airborne && !play.ball.landed }
 
+    // MARK: first-time practice hole
+
+    static let tutorialID = "tutorial"
+    /// The coached practice hole from onboarding. Never saved, never on the leaderboard, no stats or badges.
+    var tutorial: Bool { worldID == Game.tutorialID }
+    /// Coach tips already done on the practice hole.
+    private(set) var coachDone: Set<CoachStep> = []
+
+    /// The coach's tip for this moment, if any. Each one shows only when it comes up.
+    var coachTip: CoachStep? {
+        guard tutorial, !inIntro, !overview else { return nil }
+        switch phase {
+        case .flying:
+            return canSwipe && !coachDone.contains(.spin) && spinTipShots <= 2 ? .spin : nil
+        case .aiming:
+            guard pickUpT <= 0 else { return nil }
+            if !coachDone.contains(.aim) { return .aim }
+            if choice == .putter { return coachDone.contains(.putt) ? nil : .putt }
+            return coachDone.contains(.club) ? nil : .club
+        default:
+            return nil
+        }
+    }
+
+    /// Same practice hole every time: a calm par 4 on Pinecrest Links (driver, iron, putt).
+    /// Pinecrest always has a pond or two, so pick the par 4 whose water sits furthest from the
+    /// fairway and green: a first-timer shouldn't splash on their first swing.
+    private static let tutorialPick: (Course, Int) = {
+        let theme = Themes.byID("links")
+        var best: (Course, Int)?
+        var bestGap = -Double.infinity
+        for n in 0..<6 {
+            let c = Course(date: "2026-12-14", seed: divotHash("dimple:practice:\(n)"), theme: theme)
+            for i in c.pars.indices where c.pars[i] == 4 {
+                let h = c.hole(i)
+                // Clear ground between each pond's edge and the line of play (fairway or green).
+                var gap = Double.infinity
+                for p in h.ponds {
+                    for q in h.path { gap = min(gap, hypot(p.x - q.x, p.z - q.z) - p.r - h.fairwayHalfWidth) }
+                    gap = min(gap, hypot(p.x - h.cup.x, p.z - h.cup.z) - p.r - h.greenRadius)
+                }
+                if gap > bestGap { bestGap = gap; best = (c, i) }
+            }
+        }
+        return best ?? (Course(date: "2026-12-14", seed: divotHash("dimple:practice"), theme: theme), 0)
+    }()
+    private static func tutorialCourse() -> (Course, Int) { tutorialPick }
+    /// Shots so far that showed the spin tip. It stops after two, swiped or not.
+    @ObservationIgnored private var spinTipShots = 0
+
+    /// Start (or restart) the practice hole. Today's round is left exactly as it was.
+    func startTutorial() {
+        challenge = nil
+        worldID = Game.tutorialID
+        let (c, i) = Game.tutorialCourse()
+        course = c
+        coachDone = []
+        spinTipShots = 0
+        cards = []
+        holeIndex = i
+        startHole()
+    }
+
+    /// Practice hole done (or skipped): on to today's course.
+    func endTutorial() {
+        Onboarding.shared.finished()
+        // The old one-line first-shot hints aren't needed after the coach.
+        showHint = false
+        UserDefaults.standard.set(true, forKey: "dd.hinted")
+        playWorld("daily")
+    }
+
     private struct Drag {
         var start: CGPoint
         var current: CGPoint
@@ -211,6 +283,9 @@ final class Game {
         course = c
         play = HolePlay(hole: c.hole(0))
         if w == "daily", !autoplay { restoreDaily() } else { startHole() }
+        // Closed during the practice hole (or a test launch with -practice): straight back to it,
+        // so today's first hole doesn't flash up first.
+        if Onboarding.resumesPractice { startTutorial() }
     }
 
     // MARK: today's round: played once, kept across app restarts
@@ -312,6 +387,7 @@ final class Game {
     /// Back to today's round where it was left.
     func resumeDaily() {
         if worldID == "daily" { return }
+        if tutorial { Onboarding.shared.finished() }
         challenge = nil
         worldID = "daily"
         if !autoplay { UserDefaults.standard.set("daily", forKey: "dd.world") }
@@ -332,7 +408,7 @@ final class Game {
         // Conditions are fixed for the whole round: picked when hole 1 starts, so changing them
         // mid-round can't turn an easy round into a "normal" one.
         if holeIndex == 0 || cards.isEmpty { roundConditions = practiceConditions }
-        h.apply(worldID == "daily" || worldID == "challenge" ? .standard : roundConditions)
+        h.apply(worldID == "daily" || worldID == "challenge" ? .standard : tutorial ? Conditions(wind: .calm) : roundConditions)
         // Spin and the softer roll-out are on in practice at once; online courses follow the course date.
         if worldID != "daily" && worldID != "challenge" { h.useSpinRules() }
         play = HolePlay(hole: h)
@@ -356,6 +432,7 @@ final class Game {
         // Real courses also give the real hole's length.
         let len = Int(hole.length.rounded())
         let yards = course.real.map { "\(len) yds (\($0.holes[holeIndex].realYards) real)" } ?? "\(len) yards"
+        if tutorial { showToast("Practice hole", "Par \(hole.par) · just for fun, it doesn't count"); return }
         showToast("Hole \(holeIndex + 1)", "Par \(hole.par) · " + yards + windText)
     }
 
@@ -381,6 +458,7 @@ final class Game {
 
     /// Switch world (or back to today's) and start a fresh round there.
     func playWorld(_ world: String) {
+        if tutorial && world != Game.tutorialID { Onboarding.shared.finished() }
         challenge = nil
         worldID = world
         if !autoplay { UserDefaults.standard.set(world, forKey: "dd.world") }
@@ -390,6 +468,7 @@ final class Game {
 
     /// Play (or carry on with) a friend challenge.
     func playChallenge(_ c: Challenge) {
+        if tutorial { Onboarding.shared.finished() }
         challenge = c
         worldID = "challenge"
         course = c.course
@@ -415,6 +494,7 @@ final class Game {
         if challenge != nil { if phase != .finished { restoreChallenge() }; return }
         // Today's course can't be started over: go back to where the round is instead.
         if dailyLocked { if phase != .finished { restoreDaily() }; return }
+        if tutorial { startTutorial(); return }
         holeIndex = 0
         cards = []
         saveDaily()
@@ -422,6 +502,12 @@ final class Game {
     }
 
     private func finishHole(_ n: Int) {
+        if tutorial {
+            // Nothing saved, nothing counted: just the "you're ready" card.
+            cards.append(n)
+            phase = .holeCard
+            return
+        }
         cards.append(n)
         saveDaily(holeDone: true)
         if !autoplay {
@@ -471,6 +557,7 @@ final class Game {
 
     func selectClub(_ c: ClubChoice) {
         guard phase == .aiming else { return }
+        if tutorial && coachDone.contains(.aim) && c != .putter { coachDone.insert(.club) }
         choice = c
     }
 
@@ -542,6 +629,7 @@ final class Game {
         Haptics.spin(full: k >= 1)
         pop(dir > 0 ? (k >= 1 ? "BACKSPIN!" : "Backspin") : (k >= 1 ? "TOPSPIN!" : "Topspin"), dir > 0 ? "#3a86ff" : "#ff7a00")
         if showSpinHint { showSpinHint = false; UserDefaults.standard.set(true, forKey: "dd.spinHinted") }
+        if tutorial { coachDone.insert(.spin) }
     }
 
     private func dismissHint() {
@@ -601,6 +689,11 @@ final class Game {
 
     private func shoot(_ p: Double) {
         guard !play.finished else { return }
+        if tutorial {
+            if let tip = coachTip { coachDone.insert(tip) }
+            coachDone.insert(.aim)
+            if club != .putter && hole.spinRules { spinTipShots += 1 }
+        }
         lastSwing = club
         shotStart = play.ball.position
         play.strike(club: club, power: p, yaw: aimYaw)
@@ -630,7 +723,8 @@ final class Game {
 
     /// Advance the game by one rendered frame.
     func tick(_ rawDt: Double) {
-        let dt = min(0.05, rawDt)
+        // Practice hole: the flight slows right down while the coach explains spin.
+        let dt = min(0.05, rawDt) * (coachTip == .spin ? 0.35 : 1)
         time += dt
         if toast != nil {
             toastT -= dt
@@ -749,7 +843,7 @@ final class Game {
                 if Double(Shots.estimate(hole, ball, club: club, power: m).yards) < want { lo = m } else { hi = m }
             }
             shoot(min(1, hi))
-        case .holeCard:
+        case .holeCard where !tutorial:
             autoT += dt
             if autoT > 2.5 { autoT = 0; nextHole() }
         case .finished:
@@ -831,7 +925,7 @@ final class Game {
     /// Counts a badge (not in autoplay). The first time, it's shown on the hole card.
     /// `again: false` for milestone badges that shouldn't add to their count every time.
     private func earn(_ b: Badge, again: Bool = true) {
-        guard !autoplay else { return }
+        guard !autoplay, !tutorial else { return }
         if !again && badges.has(b) { return }
         if badges.earn(b, on: CourseDate.today()), !newBadges.contains(b) { newBadges.append(b) }
     }

@@ -700,7 +700,7 @@ struct SettingsView: View {
                                 LabeledContent("Nickname", value: me.name)
                             }
                         } else {
-                            Text("You'll pick a nickname when you first join today's leaderboard.")
+                            Text("No nickname yet. You'll pick one when you open the leaderboard.")
                                 .font(.system(size: 14, weight: .medium, design: .rounded)).foregroundStyle(.secondary)
                         }
                     } header: {
@@ -751,8 +751,17 @@ struct SettingsView: View {
                             .font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(.secondary)
                     }
                 }
+                Section {
+                    Button("Replay the intro") {
+                        Onboarding.shared.replay()
+                        dismiss()
+                        onRestart()
+                    }
+                } footer: {
+                    Text("Your name, your golfer and the practice hole with tips. Today's round stays just as it is.")
+                }
                 // Today's course is one go a day, so only practice worlds can be restarted.
-                if game.worldID != "daily" {
+                if game.worldID != "daily" && !game.tutorial {
                     Section {
                         Button(role: .destructive) {
                             game.newRound()
