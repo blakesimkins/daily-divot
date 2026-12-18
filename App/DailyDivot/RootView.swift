@@ -58,7 +58,9 @@ struct RootView: View {
                         }
                 }
             }
-            .onAppear { game.screenSize = geo.size }
+            .onAppear { game.screenSize = geo.size; game.onHold = splash || showMenu }
+            .onChange(of: splash) { _, v in game.onHold = v || showMenu }
+            .onChange(of: showMenu) { _, v in game.onHold = v || splash }
             .onChange(of: scenePhase) { _, p in if p == .active { game.checkNewDay() } }
             .onChange(of: geo.size) { _, s in game.screenSize = s }
             // A challenge alert was tapped: the menu opens and goes to Challenges.

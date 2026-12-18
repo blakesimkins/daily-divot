@@ -157,6 +157,8 @@ final class Game {
     private(set) var holeCounts = false
     /// The friend challenge being played (worldID is then "challenge").
     private(set) var challenge: Challenge?
+    /// Set while the launch picture or the menu covers the course.
+    @ObservationIgnored var onHold = false
     /// Friends' balls on this challenge hole (those who played it before you), replayed between your shots.
     @ObservationIgnored private(set) var rivals: [Rival] = []
     /// The friend whose shot is flying right now (the camera follows it), for the HUD's banner.
@@ -791,6 +793,8 @@ final class Game {
 
     /// Advance the game by one rendered frame.
     func tick(_ rawDt: Double) {
+        // Nothing moves behind the launch picture or the menu, so the hole intro and friends' shots aren't missed.
+        if onHold { return }
         let dt = min(0.05, rawDt)
         time += dt
         if toast != nil {
