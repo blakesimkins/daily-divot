@@ -170,7 +170,12 @@ struct MenuView: View {
                 .overlay(alignment: .bottom) { Rectangle().fill(Ink.ink).frame(height: 3) }
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(theme.name).font(.system(size: 24, weight: .black, design: .rounded)).foregroundStyle(Ink.ink)
+                    HStack(spacing: 10) {
+                        Text(theme.name).font(.system(size: 24, weight: .black, design: .rounded)).foregroundStyle(Ink.ink)
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                        let level = Themes.difficulty(theme.id)
+                        Chip(text: level, fill: Color(hex: level == "Easy" ? "#7ee08a" : level == "Hard" ? "#ff9a52" : "#ffd23f"))
+                    }
                     Group {
                         if done != nil {
                             Text("9 holes · par \(today.totalPar) · new course tomorrow")

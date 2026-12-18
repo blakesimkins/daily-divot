@@ -145,9 +145,39 @@ public enum Themes {
 
     public static func byID(_ id: String) -> Theme? { all.first { $0.id == id } ?? realCourseLooks.first { $0.id == id } }
 
-    /// The world for a given day: the eight worlds rotate daily.
+    /// First course day of the weekly plan: 2026-12-28 (day 28), a Monday. Before it the eight worlds
+    /// took turns in a fixed 8-day loop, and those days keep their courses. Same constant as core.js `WEEK_DAY`.
+    public static let weeklyFromDay = 28
+
+    /// How hard a world usually plays, shown next to today's course. From bot rounds (Dec 2026, after the
+    /// bunker fix in Shots.inBunker): Living Room and Moon Base about 7 under par, Rooftops about 5 over,
+    /// the rest between 4 under and even.
+    public static func difficulty(_ id: String) -> String {
+        switch id {
+        case "house", "moon": return "Easy"
+        case "city": return "Hard"
+        default: return "Medium"
+        }
+    }
+
+    /// The world for a given day. From `weeklyFromDay` each weekday has its own world:
+    /// Mon Pinecrest Links, Tue Living Room / Kitchen Counter (alternate weeks), Wed Moon Base / Glacier Pass
+    /// (alternate weeks), Thu Downtown Rooftops, Fri Pirate Cove, Sat Pinecrest Links (a real course once the
+    /// leaderboard server can replay them), Sun Lava Lands. Before that, the old 8-day loop.
     public static func forDate(_ date: String) -> Theme {
+        let day = CourseDate.dayNumber(date)
+        if day >= weeklyFromDay {
+            let k = day - weeklyFromDay, odd = (k / 7) % 2 == 1
+            switch k % 7 {
+            case 1: return byID(odd ? "kitchen" : "house")!
+            case 2: return byID(odd ? "glacier" : "moon")!
+            case 3: return byID("city")!
+            case 4: return byID("cove")!
+            case 6: return byID("lava")!
+            default: return byID("links")!
+            }
+        }
         let n = all.count
-        return all[((CourseDate.dayNumber(date) % n) + n) % n]
+        return all[((day % n) + n) % n]
     }
 }

@@ -20,8 +20,8 @@ const out={hashes:{},rng:[],days:{},courses:[]};
 for(const s of['divot3:2026-12-14','divot3:2027-01-01','abc',''])out.hashes[s]=hash(s);
 {const r=rng(12345);for(let i=0;i<8;i++)out.rng.push(r());}
 {const r=rng(-123456789);for(let i=0;i<4;i++)out.rng.push(r());}
-for(const d of['2026-12-01','2026-12-14','2027-03-09','2025-06-30'])out.days[d]={n:dayNum(d),theme:themeFor(d).id};
-const dates=['2026-12-14','2026-12-15','2026-12-16','2026-12-17','2026-12-18','2026-12-19','2026-12-20','2026-12-21','2026-12-22','2026-12-23'];
+for(const d of['2026-12-01','2026-12-14','2027-03-09','2025-06-30','2026-12-27','2026-12-28','2026-12-29','2026-12-30','2027-01-02','2027-01-03','2027-01-05','2027-01-06'])out.days[d]={n:dayNum(d),theme:themeFor(d).id};
+const dates=['2026-12-14','2026-12-15','2026-12-16','2026-12-17','2026-12-18','2026-12-19','2026-12-20','2026-12-21','2026-12-22','2026-12-23','2026-12-29','2027-01-03'];
 for(const date of dates){const co=makeCourse(date,hash('divot3:'+date));const holes=[];
  for(let i=0;i<9;i++){const H=holeOf(co,i);const samples=[];
   for(let k=0;k<24;k++){const ang=k*1.7;const x=r6(Math.sin(ang)*(k%5)*7+H.path[0][0]+(H.cup.x)*(k/23)),z=r6(Math.cos(ang)*(k%5)*7+(H.cup.z)*(k/23));

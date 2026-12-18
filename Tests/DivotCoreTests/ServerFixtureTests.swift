@@ -10,7 +10,7 @@ final class ServerFixtureTests: XCTestCase {
     static let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/rounds.json")
 
     func makeRounds() -> [Round] {
-        let dates = ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23"]
+        let dates = ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-29", "2027-01-03"]
         return dates.enumerated().map { k, date in
             let course = Course(date: date)
             let (scores, shots) = RoundTests.playRound(course, seed: UInt32(500 + k))
@@ -25,7 +25,7 @@ final class ServerFixtureTests: XCTestCase {
             try enc.encode(makeRounds()).write(to: Self.url)
         }
         let rounds = try JSONDecoder().decode([Round].self, from: Data(contentsOf: Self.url))
-        XCTAssertEqual(rounds.count, 10)
+        XCTAssertEqual(rounds.count, 12)
         for r in rounds {
             let course = Course(date: r.date)
             for i in 0..<9 {

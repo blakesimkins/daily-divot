@@ -41,7 +41,11 @@ const THEMES=[
   sky:['#4fcbff','#d2f4ff'],far:'#5aa36a',flag:'#111111',band:'#1fa3c6',props:'cove',feat:{bands:['water',1,2,[8,16]],bunkers:[1,3]}}
 ];
 const PARS=[4,3,5,4,4,3,4,5,4];
-const themeFor=date=>THEMES[((dayNum(date)%THEMES.length)+THEMES.length)%THEMES.length];
+// From course day WEEK_DAY (2026-12-28, a Monday) each weekday has its own world (same as DivotCore Themes.forDate):
+// Mon links, Tue house/kitchen and Wed moon/glacier on alternate weeks, Thu city, Fri cove, Sat links, Sun lava.
+const WEEK_DAY=28;
+function weekTheme(n){const k=n-WEEK_DAY,odd=Math.floor(k/7)%2===1;const id=['links',odd?'kitchen':'house',odd?'glacier':'moon','city','cove','links','lava'][k%7];return THEMES.find(t=>t.id===id)}
+const themeFor=date=>{const n=dayNum(date);return n>=WEEK_DAY?weekTheme(n):THEMES[((n%THEMES.length)+THEMES.length)%THEMES.length]};
 
 /* ---------- course generation ---------- */
 function closestPath(path,x,z){let best={d:1e9,t:0,tx:0,tz:1},acc=0;
