@@ -28,6 +28,22 @@ class HttpError extends Error {
 }
 const fail = (status, message) => { throw new HttpError(status, message); };
 
+/** Oldest TestFlight build that may post scores (wrangler var MIN_BUILD, e.g. 202612200900; 0 = any). */
+const minBuild = env => Number(env.MIN_BUILD) || 0;
+/**
+ * Refuses a score from an app older than MIN_BUILD. Apps send their build number in X-Dimple-Build;
+ * builds from before this check send none, so they count as too old once MIN_BUILD is set. Builds run
+ * from Xcode (build "1") are never too old. Raise MIN_BUILD whenever a course or physics change means an
+ * older app would play a different course than the server replays.
+ */
+function tooOld(req, env) {
+  const min = minBuild(env);
+  if (!min) return;
+  const b = Number(req.headers.get('X-Dimple-Build')) || 0;
+  if (b > 0 && b < 1e9) return;
+  if (b < min) fail(426, 'Update Dimple in TestFlight to post scores');
+}
+
 async function route(req, env, ctx) {
   const url = new URL(req.url);
   const p = url.pathname.split('/').filter(Boolean);
@@ -54,6 +70,9 @@ async function route(req, env, ctx) {
     const body = await readJson(req);
     return json(await createPlayer(db, cleanName(body.name)), 201);
   }
+
+  // Which builds may still post scores: GET /v1/app {minBuild}. Older apps show "Update Dimple".
+  if (m === 'GET' && p[1] === 'app' && p.length === 2) return json({ minBuild: minBuild(env) });
 
   const me = await auth(req, db);
   if (p[1] === 'me' && p.length === 2) {
@@ -137,6 +156,7 @@ async function route(req, env, ctx) {
     if (!Number.isInteger(hole) || hole < 1 || hole > 9) fail(400, 'hole must be 1-9');
     const body = await readJson(req);
     try {
+      tooOld(req, env);
       return json(await postHole(db, me, date, hole, body));
     } catch (e) {
       // Keep a note of every refused hole, so a missing score can be explained later.
@@ -182,6 +202,7 @@ async function route(req, env, ctx) {
       const c = await challengeFor(db, me, p[2]);
       const hole = Number(p[4]);
       if (!Number.isInteger(hole) || hole < 1 || hole > 9) fail(400, 'hole must be 1-9');
+      tooOld(req, env);
       const { view, fresh } = await postChallengeHole(db, me, c, hole, await readJson(req));
       // I just finished: the others hear my score, or, if I was the last one, how it ended.
       if (fresh && view.me.thru === 9) {
@@ -666,7 +687,7 @@ async function readJson(req) {
 }
 
 function cors() {
-  return { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS', 'Access-Control-Allow-Headers': 'Authorization,Content-Type' };
+  return { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS', 'Access-Control-Allow-Headers': 'Authorization,Content-Type,X-Dimple-Build' };
 }
 
 function json(data, status = 200) {

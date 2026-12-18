@@ -49,6 +49,12 @@ struct RootView: View {
                         .transition(.opacity)
                 }
 
+                // This build is too old for today's course or a challenge: ask for the update.
+                if updateBlocks {
+                    UpdateNeededView { showMenu = true }
+                        .transition(.opacity)
+                }
+
                 // The launch picture stays a moment longer, then fades into the course.
                 if splash {
                     // Same framing as the launch screen (full screen, aspect fill), so the hand-off doesn't jump.
@@ -67,16 +73,17 @@ struct RootView: View {
             .onAppear {
                 game.screenSize = geo.size
                 Onboarding.shared.start(game)
-                game.onHold = splash || showMenu || Onboarding.shared.showWelcome
+                game.onHold = held
             }
             .animation(.easeOut(duration: 0.3), value: Onboarding.shared.showWelcome)
-            .onChange(of: splash) { _, v in game.onHold = v || showMenu || Onboarding.shared.showWelcome }
-            .onChange(of: showMenu) { _, v in game.onHold = v || splash || Onboarding.shared.showWelcome }
-            .onChange(of: Onboarding.shared.showWelcome) { _, v in game.onHold = v || splash || showMenu }
+            .onChange(of: splash) { _, _ in game.onHold = held }
+            .onChange(of: showMenu) { _, _ in game.onHold = held }
+            .onChange(of: Onboarding.shared.showWelcome) { _, _ in game.onHold = held }
             // Check what this Apple Account owns at launch too (bought on another phone, refunds).
             .task { await Store.shared.refresh() }
+            .onChange(of: updateBlocks) { _, _ in game.onHold = held }
             .onChange(of: scenePhase) { _, p in
-                if p == .active { game.checkNewDay(); Task { await Store.shared.refresh() } }
+                if p == .active { game.checkNewDay(); Task { await Store.shared.refresh(); await Leaderboard.shared.checkBuild() } }
             }
             .onChange(of: geo.size) { _, s in game.screenSize = s }
             // A challenge alert was tapped: the menu opens and goes to Challenges.
@@ -95,6 +102,13 @@ struct RootView: View {
                 .presentationDetents([.large])
         }
     }
+
+    /// Today's course or a challenge is up, but the server wants a newer build to take its scores.
+    private var updateBlocks: Bool {
+        Leaderboard.shared.needsUpdate && !showMenu && (game.worldID == "daily" || game.challenge != nil)
+    }
+    /// The game waits while something covers it.
+    private var held: Bool { splash || showMenu || Onboarding.shared.showWelcome || updateBlocks }
 
     private var sheetIsUp: Bool {
         UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }

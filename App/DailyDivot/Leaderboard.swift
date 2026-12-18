@@ -34,6 +34,15 @@ final class Leaderboard {
     ]
     static let testServer = ProcessInfo.processInfo.arguments.contains("-leaderboard")
 
+    /// This app's build number (TestFlight builds are dated, e.g. 202612172139; Xcode runs are "1").
+    /// Sent with every request as X-Dimple-Build, so the server can ask old builds to update.
+    static let appBuild: Int = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0
+    /// Oldest build the server still takes scores from (GET /v1/app), remembered between launches.
+    private(set) var minBuild = UserDefaults.standard.integer(forKey: "dd.minBuild")
+    /// True when this build is too old to play today's course or challenges: the app shows "Update Dimple".
+    /// Builds run from Xcode (small build numbers) are never too old.
+    var needsUpdate: Bool { Leaderboard.appBuild >= 1_000_000_000 && Leaderboard.appBuild < minBuild }
+
     struct Player: Codable, Equatable { var id: String; var name: String; var code: String
         /// The golfer face the server has for me (nil until sent; older saves don't have it).
         var golfer: String? }
@@ -96,6 +105,23 @@ final class Leaderboard {
         if player == nil, Keychain.token != nil { Task { await restorePlayer() } }
         if player != nil { Task { await syncGolfer() } }
         if Leaderboard.testServer { Task { await testSetup() } }
+        Task { await checkBuild() }
+    }
+
+    /// Asks the server which builds may still post scores. Called at launch and whenever the app comes back.
+    func checkBuild() async {
+        struct App: Decodable { var minBuild: Int }
+        guard let a: App = await call("GET", "v1/app", auth: false) else { return }
+        setMinBuild(a.minBuild)
+    }
+
+    /// The server refused a score because this build is too old (426).
+    func markTooOld() { setMinBuild(max(minBuild, Leaderboard.appBuild + 1)) }
+
+    private func setMinBuild(_ n: Int) {
+        guard n != minBuild else { return }
+        minBuild = n
+        defaults.set(n, forKey: "dd.minBuild")
     }
 
     /// True while a reinstalled phone is getting its account back from the Keychain secret.
@@ -262,6 +288,8 @@ final class Leaderboard {
             let body: [String: Any] = ["shots": p.shots, "strokes": p.strokes]
             let (status, _): (Int, Posted?) = await send("PUT", "v1/rounds/\(p.date)/\(p.hole)", body: body)
             if status == 0 || status >= 500 { return }        // offline or server trouble: try later
+            // This build is too old to post: keep the hole for after the update, and show "Update Dimple".
+            if status == 426 { markTooOld(); return }
             if !(200..<300).contains(status) {
                 // Refused for good: say so on the board instead of dropping it silently.
                 postProblem = "Hole \(p.hole) didn't count: \(lastError ?? "refused (\(status))")"
@@ -304,6 +332,7 @@ final class Leaderboard {
         var req = URLRequest(url: url, timeoutInterval: 15)
         req.httpMethod = method
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue(String(Leaderboard.appBuild), forHTTPHeaderField: "X-Dimple-Build")
         if auth {
             guard let t = Keychain.token else { return ((0, nil), false) }
             req.setValue("Bearer \(t)", forHTTPHeaderField: "Authorization")

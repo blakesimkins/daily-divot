@@ -14,7 +14,7 @@ let dev;
 before(async () => {
   rmSync(persist, { recursive: true, force: true });
   execFileSync('npx', ['wrangler', 'd1', 'execute', 'daily-divot', '--local', '--persist-to', persist, '--file=schema.sql'], { stdio: 'ignore' });
-  dev = spawn('npx', ['wrangler', 'dev', '--local', '--port', String(PORT), '--persist-to', persist, '--var', 'OPEN_ALL_DAYS:1', '--var', 'CHALLENGE_TTL_MS:15000'], { stdio: 'ignore', detached: true });
+  dev = spawn('npx', ['wrangler', 'dev', '--local', '--port', String(PORT), '--persist-to', persist, '--var', 'OPEN_ALL_DAYS:1', '--var', 'CHALLENGE_TTL_MS:15000', '--var', 'MIN_BUILD:202612200000'], { stdio: 'ignore', detached: true });
   for (let i = 0; i < 100; i++) {
     try { if ((await fetch(BASE)).ok) return; } catch {}
     await new Promise(r => setTimeout(r, 300));
@@ -23,10 +23,11 @@ before(async () => {
 });
 after(() => { try { process.kill(-dev.pid); } catch {} });
 
-async function call(method, path, body, token) {
+// Calls come from a developer build (build "1") unless a test names another build.
+async function call(method, path, body, token, build = '1') {
   const res = await fetch(BASE + path, {
     method, body: body && JSON.stringify(body),
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    headers: { 'Content-Type': 'application/json', ...(build ? { 'X-Dimple-Build': build } : {}), ...(token ? { Authorization: 'Bearer ' + token } : {}) },
   });
   return { status: res.status, body: await res.json() };
 }
@@ -273,4 +274,19 @@ test('privacy policy page is served', async () => {
   assert.equal(res.status, 200);
   assert.match(res.headers.get('Content-Type'), /text\/html/);
   assert.match(await res.text(), /Dimple privacy policy/);
+});
+
+test('apps older than MIN_BUILD are told to update before posting a score', async () => {
+  assert.deepEqual((await call('GET', '/v1/app')).body, { minBuild: 202612200000 });
+  const me = (await call('POST', '/v1/players', { name: 'Old Phone' })).body;
+  const r = rounds[2], body = { shots: r.shots[0], strokes: r.scores[0] };
+  // A build from before this check sends no build number; an older TestFlight build sends its own.
+  for (const build of [null, '202612172139']) {
+    const res = await call('PUT', `/v1/rounds/${r.date}/1`, body, me.token, build);
+    assert.equal(res.status, 426);
+    assert.match(res.body.error, /Update Dimple/);
+  }
+  assert.equal((await call('PUT', `/v1/rounds/${r.date}/1`, body, me.token, '202612210800')).status, 200);
+  // Reading boards still works on an old build.
+  assert.equal((await call('GET', `/v1/leaderboard/${r.date}`, null, me.token, null)).status, 200);
 });
