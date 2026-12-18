@@ -218,14 +218,14 @@ extension HoleGenerator {
             }
             return true
         }
-        func tree(_ x: Double, _ z: Double, _ s: Double) {
+        func tree(_ x: Double, _ z: Double, _ s: Double, real: Bool = false) {
             let y = H.height(x, z)
             H.cylinders.append(Cylinder(x: x, z: z, r: 0.7 * s, y0: y - 1, y1: y + 5 * s, surface: .wood))
-            H.decor.append(Decor(kind: H.theme.props == .pine ? "pine" : "tree", x: x, y: y, z: z, scale: s))
+            H.decor.append(Decor(kind: H.theme.props == .pine ? "pine" : (real ? "realtree" : "tree"), x: x, y: y, z: z, scale: s))
         }
         // Real tree tops from the canopy map, sized by their height (4 m is a small tree, 20 m a big one).
         if !canopy.isEmpty {
-            for t in canopy where open(t.x, t.z) { tree(t.x, t.z, clamp(0.45 + (t.h - 4) * 0.06, 0.45, 1.5)) }
+            for t in canopy where open(t.x, t.z) { tree(t.x, t.z, clamp(0.45 + (t.h - 4) * 0.06, 0.45, 1.5), real: true) }
             return
         }
         for p in mapped where open(p.x, p.z) { tree(p.x, p.z, 0.8 + r.next() * 0.6) }

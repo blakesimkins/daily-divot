@@ -603,21 +603,28 @@ enum WorldBuilder {
         while gx < U {
             var gv = v0
             while gv < v1 {
-                let x = D.x * gv + Rt.x * gx + (lr.next() - 0.5) * 2.4, z = D.z * gv + Rt.z * gx + (lr.next() - 0.5) * 2.4
-                let roll = lr.next(), size = 0.5 + lr.next() * 1.1
-                if H.surface(x, z) == .rock && roll < 0.62 {
-                    let hex = roll < 0.3 ? "#2b2529" : (roll < 0.5 ? "#9c8466" : "#5f6a3c")
+                let x = D.x * gv + Rt.x * gx + (lr.next() - 0.5) * 1.6, z = D.z * gv + Rt.z * gx + (lr.next() - 0.5) * 1.6
+                let roll = lr.next(), size = 0.35 + lr.next() * 0.6, turn = lr.next() * 6.3
+                if roll < 0.7 && H.surface(x, z) == .rock {
+                    // Angular chips: black rock, tan desert between the rocks, the odd olive shrub.
+                    let hex = roll < 0.38 ? "#231e22" : (roll < 0.58 ? "#8f785c" : "#56603a")
                     ctx.setFillColor(UIColor(hex: hex).cgColor)
-                    ctx.fillEllipse(in: CGRect(x: x - size, y: z - size * 0.8, width: size * 2, height: size * 1.6))
+                    let n = 3 + Int(lr.next() * 3)
+                    let pts = (0..<n).map { k -> CGPoint in
+                        let a = turn + Double(k) / Double(n) * 6.283, rr = size * (0.6 + lr.next() * 0.6)
+                        return CGPoint(x: x + cos(a) * rr, y: z + sin(a) * rr)
+                    }
+                    ctx.addLines(between: pts); ctx.closePath(); ctx.fillPath()
                 }
-                gv += 2.5
+                gv += 1.6
             }
-            gx += 2.5
+            gx += 1.6
         }
         // Cart paths.
         if !H.cartPaths.isEmpty {
-            ctx.setStrokeColor(UIColor(hex: th.id == "redrock" ? "#d8c7ad" : "#d9d5c8").cgColor)
-            ctx.setLineWidth(1.9); ctx.setLineCap(.round); ctx.setLineJoin(.round)
+            // Narrow and soft, so a path near the tee doesn't shout from the tee camera.
+            ctx.setStrokeColor(UIColor(hex: th.id == "redrock" ? "#d8c7ad" : "#cfcbbd").withAlphaComponent(0.55).cgColor)
+            ctx.setLineWidth(1.2); ctx.setLineCap(.round); ctx.setLineJoin(.round)
             for p in H.cartPaths {
                 ctx.addLines(between: p.map { CGPoint(x: $0.x, y: $0.z) })
                 ctx.strokePath()
@@ -886,6 +893,13 @@ enum WorldBuilder {
             g.addChild(at(hull(trunk, scale: 1.2), 0, 2.5, 0))
             for (a, b, c, r) in [(0.0, 7.4, 0.0, 2.9), (-1.7, 5.9, 0.5, 2.2), (1.8, 6.1, -0.4, 2.1)] {
                 g.addChild(at(inkedSphere(r, "#3fb459"), a, b, c))
+            }
+        case "realtree":
+            // A real course's tree: same height as "tree" but a fuller, wider crown, like a mature park tree.
+            let trunk = MeshResource.generateCylinder(height: 5, radius: 0.6)
+            g.addChild(at(ModelEntity(mesh: trunk, materials: [matte("#8a5a36")]), 0, 2.5, 0))
+            for (a, b, c, r, hex) in [(0.0, 7.6, 0.0, 3.6, "#3a9e50"), (-2.3, 6.0, 0.8, 2.9, "#349148"), (2.3, 6.2, -0.6, 2.8, "#3fa654"), (0.4, 6.0, -2.4, 2.6, "#35964b")] {
+                g.addChild(at(inkedSphere(r, hex, outline: 0.1), a, b, c))
             }
         case "pine":
             g.addChild(at(cylinder(0.5, 2, "#6b4a2e"), 0, 1, 0))
