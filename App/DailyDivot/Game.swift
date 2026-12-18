@@ -346,6 +346,7 @@ final class Game {
         UserDefaults.standard.set(course.date, forKey: "dd.dailyDate")
         UserDefaults.standard.set(cards, forKey: "dd.dailyCards")
         UserDefaults.standard.set(holeDone ? [] : shots, forKey: "dd.dailyShots")
+        if cards.count >= 9 { Reminders.shared.schedule() }   // played today: no reminder this evening
     }
 
     /// Put today's round back exactly where it was: finished holes, then the shots already hit on
