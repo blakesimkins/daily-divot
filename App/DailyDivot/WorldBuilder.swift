@@ -20,46 +20,6 @@ enum SurfaceColor {
     static let fringe = "#94e47a"
 }
 
-/// Collects flat-shaded triangles, each tagged with a colour, into one model.
-struct MeshBatch {
-    private(set) var positions: [SIMD3<Float>] = []
-    private(set) var normals: [SIMD3<Float>] = []
-    private(set) var faceMaterials: [UInt32] = []
-    private(set) var colors: [UIColor] = []
-    private var colorIndex: [String: UInt32] = [:]
-
-    mutating func material(_ key: String, _ color: @autoclosure () -> UIColor) -> UInt32 {
-        if let i = colorIndex[key] { return i }
-        let i = UInt32(colors.count)
-        colors.append(color())
-        colorIndex[key] = i
-        return i
-    }
-
-    /// Adds a triangle facing upward-ish (winding is fixed so the normal points along `up`).
-    mutating func triangle(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ c: SIMD3<Float>, material m: UInt32, up: SIMD3<Float>? = nil) {
-        var b = b, c = c
-        var n = simd_cross(b - a, c - a)
-        if let up, simd_dot(n, up) < 0 { swap(&b, &c); n = -n }
-        let l = simd_length(n)
-        n = l > 0 ? n / l : SIMD3<Float>(0, 1, 0)
-        positions += [a, b, c]
-        normals += [n, n, n]
-        faceMaterials.append(m)
-    }
-
-    @MainActor func model(name: String) -> ModelEntity? {
-        guard !positions.isEmpty else { return nil }
-        var d = MeshDescriptor(name: name)
-        d.positions = MeshBuffers.Positions(positions)
-        d.normals = MeshBuffers.Normals(normals)
-        d.primitives = .triangles((0..<UInt32(positions.count)).map { $0 })
-        d.materials = .perFace(faceMaterials)
-        guard let mesh = try? MeshResource.generate(from: [d]) else { return nil }
-        return ModelEntity(mesh: mesh, materials: colors.map { WorldBuilder.matte($0) })
-    }
-}
-
 @MainActor
 enum WorldBuilder {
     static func matte(_ c: UIColor) -> RealityKit.Material {
