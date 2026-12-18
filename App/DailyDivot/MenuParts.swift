@@ -477,7 +477,6 @@ struct CoursesView: View {
     /// A locked world that was tapped: shows the All Worlds offer, then starts it once bought.
     @State private var wanted: String?
     @State private var showOffer = false
-    @State private var redeeming = false
 
     private func tap(_ id: String) {
         if Store.shared.canPlay(id) { game.playWorld(id); onPlay() } else { wanted = id; showOffer = true }
@@ -654,6 +653,7 @@ struct SettingsView: View {
     @State private var hapticsOn = Haptics.enabled
     @State private var check = EngineCheck.Result.idle
     @State private var showOffer = false
+    @State private var redeeming = false
 
     var body: some View {
         NavigationStack {
