@@ -75,7 +75,7 @@ struct HoleMapArt: View {
 
         if !H.shapes.isEmpty {
             // Real course: the aerial-photo ground, then the mapped outlines (lowest priority first).
-            g.fill(all, with: col(th.id == "redrock" ? SurfaceColor.of(th.oob, in: th) : "#3f9450"))
+            g.fill(all, with: col(th.id == "redrock" ? SurfaceColor.of(th.oob, in: th) : (th.id == "coast" ? "#2a7fa8" : "#3f9450")))
             if let cv = H.cover, let img = map.cover {
                 // The picture's first row is the far end (largest z); this context draws first rows at the smaller y.
                 var c = g

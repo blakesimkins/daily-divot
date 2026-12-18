@@ -54,7 +54,7 @@ struct MenuView: View {
                     SectionHead(title: "Courses") { CoursesView(game: game, onPlay: { dismiss() }) }
                     coursesStrip
 
-                    SectionHead(title: "Real Utah courses") { CoursesView(game: game, onPlay: { dismiss() }) }
+                    SectionHead(title: "Real courses") { CoursesView(game: game, onPlay: { dismiss() }) }
                     realCoursesStrip
 
                     SectionHead(title: "Past rounds") { RoundsView(game: game) }

@@ -11,7 +11,10 @@ final class RealCourseTests: XCTestCase {
                 let h = course.hole(i)
                 // Aerial-photo cover is there and mostly known.
                 let cv = try! XCTUnwrap(h.cover, "\(rc.id) \(i + 1): no cover")
-                XCTAssertLessThan(Double(cv.kinds.filter { $0 == .none }.count) / Double(cv.kinds.count), 0.05, "\(rc.id) \(i + 1)")
+                // (On the coast "none" is the open sea.)
+                if rc.theme != "coast" {
+                    XCTAssertLessThan(Double(cv.kinds.filter { $0 == .none }.count) / Double(cv.kinds.count), 0.05, "\(rc.id) \(i + 1)")
+                }
                 // The tee and the cup are on dry ground, and the hole is a sensible Dimple length.
                 XCTAssertEqual(h.surface(0, 0) == h.theme.green, false, "\(rc.id) \(i + 1)")
                 XCTAssertFalse(h.ponds.contains { hypot($0.x, $0.z) < $0.r + 4 }, "\(rc.id) \(i + 1): pond on the tee")
@@ -42,5 +45,7 @@ final class RealCourseTests: XCTestCase {
         XCTAssertEqual(Themes.all.count, 8)
         XCTAssertNotNil(Themes.byID("wasatch"))
         XCTAssertNotNil(Themes.byID("redrock"))
+        XCTAssertNotNil(Themes.byID("coast"))
+        XCTAssertNotNil(Themes.byID("lowcountry"))
     }
 }

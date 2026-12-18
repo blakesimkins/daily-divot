@@ -141,6 +141,16 @@ public enum Themes {
               gravity: normalGravity, wind: 1.1, sea: nil, floorY: nil, props: .tree,
               ponds: nil, bunkers: nil, craters: nil, bands: nil, gap: 0...0, segment: 0...0, step: 0,
               skyTop: "#3aa6f0", skyBottom: "#ffe9cf", farColor: "#c4573a", flagColor: "#ffd23f", bandColor: "#d9452b", floorColor: nil),
+        Theme(id: "coast", name: "Ocean Cliffs", blurb: "Cliff-top golf on the Pacific: cypress, crashing surf and a stiff sea breeze.",
+              kind: .terrain, amplitude: 2, fairwayWidth: 13, fair: .fair, rough: .rough, bunker: .sand, green: .green, oob: .oob,
+              gravity: normalGravity, wind: 1.3, sea: nil, floorY: nil, props: .tree,
+              ponds: nil, bunkers: nil, craters: nil, bands: nil, gap: 0...0, segment: 0...0, step: 0,
+              skyTop: "#5aaee8", skyBottom: "#eaf4f8", farColor: "#6f8a78", flagColor: "#ff4d4d", bandColor: "#2a7fa8", floorColor: nil),
+        Theme(id: "lowcountry", name: "Florida Lakes", blurb: "Flat Florida golf through pines and palmettos, with water on nearly every hole.",
+              kind: .terrain, amplitude: 1, fairwayWidth: 13, fair: .fair, rough: .rough, bunker: .sand, green: .green, oob: .oob,
+              gravity: normalGravity, wind: 1.1, sea: nil, floorY: nil, props: .tree,
+              ponds: nil, bunkers: nil, craters: nil, bands: nil, gap: 0...0, segment: 0...0, step: 0,
+              skyTop: "#3aa6f0", skyBottom: "#f2fbff", farColor: "#3e7a4a", flagColor: "#ffd23f", bandColor: "#2d6f9a", floorColor: nil),
     ]
 
     public static func byID(_ id: String) -> Theme? { all.first { $0.id == id } ?? realCourseLooks.first { $0.id == id } }
