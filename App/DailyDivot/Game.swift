@@ -23,7 +23,40 @@ final class Game {
     @ObservationIgnored private var autoT = 0.0
     private(set) var holeIndex = 0
     private(set) var cards: [Int] = []
-    private(set) var play: HolePlay
+    /// The hole being played. Not observed: while the ball flies it changes on every physics step
+    /// (2-12 times a frame), and observing it rebuilt the whole HUD each time. Views read
+    /// `playView`, a summary that changes only when something they show changes.
+    @ObservationIgnored private(set) var play: HolePlay { didSet { syncPlayView() } }
+    /// What views show from `play`, updated whenever `play` changes (see `syncPlayView`).
+    private(set) var playView = PlayView()
+    /// Bumped when `play` is replaced by a new hole, so views refresh even if the summary
+    /// otherwise looks the same (same hole replayed with different conditions, for example).
+    @ObservationIgnored private var playGeneration = 0
+
+    struct PlayView: Equatable {
+        var generation = 0
+        var strokes = 0
+        var finished = false
+        /// Frozen while the ball flies (the pill is hidden then); updated when it stops.
+        var yardsToPin = 0
+        var lie: Surface = .fair
+        /// The ball is up and hasn't touched down yet: the only window for a mid-air swipe.
+        /// Changes once or twice a shot, unlike `airborne`, which flickers on every bounce.
+        var swipeWindow = false
+    }
+
+    private func syncPlayView() {
+        var v = playView
+        v.generation = playGeneration
+        v.strokes = play.strokes
+        v.finished = play.finished
+        v.swipeWindow = play.ball.airborne && !play.ball.landed
+        if phase != .flying {
+            v.yardsToPin = play.yardsToPin
+            v.lie = play.ball.lie
+        }
+        if v != playView { playView = v }
+    }
     /// The club button the player picked. The game has three: driver, iron and putter.
     private(set) var choice: ClubChoice = .driver
     /// The DivotCore club actually swung. Close to the pin (or in a bunker) the iron
@@ -120,12 +153,13 @@ final class Game {
     }
 
     /// Flagstick shake after the ball clanks off it (1 just hit, fades to 0).
-    var pinWobble = 0.0
+    /// Written by SceneRig every frame and read by no view, so not observed.
+    @ObservationIgnored var pinWobble = 0.0
 
     /// A celebration to show (confetti), replaced by each new one.
     private(set) var celebration: Celebration?
     private(set) var aimYaw = 0.0
-    private(set) var phase: Phase = .aiming
+    private(set) var phase: Phase = .aiming { didSet { syncPlayView() } }   // yards and lie catch up when the ball stops
     private(set) var toast: Toast?
     /// Power of the swing being pulled (0 when not pulling).
     private(set) var power = 0.0
@@ -201,7 +235,7 @@ final class Game {
     private(set) var showSpinHint = !UserDefaults.standard.bool(forKey: "dd.spinHinted")
     /// The ball is in the air on a shot that can still take a swipe (for the spin hint).
     /// Not while an out-of-bounds or water result is on hold: the replay never reaches that step.
-    var canSwipe: Bool { phase == .flying && heldOutcome == nil && hole.spinRules && lastSwing != .putter && !swipedThisShot && play.ball.airborne && !play.ball.landed }
+    var canSwipe: Bool { phase == .flying && heldOutcome == nil && hole.spinRules && lastSwing != .putter && !swipedThisShot && playView.swipeWindow }
 
     // MARK: first-time practice hole
 
@@ -285,13 +319,14 @@ final class Game {
         var pulled = false
     }
 
-    var hole: Hole { play.hole }
-    var strokes: Int { play.strokes }
-    var ball: Ball { play.ball }
+    // Reading `playView` first makes views that use these refresh when the summary changes.
+    var hole: Hole { _ = playView.generation; return play.hole }
+    var strokes: Int { playView.strokes }
+    var ball: Ball { _ = playView; return play.ball }
     var isDragging: Bool { drag != nil }
     // `power` is read first: it's observed, so the meter appears even when `drag` (not observed) is what changed.
     var isPulling: Bool { power > 0 && drag != nil && drag?.turning == false }
-    var yardsToPin: Int { play.yardsToPin }
+    var yardsToPin: Int { playView.yardsToPin }
     var totalPar: Int { course.totalPar }
 
     init() {
@@ -304,6 +339,7 @@ final class Game {
         let c = Game.makeCourse(w)
         course = c
         play = HolePlay(hole: c.hole(0))
+        syncPlayView()   // observers don't run for assignments in init
         if w == "daily", !autoplay { restoreDaily() } else { startHole() }
         // Closed during the practice hole (or a test launch with -practice): straight back to it,
         // so today's first hole doesn't flash up first.
@@ -393,7 +429,7 @@ final class Game {
 
     /// Today's round is part-way through, so the menu offers Resume instead of a fresh start.
     var dailyInProgress: Bool {
-        if worldID == "daily" { return phase != .finished && (!cards.isEmpty || play.strokes > 0) }
+        if worldID == "daily" { return phase != .finished && (!cards.isEmpty || playView.strokes > 0) }
         return Game.savedDaily(CourseDate.today()) != nil
     }
 
@@ -434,6 +470,7 @@ final class Game {
         h.apply(worldID == "daily" || worldID == "challenge" ? .standard : tutorial ? Conditions(wind: .calm) : roundConditions)
         // Spin and the softer roll-out are on in practice at once; online courses follow the course date.
         if worldID != "daily" && worldID != "challenge" { h.useSpinRules() }
+        playGeneration += 1
         play = HolePlay(hole: h)
         trail = []
         ballDraw = play.ball.position
