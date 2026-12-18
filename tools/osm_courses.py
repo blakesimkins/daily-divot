@@ -720,10 +720,10 @@ def build():
                     if k == "t" and not (inside(tee, pts) or edge_dist(tee, pts) < 8): continue
                     q = ring(pts)
                     if not q: continue
-                    if k == "t" and area([T(p) for p in pts]) > 150:
+                    if k == "t" and area([T(p) for p in pts]) > 80:
                         # A long tee complex (all the tee boxes as one strip) looms in front of the camera:
                         # draw just this tee's part of it.
-                        q = ring(pts, (-7, -7, 7, 9))
+                        q = ring(pts, (-5, -4, 5, 5))
                         if not q: continue
                     # Holes in the outline (a clearing in a wood, say) follow after "/": they show the ground below.
                     enc.append(k + "/".join([q] + [h for h in map(ring, hs) if h]))
