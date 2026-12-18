@@ -1225,7 +1225,7 @@ enum ClubChoice: CaseIterable, Hashable {
         case .driver: return .driver
         case .putter: return .putter
         case .iron:
-            if let bunker = H.theme.bunker, ball.lie == bunker { return .wedge }
+            if Shots.inBunker(H, ball) { return .wedge }
             let d = hypot(H.cup.x - ball.position.x, H.cup.z - ball.position.z)
             return d <= 90 ? .wedge : .iron
         }

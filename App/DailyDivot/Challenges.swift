@@ -180,6 +180,7 @@ final class Challenges {
             let body: [String: Any] = ["shots": p.shots, "strokes": p.strokes]
             let (status, r): (Int, Res?) = await Leaderboard.shared.send("PUT", "v1/challenges/\(p.id)/holes/\(p.hole)", body: body)
             if status == 0 || status >= 500 { return }          // offline or server trouble: try later
+            if status == 426 { Leaderboard.shared.markTooOld(); return }   // keep it for after the update
             if let r { upsert(r.challenge) }
             else { problem = "Hole \(p.hole) of the challenge didn't count: \(Leaderboard.shared.lastError ?? "refused (\(status))")" }
             queue.removeFirst()

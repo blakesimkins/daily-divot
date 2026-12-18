@@ -59,10 +59,21 @@ public enum Shots {
 
     public static func onGreen(_ H: Hole, _ ball: Ball) -> Bool { ball.lie == H.theme.green }
 
+    /// Is the ball sitting in a bunker (or a moon crater)? Lava Lands' bunkers are ash like its fairway and
+    /// Glacier Pass's are snow like its rough, so on Dimple's own worlds the ball must be inside a bunker or crater,
+    /// not just on the same kind of ground. (Before this, every ash fairway lie counted as a bunker: the game
+    /// picked the iron and the iron swung the short wedge from 300 yards.)
+    public static func inBunker(_ H: Hole, _ ball: Ball) -> Bool {
+        guard let bunker = H.theme.bunker, ball.lie == bunker else { return false }
+        if !H.shapes.isEmpty { return true }   // real courses: sand only where the map has a bunker
+        let p = ball.position
+        return H.bunkers.contains { hyp(p.x - $0.x, p.z - $0.z) < $0.r } || H.craters.contains { hyp(p.x - $0.x, p.z - $0.z) < $0.r * 0.8 }
+    }
+
     public static func suggestedClub(_ H: Hole, _ ball: Ball) -> Club {
         let d = hyp(H.cup.x - ball.position.x, H.cup.z - ball.position.z)
         if onGreen(H, ball) { return .putter }
-        if let bunker = H.theme.bunker, ball.lie == bunker { return .wedge }
+        if inBunker(H, ball) { return .wedge }
         if d > 165 { return .driver }
         if d > 90 { return .iron }
         return .wedge
