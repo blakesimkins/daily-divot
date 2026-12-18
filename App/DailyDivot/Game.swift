@@ -876,16 +876,41 @@ final class Game {
         return (p, atan2(-px, max(py, 1)) * 0.5)
     }
 
-    /// How far a putt at this power really rolls, in yards, using the same physics as the shot.
-    private func simulatedRoll(_ power: Double) -> Int {
-        var b = ball
+    /// A putt at the current aim, simulated with the same physics as the shot: the dashed line the
+    /// 3D view draws (`path`, up to where the ball stops or drops) and the yards the HUD shows (`yards`,
+    /// rolling on over the cup). One run serves both, cached until the pull, the aim or the ball changes.
+    struct PuttPreview {
+        var path: [Vec3]
+        var yards: Int
+    }
+    private struct PuttKey: Equatable {
+        var power, yaw: Double
+        var ball: Vec3
+        var generation, strokes: Int
+    }
+    @ObservationIgnored private var puttCache: (key: PuttKey, preview: PuttPreview)?
+
+    func puttPreview(power: Double) -> PuttPreview {
+        let key = PuttKey(power: power, yaw: aimYaw, ball: play.ball.position, generation: playGeneration, strokes: play.strokes)
+        if let c = puttCache, c.key == key { return c.preview }
+        let H = play.hole
+        var b = play.ball
         let start = b.position
-        Shots.strike(hole, &b, club: .putter, power: power, yaw: aimYaw)
-        for _ in 0..<(240 * 12) {
-            // Roll on over the cup: stopping there would hold the yards at the pin, then leap once the putt is too firm to drop.
-            if let r = Physics.step(hole, &b), r != .holed { break }
+        Shots.strike(H, &b, club: .putter, power: power, yaw: aimYaw)
+        var path = [b.position], pathDone = false
+        for i in 0..<(240 * 12) {
+            let r = Physics.step(H, &b)
+            // The line ends where the ball first stops, drops or goes in the water.
+            if !pathDone {
+                if r != nil { pathDone = true; path.append(b.position) } else if i % 12 == 0 { path.append(b.position) }
+            }
+            // The yards roll on over the cup: stopping there would hold the yards at the pin, then leap once the putt is too firm to drop.
+            if let r, r != .holed { break }
         }
-        return Int(hypot(b.position.x - start.x, b.position.z - start.z).rounded())
+        if !pathDone { path.append(b.position) }
+        let p = PuttPreview(path: path, yards: Int(hypot(b.position.x - start.x, b.position.z - start.z).rounded()))
+        puttCache = (key, p)
+        return p
     }
 
     private func updateAim() {
@@ -900,7 +925,7 @@ final class Game {
         if a.power > 0 {
             let e = Shots.estimate(hole, ball, club: club, power: a.power)
             // Putts: run the real roll (slope, fringe and all), so the yards shown are where it actually stops.
-            powerYards = club == .putter ? simulatedRoll(a.power) : e.yards
+            powerYards = club == .putter ? puttPreview(power: a.power).yards : e.yards
             powerIsRoll = e.isRoll
             let v = Shots.launchVelocity(hole, ball, club: club, power: a.power, yaw: 0)
             powerApex = e.isRoll ? 0 : Int((v.y * v.y / (2 * hole.gravity)).rounded())
