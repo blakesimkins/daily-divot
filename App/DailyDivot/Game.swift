@@ -35,7 +35,7 @@ final class Game {
     }
     /// The player's own ball from the ball maker, remembered between launches.
     private(set) var customDesign: BallDesign = {
-        if let d = UserDefaults.standard.data(forKey: "dd.ballCustom"), let v = try? JSONDecoder().decode(BallDesign.self, from: d) { return v }
+        if let v = SavedData.load(BallDesign.self, "dd.ballCustom") { return v }
         return BallDesign(body: "#3a86ff", accent: "#ffd23f", pattern: .band)
     }()
     private(set) var usingCustom = UserDefaults.standard.string(forKey: "dd.ball") == "custom"
@@ -200,7 +200,8 @@ final class Game {
     /// Until the player has swiped spin once, the flight shows how (on courses with swipe spin).
     private(set) var showSpinHint = !UserDefaults.standard.bool(forKey: "dd.spinHinted")
     /// The ball is in the air on a shot that can still take a swipe (for the spin hint).
-    var canSwipe: Bool { phase == .flying && hole.spinRules && lastSwing != .putter && !swipedThisShot && play.ball.airborne && !play.ball.landed }
+    /// Not while an out-of-bounds or water result is on hold: the replay never reaches that step.
+    var canSwipe: Bool { phase == .flying && heldOutcome == nil && hole.spinRules && lastSwing != .putter && !swipedThisShot && play.ball.airborne && !play.ball.landed }
 
     // MARK: first-time practice hole
 

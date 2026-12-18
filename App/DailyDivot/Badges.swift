@@ -144,8 +144,7 @@ struct BadgeBook: Codable, Equatable {
     }
 
     static func load() -> BadgeBook {
-        if let d = UserDefaults.standard.data(forKey: "dd.badges"), let v = try? JSONDecoder().decode(BadgeBook.self, from: d) { return v }
-        return BadgeBook()
+        SavedData.load(BadgeBook.self, "dd.badges") ?? BadgeBook()
     }
     func save() {
         if let d = try? JSONEncoder().encode(self) { UserDefaults.standard.set(d, forKey: "dd.badges") }
