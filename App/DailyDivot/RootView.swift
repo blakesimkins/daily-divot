@@ -59,6 +59,8 @@ struct RootView: View {
                 }
             }
             .onAppear { game.screenSize = geo.size }
+            // Check what this Apple Account owns at launch too (bought on another phone, refunds).
+            .task { await Store.shared.refresh() }
             .onChange(of: scenePhase) { _, p in
                 if p == .active { game.checkNewDay(); Task { await Store.shared.refresh() } }
             }
