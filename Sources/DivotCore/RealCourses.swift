@@ -18,11 +18,13 @@ public struct RealHole: Sendable {
     /// Ground cover read from aerial photos, for ground no outline covers: "x0,z0,step,nx,nz|" + base64 of runs
     /// along x, one byte each: class | (run - 1) << 3. See RealCover.
     var cover: String = ""
+    /// The real course's bunkers are white sand.
+    var whiteSand = false
 
     init(par: Int, realYards: Int, path: [(x: Double, z: Double)], bunkers: [(x: Double, z: Double, r: Double)],
-         ponds: [(x: Double, z: Double, r: Double)], shapes: String, heights: String, cover: String = "") {
+         ponds: [(x: Double, z: Double, r: Double)], shapes: String, heights: String, cover: String = "", whiteSand: Bool = false) {
         self.par = par; self.realYards = realYards; self.path = path; self.bunkers = bunkers; self.ponds = ponds
-        self.shapes = shapes; self.heights = heights; self.cover = cover
+        self.shapes = shapes; self.heights = heights; self.cover = cover; self.whiteSand = whiteSand
     }
 
     func coverGrid() -> RealCover? {
@@ -49,8 +51,10 @@ public struct RealHole: Sendable {
         return HeightGrid(x0: h[0], z0: h[1], step: h[2], nx: Int(h[3]), nz: Int(h[4]), values: values)
     }
 
-    func parsedShapes() -> (shapes: [RealShape], trees: [(x: Double, z: Double)], canopy: [(x: Double, z: Double, h: Double)]) {
+    func parsedShapes() -> (shapes: [RealShape], trees: [(x: Double, z: Double)], canopy: [(x: Double, z: Double, h: Double)],
+                            paths: [[(x: Double, z: Double)]]) {
         var out: [RealShape] = [], trees: [(x: Double, z: Double)] = [], canopy: [(x: Double, z: Double, h: Double)] = []
+        var paths: [[(x: Double, z: Double)]] = []
         for part in shapes.split(separator: ";") {
             guard let c = part.first else { continue }
             if c == "U" {
@@ -68,11 +72,12 @@ public struct RealHole: Sendable {
                 }
             }
             if c == "T" { trees += rings.flatMap { $0 } }
+            else if c == "P" { if let p = rings.first, p.count > 1 { paths.append(p) } }
             else if let k = RealShape.Kind(rawValue: c), let first = rings.first, first.count > 2 {
                 out.append(RealShape(kind: k, rings: rings.filter { $0.count > 2 }))
             }
         }
-        return (out, trees, canopy)
+        return (out, trees, canopy, paths)
     }
 }
 
@@ -181,6 +186,8 @@ extension HoleGenerator {
         H.shapes = parsed.shapes
         H.dem = rh.heightGrid()
         H.cover = rh.coverGrid()
+        H.cartPaths = parsed.paths
+        H.whiteSand = rh.whiteSand
         H.bunkers = rh.bunkers.map { Bunker(x: $0.x, z: $0.z, r: $0.r, depth: 1.3) }
         H.ponds = rh.ponds.map { Pond(x: $0.x, z: $0.z, r: $0.r) }
         H.greenBreaks = true
@@ -211,14 +218,40 @@ extension HoleGenerator {
             }
             return true
         }
-        func tree(_ x: Double, _ z: Double, _ s: Double) {
+        func tree(_ x: Double, _ z: Double, _ s: Double, real: Bool = false) {
             let y = H.height(x, z)
             H.cylinders.append(Cylinder(x: x, z: z, r: 0.7 * s, y0: y - 1, y1: y + 5 * s, surface: .wood))
-            H.decor.append(Decor(kind: H.theme.props == .pine ? "pine" : "tree", x: x, y: y, z: z, scale: s))
+            H.decor.append(Decor(kind: H.theme.props == .pine ? "pine" : (real ? "realtree" : "tree"), x: x, y: y, z: z, scale: s))
+        }
+        // Lava fields near play get low 3D rock clumps, so the rock stays sharp close to the camera
+        // (the ground picture alone blurs up close). Looks only: they don't stop the ball.
+        var placed = 0
+        var t = 4.0
+        while t < H.length && placed < 70 {
+            for side in [-1.0, 1.0] {
+                let p = H.along(t, (14 + r.next() * 30) * side), x = p.x, z = p.z
+                if H.surface(x, z) == .rock && open(x, z) {
+                    H.decor.append(Decor(kind: "lavarock", x: x, y: H.height(x, z), z: z, scale: 0.6 + r.next() * 0.9))
+                    placed += 1
+                }
+            }
+            t += 5
+        }
+        // And thickly in front of the tee, where the camera is closest (off the tee box and fairway).
+        var k = 0
+        while k < 220 && placed < 150 {
+            let t = 8 + r.next() * 85, p = H.along(t, (r.next() * 2 - 1) * 40)
+            // Well inside the lava: a few yards clear of the rough and fairway edges.
+            let deep = [(0.0, 0.0), (4.0, 0.0), (-4.0, 0.0), (0.0, 4.0), (0.0, -4.0)].allSatisfy { H.surface(p.x + $0.0, p.z + $0.1) == .rock }
+            if deep && open(p.x, p.z) {
+                H.decor.append(Decor(kind: "lavarock", x: p.x, y: H.height(p.x, p.z), z: p.z, scale: 0.6 + r.next() * 1.1))
+                placed += 1
+            }
+            k += 1
         }
         // Real tree tops from the canopy map, sized by their height (4 m is a small tree, 20 m a big one).
         if !canopy.isEmpty {
-            for t in canopy where open(t.x, t.z) { tree(t.x, t.z, clamp(0.45 + (t.h - 4) * 0.06, 0.45, 1.5)) }
+            for t in canopy where open(t.x, t.z) { tree(t.x, t.z, clamp(0.45 + (t.h - 4) * 0.06, 0.45, 1.5), real: true) }
             return
         }
         for p in mapped where open(p.x, p.z) { tree(p.x, p.z, 0.8 + r.next() * 0.6) }

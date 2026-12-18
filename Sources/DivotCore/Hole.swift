@@ -64,6 +64,10 @@ public final class Hole: @unchecked Sendable {
     public internal(set) var dem: HeightGrid?
     /// Real courses: what the ground no outline covers looks like from the air. nil means unknown.
     public internal(set) var cover: RealCover?
+    /// Real courses: cart paths (drawn only; they play as the ground under them).
+    public internal(set) var cartPaths: [[(x: Double, z: Double)]] = []
+    /// Real courses: the bunkers are white sand.
+    public internal(set) var whiteSand = false
     /// Below this height a ball counts as gone (fallen off the world).
     public var lostBelow: Double { (dem?.lowest ?? 0) - 25 }
 

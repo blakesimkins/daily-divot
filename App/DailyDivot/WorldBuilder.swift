@@ -460,11 +460,12 @@ enum WorldBuilder {
     }
 
     /// Colour of one kind of mapped ground on a real course.
-    static func realColor(_ k: RealShape.Kind, _ th: Theme) -> String {
+    static func realColor(_ k: RealShape.Kind, _ th: Theme, whiteSand: Bool = false) -> String {
         switch k {
-        case .green: return SurfaceColor.of(th.green, in: th)
-        case .tee, .fairway: return SurfaceColor.of(th.fair, in: th)
-        case .bunker: return SurfaceColor.of(th.bunker ?? th.rough, in: th)
+        // Real courses: a calmer fairway than Dimple's lime, so the brighter green stands out on it.
+        case .green: return "#9ee68a"
+        case .tee, .fairway: return "#6fbf5c"
+        case .bunker: return whiteSand ? "#f4f2ea" : SurfaceColor.of(th.bunker ?? th.rough, in: th)
         case .water: return "#2d6f9a"
         case .rough: return SurfaceColor.of(th.rough, in: th)
         case .woods: return "#469a52"
@@ -548,8 +549,8 @@ enum WorldBuilder {
     static func realTerrain(_ H: Hole, pos: [SIMD3<Float>], grid: Grid, D: (x: Double, z: Double), Rt: (x: Double, z: Double)) -> ModelEntity? {
         let th = H.theme
         let U = grid.U, v0 = grid.v0, v1 = grid.v1, nu = grid.nu, nv = grid.nv, stride = nu + 1
-        // About 2.5 pixels a yard, within texture limits.
-        let ppy = min(2.5, 4096 / (v1 - v0), 2048 / (2 * U))
+        // About 3.5 pixels a yard, within texture limits.
+        let ppy = min(3.5, 4096 / (v1 - v0), 3072 / (2 * U))   // sharper ground near the camera; fits phone texture limits
         let W = Int((2 * U * ppy).rounded()), Hp = Int(((v1 - v0) * ppy).rounded())
         let space = CGColorSpaceCreateDeviceRGB()
         guard let ctx = CGContext(data: nil, width: W, height: Hp, bitsPerComponent: 8, bytesPerRow: W * 4, space: space,
@@ -579,13 +580,13 @@ enum WorldBuilder {
         // Lowest priority first, so the top outline wins where they overlap (same order as the rules).
         for sh in H.shapes.reversed() {
             ctx.addPath(path(sh.rings))
-            ctx.setFillColor(UIColor(hex: realColor(sh.kind, th)).cgColor)
+            ctx.setFillColor(UIColor(hex: realColor(sh.kind, th, whiteSand: H.whiteSand)).cgColor)
             ctx.fillPath(using: .evenOdd)
             if sh.kind == .fairway {
                 // Mown stripes across the hole every 11 yards, clipped to the fairway.
                 ctx.saveGState()
                 ctx.addPath(path(sh.rings)); ctx.clip(using: .evenOdd)
-                ctx.setFillColor(UIColor(hex: realColor(.fairway, th)).mixed(with: .white, 0.13).cgColor)
+                ctx.setFillColor(UIColor(hex: realColor(.fairway, th)).mixed(with: .white, 0.06).cgColor)
                 var v = (v0 / 22).rounded(.down) * 22 + 11
                 while v < v1 {
                     let a = (x: D.x * v + Rt.x * -U, z: D.z * v + Rt.z * -U), b = (x: D.x * v + Rt.x * U, z: D.z * v + Rt.z * U)
@@ -594,6 +595,39 @@ enum WorldBuilder {
                     v += 22
                 }
                 ctx.restoreGState()
+            }
+        }
+        // Lava fields: broken black rock with tan desert and small shrubs between the rocks, not one flat colour.
+        var lr = SeededRandom(seed: UInt32(7))
+        var gx = -U
+        while gx < U {
+            var gv = v0
+            while gv < v1 {
+                let x = D.x * gv + Rt.x * gx + (lr.next() - 0.5) * 1.6, z = D.z * gv + Rt.z * gx + (lr.next() - 0.5) * 1.6
+                let roll = lr.next(), size = 0.35 + lr.next() * 0.6, turn = lr.next() * 6.3
+                if roll < 0.7 && H.surface(x, z) == .rock {
+                    // Angular chips: black rock, tan desert between the rocks, the odd olive shrub.
+                    let hex = roll < 0.38 ? "#231e22" : (roll < 0.58 ? "#8f785c" : "#56603a")
+                    ctx.setFillColor(UIColor(hex: hex).cgColor)
+                    let n = 3 + Int(lr.next() * 3)
+                    let pts = (0..<n).map { k -> CGPoint in
+                        let a = turn + Double(k) / Double(n) * 6.283, rr = size * (0.6 + lr.next() * 0.6)
+                        return CGPoint(x: x + cos(a) * rr, y: z + sin(a) * rr)
+                    }
+                    ctx.addLines(between: pts); ctx.closePath(); ctx.fillPath()
+                }
+                gv += 1.6
+            }
+            gx += 1.6
+        }
+        // Cart paths.
+        if !H.cartPaths.isEmpty {
+            // Narrow and soft, so a path near the tee doesn't shout from the tee camera.
+            ctx.setStrokeColor(UIColor(hex: th.id == "redrock" ? "#d8c7ad" : "#cfcbbd").withAlphaComponent(0.55).cgColor)
+            ctx.setLineWidth(1.2); ctx.setLineCap(.round); ctx.setLineJoin(.round)
+            for p in H.cartPaths {
+                ctx.addLines(between: p.map { CGPoint(x: $0.x, y: $0.z) })
+                ctx.strokePath()
             }
         }
         ctx.restoreGState()
@@ -705,7 +739,7 @@ enum WorldBuilder {
         // Real courses: ink round the mapped fairways, greens, tees and bunkers instead of the made-up ones.
         if !H.shapes.isEmpty {
             for sh in H.shapes where [.fairway, .green, .tee, .bunker].contains(sh.kind) {
-                let w = sh.kind == .bunker ? 0.45 : 0.55
+                let w = sh.kind == .bunker ? 0.3 : 0.35
                 for ring in sh.rings {
                     add(ring, closed: true, width: w) { x, z in
                         !H.ponds.contains { hypot(x - $0.x, z - $0.z) < $0.r + 2 } && !ws.contains { $0.contains(x, z, inset: -0.6) }
@@ -859,6 +893,22 @@ enum WorldBuilder {
             g.addChild(at(hull(trunk, scale: 1.2), 0, 2.5, 0))
             for (a, b, c, r) in [(0.0, 7.4, 0.0, 2.9), (-1.7, 5.9, 0.5, 2.2), (1.8, 6.1, -0.4, 2.1)] {
                 g.addChild(at(inkedSphere(r, "#3fb459"), a, b, c))
+            }
+        case "realtree":
+            // A real course's tree: same height as "tree" but a fuller, wider crown, like a mature park tree.
+            let trunk = MeshResource.generateCylinder(height: 5, radius: 0.6)
+            g.addChild(at(ModelEntity(mesh: trunk, materials: [matte("#8a5a36")]), 0, 2.5, 0))
+            for (a, b, c, r, hex) in [(0.0, 7.6, 0.0, 3.6, "#3a9e50"), (-2.3, 6.0, 0.8, 2.9, "#349148"), (2.3, 6.2, -0.6, 2.8, "#3fa654"), (0.4, 6.0, -2.4, 2.6, "#35964b")] {
+                g.addChild(at(inkedSphere(r, hex, outline: 0.1), a, b, c))
+            }
+        case "lavarock":
+            // A low clump of lava boulders: squashed, tilted rounded rocks of a few sizes, not cubes.
+            for (x, z, r, sx, sy, sz, yaw, hex) in [(0.0, 0.0, 1.2, 1.25, 0.6, 1.0, 0.3, "#2a2428"), (1.5, 0.7, 0.8, 1.1, 0.7, 0.9, 1.1, "#332c31"),
+                                                    (-1.3, -0.6, 0.9, 1.2, 0.55, 0.95, 2.0, "#241f23"), (0.4, -1.4, 0.6, 1.0, 0.65, 1.2, 0.7, "#3a3236")] {
+                let b = sphere(r, hex)
+                b.scale = SIMD3(Float(sx), Float(sy), Float(sz))
+                b.orientation = simd_quatf(angle: Float(yaw), axis: [0, 1, 0]) * simd_quatf(angle: 0.18, axis: [1, 0, 0.5])
+                g.addChild(at(b, x, r * sy * 0.45, z))
             }
         case "pine":
             g.addChild(at(cylinder(0.5, 2, "#6b4a2e"), 0, 1, 0))
