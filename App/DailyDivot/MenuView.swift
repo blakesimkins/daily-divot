@@ -10,6 +10,12 @@ struct MenuView: View {
     @State private var showBoard = false
     @State private var showChallenges = false
     @State private var today = Game.makeCourse("daily")
+    /// A locked world that was tapped: shows the All Worlds offer, then starts it once bought.
+    @State private var wanted: String?
+
+    private func tap(_ id: String) {
+        if Store.shared.canPlay(id) { game.playWorld(id); dismiss() } else { wanted = id }
+    }
 
     var body: some View {
         NavigationStack {
@@ -90,6 +96,10 @@ struct MenuView: View {
             showChallenges = true
         }
         .sheet(isPresented: $showBoard) { LeaderboardView(date: today.date) }
+        .sheet(isPresented: Binding(get: { wanted != nil }, set: { if !$0 { wanted = nil } })) {
+            let w = wanted
+            AllWorldsView { if let w { game.playWorld(w); dismiss() } }
+        }
         .sheet(isPresented: $showSettings) {
             SettingsView(game: game, onRestart: { dismiss() })
                 .presentationDetents([.large])
@@ -232,8 +242,9 @@ struct MenuView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 12) {
                 ForEach(Themes.all, id: \.id) { th in
-                    Button { game.playWorld(th.id); dismiss() } label: {
-                        CourseTile(theme: th, best: game.roundLog.best(world: th.id), playing: game.worldID == th.id)
+                    Button { tap(th.id) } label: {
+                        CourseTile(theme: th, best: game.roundLog.best(world: th.id), playing: game.worldID == th.id,
+                                   locked: !Store.shared.canPlay(th.id))
                     }
                     .buttonStyle(.plain)
                 }
@@ -246,8 +257,9 @@ struct MenuView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 12) {
                 ForEach(RealCourses.all) { rc in
-                    Button { game.playWorld(rc.id); dismiss() } label: {
-                        CourseTile(theme: rc.themeValue, best: game.roundLog.best(world: rc.id), playing: game.worldID == rc.id, name: rc.name)
+                    Button { tap(rc.id) } label: {
+                        CourseTile(theme: rc.themeValue, best: game.roundLog.best(world: rc.id), playing: game.worldID == rc.id, name: rc.name,
+                                   locked: !Store.shared.canPlay(rc.id))
                     }
                     .buttonStyle(.plain)
                 }

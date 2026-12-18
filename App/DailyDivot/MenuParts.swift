@@ -274,12 +274,15 @@ struct CourseTile: View {
     var playing = false
     /// A real course's name, shown instead of the look's.
     var name: String? = nil
+    /// Needs the All Worlds purchase.
+    var locked = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             CourseArt(theme: theme)
                 .frame(width: 150, height: 96)
                 .overlay(alignment: .topLeading) { if playing { Chip(text: "Playing", fill: Ink.yellow).padding(8) } }
+                .overlay(alignment: .topTrailing) { if locked { LockChip().padding(8) } }
                 .overlay(alignment: .bottom) { Rectangle().fill(Ink.ink).frame(height: 3) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(name ?? theme.name).font(.system(size: 15, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.75).frame(height: 20)
@@ -292,7 +295,7 @@ struct CourseTile: View {
         .foregroundStyle(Ink.ink)
         .clay(radius: 18)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(name ?? theme.name). " + (best.map { "Best \($0.strokes)" } ?? "Not played yet"))
+        .accessibilityLabel("\(name ?? theme.name). " + (locked ? "Needs All Worlds. " : "") + (best.map { "Best \($0.strokes)" } ?? "Not played yet"))
     }
 }
 
@@ -471,6 +474,13 @@ struct BagView: View {
 struct CoursesView: View {
     let game: Game
     let onPlay: () -> Void
+    /// A locked world that was tapped: shows the All Worlds offer, then starts it once bought.
+    @State private var wanted: String?
+    @State private var showOffer = false
+
+    private func tap(_ id: String) {
+        if Store.shared.canPlay(id) { game.playWorld(id); onPlay() } else { wanted = id; showOffer = true }
+    }
 
     var body: some View {
         ScrollView {
@@ -479,8 +489,26 @@ struct CoursesView: View {
                     .font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
                     .padding(.horizontal, 4)
                 ConditionsCard(game: game)
+                if !Store.shared.ownsAllWorlds {
+                    Button { wanted = nil; showOffer = true } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "lock.open.fill").font(.system(size: 20, weight: .black))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Unlock all worlds").font(.system(size: 18, weight: .black, design: .rounded))
+                                Text("One-time \(Store.shared.price). Pinecrest Links is always free.")
+                                    .font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right").font(.system(size: 15, weight: .black))
+                        }
+                        .foregroundStyle(Ink.ink)
+                        .padding(14)
+                        .clay(Ink.yellow)
+                    }
+                    .buttonStyle(.plain)
+                }
                 ForEach(Themes.all, id: \.id) { th in
-                    Button { game.playWorld(th.id); onPlay() } label: { card(th, id: th.id, name: th.name, blurb: th.blurb) }
+                    Button { tap(th.id) } label: { card(th, id: th.id, name: th.name, blurb: th.blurb) }
                         .buttonStyle(.plain)
                 }
                 Text("Real Utah courses").font(.system(size: 21, weight: .black, design: .rounded)).foregroundStyle(Ink.ink)
@@ -489,7 +517,7 @@ struct CoursesView: View {
                     .font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
                     .padding(.horizontal, 4)
                 ForEach(RealCourses.all) { rc in
-                    Button { game.playWorld(rc.id); onPlay() } label: {
+                    Button { tap(rc.id) } label: {
                         card(rc.themeValue, id: rc.id, name: rc.name,
                              blurb: "\(rc.city) · par \(rc.par) · \(rc.realYards.formatted()) real yards")
                     }
@@ -503,6 +531,9 @@ struct CoursesView: View {
         }
         .background(Ink.cream.ignoresSafeArea())
         .navigationTitle("Courses")
+        .sheet(isPresented: $showOffer) {
+            AllWorldsView { if let w = wanted { game.playWorld(w); onPlay() } }
+        }
     }
 
     private func card(_ th: Theme, id: String, name: String, blurb: String) -> some View {
@@ -511,6 +542,7 @@ struct CoursesView: View {
             CourseArt(theme: th)
                 .frame(height: 120)
                 .overlay(alignment: .topLeading) { if game.worldID == id { Chip(text: "Playing", fill: Ink.yellow).padding(10) } }
+                .overlay(alignment: .topTrailing) { if !Store.shared.canPlay(id) { LockChip().padding(10) } }
                 .overlay(alignment: .bottom) { Rectangle().fill(Ink.ink).frame(height: 3) }
             HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -620,6 +652,7 @@ struct SettingsView: View {
     @State private var soundOn = Sound.enabled
     @State private var hapticsOn = Haptics.enabled
     @State private var check = EngineCheck.Result.idle
+    @State private var showOffer = false
 
     var body: some View {
         NavigationStack {
@@ -656,6 +689,24 @@ struct SettingsView: View {
                     } footer: {
                         Text("When a friend challenges you, when time is running out, and who won.")
                     }
+                }
+                Section {
+                    if Store.shared.ownsAllWorlds {
+                        LabeledContent("All Worlds", value: "Unlocked")
+                    } else {
+                        Button("Unlock all worlds · \(Store.shared.price)") { showOffer = true }
+                    }
+                    Button(Store.shared.busy ? "Checking…" : "Restore Purchases") {
+                        Task { await Store.shared.restore() }
+                    }
+                    .disabled(Store.shared.busy)
+                    if let p = Store.shared.problem {
+                        Text(p).font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Purchases")
+                } footer: {
+                    Text("Bought Dimple's worlds before, or on another iPhone? Restore Purchases brings them back.")
                 }
                 Section("Daily reminder") {
                     Toggle("Remind me when the new course is ready", isOn: Bindable(Reminders.shared).enabled)
@@ -716,6 +767,8 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.bold) } }
+            .sheet(isPresented: $showOffer) { AllWorldsView() }
+            .onAppear { Store.shared.problem = nil }
         }
         .tint(Ink.ink)
         .preferredColorScheme(.light)
