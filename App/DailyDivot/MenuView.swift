@@ -312,11 +312,10 @@ struct MenuView: View {
 
     // MARK: dates
 
+    /// "Fri, Dec 18" in the phone's language. Course days are always Gregorian (see `CourseDate`).
     static func dayLabel(_ date: String) -> String {
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
-        guard let d = f.date(from: date) else { return date }
-        f.dateFormat = "EEE MMM d"
-        return f.string(from: d)
+        guard let d = CourseDate.date(date) else { return date }
+        return d.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
     }
 
     /// "New in 9h" until local midnight, when the next course arrives.

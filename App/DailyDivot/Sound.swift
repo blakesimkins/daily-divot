@@ -22,12 +22,29 @@ enum Sound {
         if engine == nil { start() }
         guard let engine, let node = players[e], let buf = buffers[e] else { return }
         if !engine.isRunning { try? engine.start() }
+        // Still stopped (an interruption, or no audio hardware right now): playing a node on a
+        // stopped engine raises an Objective-C exception and crashes the app, so stay quiet.
+        guard engine.isRunning else { return }
         node.volume = Float(max(0, min(1, volume)))
         node.scheduleBuffer(buf, at: nil, options: .interrupts)
         if !node.isPlaying { node.play() }
     }
 
+    /// After the system resets media services, the old engine and nodes are dead: build new ones next time.
+    private static var resetObserver: NSObjectProtocol?
+
     private static func start() {
+        if resetObserver == nil {
+            resetObserver = NotificationCenter.default.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification,
+                                                                   object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated {
+                    Sound.engine?.stop()
+                    Sound.engine = nil
+                    Sound.players = [:]
+                    Sound.buffers = [:]
+                }
+            }
+        }
         try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
         try? AVAudioSession.sharedInstance().setActive(true)
         let eng = AVAudioEngine()

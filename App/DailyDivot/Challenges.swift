@@ -178,11 +178,15 @@ final class Challenges {
         struct Res: Decodable { var challenge: Challenge }
         while let p = queue.first {
             let body: [String: Any] = ["shots": p.shots, "strokes": p.strokes]
-            let (status, r): (Int, Res?) = await Leaderboard.shared.send("PUT", "v1/challenges/\(p.id)/holes/\(p.hole)", body: body)
-            if status == 0 || status >= 500 { return }          // offline or server trouble: try later
+            let path = "v1/challenges/\(p.id)/holes/\(p.hole)"
+            let (status, r): (Int, Res?) = await Leaderboard.shared.send("PUT", path, body: body)
+            if Leaderboard.retryLater(status) { return }        // offline, server trouble, rate limit, sign-in trouble: try later
             if status == 426 { Leaderboard.shared.markTooOld(); return }   // keep it for after the update
             if let r { upsert(r.challenge) }
-            else { problem = "Hole \(p.hole) of the challenge didn't count: \(Leaderboard.shared.lastError ?? "refused (\(status))")" }
+            else if !(200..<300).contains(status) {
+                problem = "Hole \(p.hole) of the challenge didn't count: \(Leaderboard.shared.lastError ?? "refused (\(status))")"
+                Leaderboard.shared.keepRefused(path: path, status: status, strokes: p.strokes, shots: p.shots)
+            }
             queue.removeFirst()
             save()
         }
@@ -194,7 +198,7 @@ final class Challenges {
     }
 
     private func load<T: Decodable>(_ key: String) -> T? {
-        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) }
+        SavedData.load(T.self, key, defaults: defaults)
     }
 
     private func save() {
@@ -508,8 +512,10 @@ struct ChallengeLine: View {
             if let c {
                 // The hole-by-hole scores are on the card above; this line just says where it stands.
                 let mine = game.cards.count, myPar = game.cards.reduce(0, +) - c.pars.prefix(mine).reduce(0, +)
-                let both = min(mine, c.other.thru) == 0 ? nil : (0..<9).filter { $0 < game.cards.count && c.other.cards[$0] != nil }
-                let lead = both.map { ix in ix.reduce(0) { $0 + c.other.cards[$1]! - game.cards[$1] } }
+                // `cards` comes from the server: never index past its end.
+                let theirs = c.other.cards
+                let both = min(mine, c.other.thru) == 0 ? nil : (0..<9).filter { $0 < game.cards.count && $0 < theirs.count && theirs[$0] != nil }
+                let lead = both.map { ix in ix.reduce(0) { $0 + (theirs[$1] ?? 0) - game.cards[$1] } }
                 if c.isOpen && c.isGroup {
                     // Where I'd place on score against par so far, among those who've started.
                     let going = c.rivals.filter { $0.thru > 0 }

@@ -97,8 +97,7 @@ struct PlayerStats: Codable, Equatable {
     }
 
     static func load() -> PlayerStats {
-        if let d = UserDefaults.standard.data(forKey: "dd.stats"), let v = try? JSONDecoder().decode(PlayerStats.self, from: d) { return v }
-        return PlayerStats()
+        SavedData.load(PlayerStats.self, "dd.stats") ?? PlayerStats()
     }
     func save() {
         if let d = try? JSONEncoder().encode(self) { UserDefaults.standard.set(d, forKey: "dd.stats") }

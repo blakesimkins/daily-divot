@@ -640,7 +640,8 @@ struct MonthCalendar: View {
     let played: Set<Int>
 
     var body: some View {
-        let cal = Calendar.current
+        // Gregorian, like the course days in `played` (a Hebrew or Islamic month wouldn't line up).
+        let cal = CourseDate.calendar
         let now = Date()
         let comps = cal.dateComponents([.year, .month, .day], from: now)
         let todayN = comps.day ?? 1

@@ -283,13 +283,7 @@ struct LeaderboardView: View {
         return f.string(from: d.addingTimeInterval(Double(n) * 86400))
     }
 
-    static func niceDate(_ s: String) -> String {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd"
-        guard let d = f.date(from: s) else { return s }
-        f.dateFormat = "EEE MMM d"
-        return f.string(from: d)
-    }
+    static func niceDate(_ s: String) -> String { MenuView.dayLabel(s) }
 }
 
 /// First time only: pick the name friends will see.
