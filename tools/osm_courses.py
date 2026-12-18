@@ -47,7 +47,7 @@ COURSES = [
          holes=[str(i) for i in range(10, 19)], sea=True, sand="white"),   # Carmel Bay plays as water
     # The Stadium and Valley courses share refs 1-18: pick by name.
     dict(key="sawgrassisle", name="Sawgrass Isle", city="Ponte Vedra Beach", theme="lowcountry", osm=("relation", 1783123),
-         holes=["Stadium %d" % i for i in range(10, 19)], by_name=True, sand="white"),
+         holes=["Stadium %d" % i for i in range(10, 19)], by_name=True, sand="white", lakes="near"),
 ]
 
 
@@ -473,6 +473,10 @@ def green_middle(poly):
     return best or (sum(xs) / len(xs), sum(zs) / len(zs))
 
 
+def area(poly):
+    return abs(sum(poly[i - 1][0] * poly[i][1] - poly[i][0] * poly[i - 1][1] for i in range(len(poly)))) / 2
+
+
 def edge_dist(p, poly):
     return min(dist_seg(p, poly[i - 1], poly[i]) for i in range(len(poly)))
 
@@ -691,6 +695,9 @@ def build():
                 for x, z, r in cs:
                     X, Z = T((x, z)); R = r * SCALE
                     R = min(R, math.hypot(X - cup[0], Z - cup[1]) - GREEN_R - 5, math.hypot(X, Z) - 14)
+                    # Far from play the lake is only drawn (the outline): fewer circles keep busy holes quick to load.
+                    if c.get("lakes") == "near" and dist_path((X, Z), gpath) - R > 50:
+                        continue
                     if R > 3:
                         gw.append((X, Z, R))
             def G(gx, gz):   # game frame -> real yards
@@ -700,8 +707,8 @@ def build():
                 gw += sea_ponds(win, lambda x, z: dem(*latlon(G(x, z))) < SEA_M, cup)
             # The real ground around this hole, clipped to the part Dimple draws.
             enc = []
-            def ring(pts):
-                q = clip([T(p) for p in pts], *win)
+            def ring(pts, box=win):
+                q = clip([T(p) for p in pts], *box)
                 if len(q) < 3: return None
                 q = simplify_ring(q, 0.7)
                 if len(q) < 3 or abs(sum(q[i-1][0]*q[i][1]-q[i][0]*q[i-1][1] for i in range(len(q)))) < 4: return None
@@ -713,6 +720,11 @@ def build():
                     if k == "t" and not (inside(tee, pts) or edge_dist(tee, pts) < 8): continue
                     q = ring(pts)
                     if not q: continue
+                    if k == "t" and area([T(p) for p in pts]) > 150:
+                        # A long tee complex (all the tee boxes as one strip) looms in front of the camera:
+                        # draw just this tee's part of it.
+                        q = ring(pts, (-7, -7, 7, 9))
+                        if not q: continue
                     # Holes in the outline (a clearing in a wood, say) follow after "/": they show the ground below.
                     enc.append(k + "/".join([q] + [h for h in map(ring, hs) if h]))
                 if k == "t" and not any(e[0] == "t" and inside((0, 0), [tuple(map(float, v.split(","))) for v in e[1:].split("/")[0].split(" ")]) for e in enc):
