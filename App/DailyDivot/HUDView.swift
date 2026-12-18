@@ -237,6 +237,8 @@ struct RoundButton: View {
 struct ScoreCardView: View {
     let game: Game
     @Binding var showMenu: Bool
+    /// Play again on a practice course opens its round setup (wind, greens, rain) first.
+    @State private var showSetup = false
 
     var body: some View {
         let finished = game.phase == .finished
@@ -297,7 +299,7 @@ struct ScoreCardView: View {
                 }
                 HStack(spacing: 10) {
                     if !oneGo {
-                        cardButton("Play again", fill: Ink.card) { game.newRound() }
+                        cardButton("Play again", fill: Ink.card) { showSetup = true }
                     }
                     if game.worldID == "daily" && game.cards.count == 9 {
                         // Wordle-style: coloured squares for the nine holes, opens the share sheet.
@@ -320,6 +322,14 @@ struct ScoreCardView: View {
         .background(Ink.card, in: RoundedRectangle(cornerRadius: 24))
         .overlay(RoundedRectangle(cornerRadius: 24).stroke(Ink.ink, lineWidth: 4))
         .background(RoundedRectangle(cornerRadius: 24).fill(Ink.ink).offset(y: 8))
+        .sheet(isPresented: $showSetup) {
+            NavigationStack {
+                RoundSetupView(game: game, world: game.worldID, onPlay: { showSetup = false })
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { showSetup = false } } }
+            }
+            .tint(Ink.ink)
+            .preferredColorScheme(.light)
+        }
     }
 }
 

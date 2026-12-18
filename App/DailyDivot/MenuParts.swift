@@ -474,12 +474,14 @@ struct BagView: View {
 struct CoursesView: View {
     let game: Game
     let onPlay: () -> Void
-    /// A locked world that was tapped: shows the All Worlds offer, then starts it once bought.
+    /// A locked world that was tapped: shows the All Worlds offer, then its round setup once bought.
     @State private var wanted: String?
     @State private var showOffer = false
+    /// The world whose round setup (wind, greens, rain) is open.
+    @State private var setupFor: String?
 
     private func tap(_ id: String) {
-        if Store.shared.canPlay(id) { game.playWorld(id); onPlay() } else { wanted = id; showOffer = true }
+        if Store.shared.canPlay(id) { setupFor = id } else { wanted = id; showOffer = true }
     }
 
     var body: some View {
@@ -488,7 +490,6 @@ struct CoursesView: View {
                 Text("The daily course changes every day and counts for the leaderboard. Worlds are for practice and fun.")
                     .font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
                     .padding(.horizontal, 4)
-                ConditionsCard(game: game)
                 if !Store.shared.ownsAllWorlds {
                     Button { wanted = nil; showOffer = true } label: {
                         HStack(spacing: 12) {
@@ -532,8 +533,9 @@ struct CoursesView: View {
         .background(Ink.cream.ignoresSafeArea())
         .navigationTitle("Courses")
         .sheet(isPresented: $showOffer) {
-            AllWorldsView { if let w = wanted { game.playWorld(w); onPlay() } }
+            AllWorldsView { if let w = wanted { Task { try? await Task.sleep(for: .seconds(0.45)); setupFor = w } } }
         }
+        .navigationDestination(item: $setupFor) { w in RoundSetupView(game: game, world: w, onPlay: onPlay) }
     }
 
     private func card(_ th: Theme, id: String, name: String, blurb: String) -> some View {
@@ -836,52 +838,142 @@ struct NicknameView: View {
     }
 }
 
-/// Practice conditions: how hard the wind blows, how firm the greens are, and rain.
-/// The daily course and challenges always play standard, so this says so.
-struct ConditionsCard: View {
+/// The step between tapping a practice course and teeing off: pick the wind, how firm the
+/// greens are, and rain. Starts with the last choice. The daily course and challenges never
+/// come here: they always play standard, the same for everyone.
+struct RoundSetupView: View {
     let game: Game
+    let world: String
+    let onPlay: () -> Void
+
+    private var real: RealCourse? { RealCourses.byID(world) }
+    private var theme: Theme { real?.themeValue ?? Themes.byID(world) ?? Themes.all[0] }
+    private var name: String { real?.name ?? theme.name }
+    private var blurb: String {
+        real.map { "\($0.city) · par \($0.par) · \($0.realYards.formatted()) real yards" } ?? theme.blurb
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Conditions").font(.system(size: 19, weight: .black, design: .rounded))
-                Spacer()
-                if !game.practiceConditions.isStandard {
-                    Button("Reset") { game.practiceConditions = .standard }
-                        .font(.system(size: 14, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted)
+        let c = game.practiceConditions
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                VStack(spacing: 0) {
+                    CourseArt(theme: theme)
+                        .frame(height: 92)
+                        .overlay(alignment: .bottom) { Rectangle().fill(Ink.ink).frame(height: 3) }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name).font(.system(size: 22, weight: .black, design: .rounded))
+                        Text(blurb).font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                            .lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
                 }
+                .clay()
+
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Conditions").font(.system(size: 21, weight: .black, design: .rounded))
+                    Spacer()
+                    if !c.isStandard {
+                        Button("Reset") { game.practiceConditions = .standard; Haptics.tick() }
+                            .font(.system(size: 15, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted)
+                    }
+                }
+                .padding(.horizontal, 4)
+
+                ConditionRow(title: "Wind", options: Conditions.Wind.allCases, current: c.wind,
+                             note: Self.note(c.wind)) { game.practiceConditions.wind = $0 }
+                ConditionRow(title: "Greens", options: Conditions.Greens.allCases, current: c.greens,
+                             note: Self.note(c.greens)) { game.practiceConditions.greens = $0 }
+                ConditionRow(title: "Rain", options: [false, true], current: c.rain,
+                             note: c.rain ? "Wet ground: the ball bounces and rolls a lot less." : "Dry ground.") { game.practiceConditions.rain = $0 }
+
             }
-            row("Wind", Conditions.Wind.allCases, game.practiceConditions.wind) { game.practiceConditions.wind = $0 }
-            row("Greens", Conditions.Greens.allCases, game.practiceConditions.greens) { game.practiceConditions.greens = $0 }
-            row("Rain", [false, true], game.practiceConditions.rain) { game.practiceConditions.rain = $0 }
-            Text("For worlds only. The daily course and challenges always play the same for everyone.")
-                .font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+            .padding(16).padding(.bottom, 12)
+        }
+        .safeAreaInset(edge: .bottom) {
+          VStack(spacing: 6) {
+            Text(c.isStandard
+                 ? "Standard conditions: this round can set a best score."
+                 : "Changed conditions: this round won't count for best scores.")
+                .font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(Ink.ink.opacity(0.75))
+                .multilineTextAlignment(.center)
+            Button {
+                Haptics.tick()
+                game.playWorld(world)
+                onPlay()
+            } label: {
+                Label("Tee off", systemImage: "figure.golf")
+                    .font(.system(size: 20, weight: .black, design: .rounded))
+                    .foregroundStyle(Ink.ink)
+                    .frame(maxWidth: .infinity, minHeight: 58)
+                    .clay(Ink.yellow, radius: 18)
+            }
+            .buttonStyle(.plain)
+          }
+            .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 4)
+            .background(Ink.cream.opacity(0.96).ignoresSafeArea())
         }
         .foregroundStyle(Ink.ink)
-        .padding(14)
+        .background(Ink.cream.ignoresSafeArea())
+        .navigationTitle("Round setup")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    static func note(_ w: Conditions.Wind) -> String {
+        switch w {
+        case .calm: "No wind at all."
+        case .normal: "Each hole's usual breeze, like the daily course."
+        case .strong: "About twice as strong. Every hole has some."
+        case .wild: "Gusty and big. Aim well off the flag."
+        }
+    }
+
+    static func note(_ g: Conditions.Greens) -> String {
+        switch g {
+        case .soft: "The ball stops quickly on the green."
+        case .normal: "The usual bounce and roll."
+        case .firm: "Bouncy and quick. Land short and let it run."
+        }
+    }
+}
+
+/// One condition (wind, greens or rain): a row of choices with a line saying what the pick does.
+struct ConditionRow<T: Hashable>: View {
+    let title: String
+    let options: [T]
+    let current: T
+    let note: String
+    let set: (T) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.system(size: 16, weight: .heavy, design: .rounded))
+            HStack(spacing: 8) {
+                ForEach(options, id: \.self) { o in
+                    Button { set(o); Haptics.tick() } label: {
+                        Text(Self.label(o))
+                            .font(.system(size: 15, weight: .black, design: .rounded))
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                            .frame(maxWidth: .infinity, minHeight: 40)
+                            .background(o == current ? Ink.yellow : Color.white, in: RoundedRectangle(cornerRadius: 12))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Ink.ink, lineWidth: o == current ? 2.5 : 1.2))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(title) \(Self.label(o))")
+                    .accessibilityAddTraits(o == current ? .isSelected : [])
+                }
+            }
+            Text(note).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(Ink.ink)
+        .padding(.horizontal, 14).padding(.vertical, 10)
         .clay()
     }
 
-    private func label<T>(_ v: T) -> String {
+    static func label(_ v: T) -> String {
         if let b = v as? Bool { return b ? "On" : "Off" }
         return "\(v)".capitalized
-    }
-
-    private func row<T: Hashable>(_ title: String, _ options: [T], _ current: T, _ set: @escaping (T) -> Void) -> some View {
-        HStack(spacing: 8) {
-            Text(title).font(.system(size: 15, weight: .heavy, design: .rounded)).frame(width: 62, alignment: .leading)
-            ForEach(options, id: \.self) { o in
-                Button { set(o) } label: {
-                    Text(label(o))
-                        .font(.system(size: 14, weight: .black, design: .rounded))
-                        .lineLimit(1).minimumScaleFactor(0.7)
-                        .frame(maxWidth: .infinity, minHeight: 36)
-                        .background(o == current ? Ink.yellow : Color.white, in: RoundedRectangle(cornerRadius: 10))
-                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Ink.ink, lineWidth: o == current ? 2.5 : 1.2))
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(o == current ? .isSelected : [])
-            }
-        }
     }
 }

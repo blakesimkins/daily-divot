@@ -10,11 +10,19 @@ struct MenuView: View {
     @State private var showBoard = false
     @State private var showChallenges = false
     @State private var today = Game.makeCourse("daily")
-    /// A locked world that was tapped: shows the All Worlds offer, then starts it once bought.
+    /// A locked world that was tapped: shows the All Worlds offer, then its round setup once bought.
     @State private var wanted: String?
+    /// The world whose round setup (wind, greens, rain) is open. Test builds: `-setup <world>`.
+    @State private var setupFor: String? = MenuView.argValue("-setup")
 
     private func tap(_ id: String) {
-        if Store.shared.canPlay(id) { game.playWorld(id); dismiss() } else { wanted = id }
+        if Store.shared.canPlay(id) { setupFor = id } else { wanted = id }
+    }
+
+    static func argValue(_ name: String) -> String? {
+        let a = ProcessInfo.processInfo.arguments
+        guard let i = a.firstIndex(of: name), i + 1 < a.count else { return nil }
+        return a[i + 1]
     }
 
     var body: some View {
@@ -83,6 +91,7 @@ struct MenuView: View {
             }
             .background(Ink.cream.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(item: $setupFor) { w in RoundSetupView(game: game, world: w, onPlay: { dismiss() }) }
             .navigationDestination(isPresented: $showChallenges) { ChallengesView(game: game, onPlay: { dismiss() }) }
         }
         .tint(Ink.ink)
@@ -98,7 +107,7 @@ struct MenuView: View {
         .sheet(isPresented: $showBoard) { LeaderboardView(date: today.date) }
         .sheet(isPresented: Binding(get: { wanted != nil }, set: { if !$0 { wanted = nil } })) {
             let w = wanted
-            AllWorldsView { if let w { game.playWorld(w); dismiss() } }
+            AllWorldsView { if let w { Task { try? await Task.sleep(for: .seconds(0.45)); setupFor = w } } }
         }
         .sheet(isPresented: $showSettings) {
             SettingsView(game: game, onRestart: { dismiss() })
