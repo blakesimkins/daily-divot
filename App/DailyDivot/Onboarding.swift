@@ -14,6 +14,14 @@ final class Onboarding {
         didSet { UserDefaults.standard.set(stage, forKey: Onboarding.key) }
     }
 
+    /// The practice hole should start at launch (left half-played, or `-practice` in test builds).
+    static var resumesPractice: Bool {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-practice") { return true }
+        #endif
+        return UserDefaults.standard.integer(forKey: key) == 1
+    }
+
     /// The welcome screen (name + golfer) is up.
     var showWelcome = false
 
@@ -24,15 +32,15 @@ final class Onboarding {
         #if DEBUG
         // Test builds: `-onboarding` shows it every launch (for screenshots and testing).
         if args.contains("-onboarding") { stage = 0; showWelcome = true; return }
-        // `-practice` goes straight to the practice hole (add -autoplay to watch the coach's tips).
-        if args.contains("-practice") { game.startTutorial(); return }
+        // `-practice` goes straight to the practice hole (add -autoplay to watch the coach's tips); Game starts it.
+        if args.contains("-practice") { return }
         #endif
         // Screenshot and test launches go straight to what they asked for.
         if game.autoplay || args.contains("-menu") || args.contains("-world") { return }
         if stage == 0 && (game.stats.holes > 0 || game.dailyThru > 0) { stage = 2 }
         if stage == 0 { showWelcome = true }
         // The app was closed during the practice hole: pick it up again.
-        else if stage == 1 { game.startTutorial() }
+        else if stage == 1 && !game.tutorial { game.startTutorial() }
     }
 
     /// Welcome done: the practice hole starts.
@@ -106,6 +114,7 @@ struct WelcomeView: View {
 
                     Text("Next: one practice hole with a few tips. It doesn't count.")
                         .font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                        .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
                 }
                 .foregroundStyle(Ink.ink)
@@ -169,10 +178,10 @@ struct WelcomeView: View {
             VStack(spacing: 3) {
                 GolferFace(id: g.id, size: 58)
                 Text(g.name).font(.system(size: 13, weight: .heavy, design: .rounded))
-                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .lineLimit(1).minimumScaleFactor(0.6)
             }
             .foregroundStyle(Ink.ink)
-            .padding(.vertical, 8).padding(.horizontal, 4)
+            .padding(.vertical, 8).padding(.horizontal, 3)
             .frame(maxWidth: .infinity)
             .clay(on ? Ink.yellow : Ink.card, radius: 16)
         }

@@ -657,7 +657,7 @@ struct SettingsView: View {
                                 LabeledContent("Nickname", value: me.name)
                             }
                         } else {
-                            Text("You'll pick a nickname when you first join today's leaderboard.")
+                            Text("No nickname yet. You'll pick one when you open the leaderboard.")
                                 .font(.system(size: 14, weight: .medium, design: .rounded)).foregroundStyle(.secondary)
                         }
                     } header: {

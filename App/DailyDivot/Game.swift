@@ -194,7 +194,7 @@ final class Game {
         guard tutorial, !inIntro, !overview else { return nil }
         switch phase {
         case .flying:
-            return canSwipe && !coachDone.contains(.spin) ? .spin : nil
+            return canSwipe && !coachDone.contains(.spin) && spinTipShots <= 2 ? .spin : nil
         case .aiming:
             guard pickUpT <= 0 else { return nil }
             if !coachDone.contains(.aim) { return .aim }
@@ -205,18 +205,31 @@ final class Game {
         }
     }
 
-    /// Same practice hole every time: a calm, pond-free par 4 on Pinecrest Links (driver, iron, putt).
-    private static func tutorialCourse() -> (Course, Int) {
+    /// Same practice hole every time: a calm par 4 on Pinecrest Links (driver, iron, putt).
+    /// Pinecrest always has a pond or two, so pick the par 4 whose water sits furthest from the
+    /// fairway and green: a first-timer shouldn't splash on their first swing.
+    private static let tutorialPick: (Course, Int) = {
         let theme = Themes.byID("links")
         var best: (Course, Int)?
-        for n in 0..<12 {
+        var bestGap = -Double.infinity
+        for n in 0..<6 {
             let c = Course(date: "2026-12-14", seed: divotHash("dimple:practice:\(n)"), theme: theme)
-            guard let i = c.pars.firstIndex(of: 4) else { continue }
-            if best == nil { best = (c, i) }
-            if c.hole(i).ponds.isEmpty { return (c, i) }
+            for i in c.pars.indices where c.pars[i] == 4 {
+                let h = c.hole(i)
+                // Clear ground between each pond's edge and the line of play (fairway or green).
+                var gap = Double.infinity
+                for p in h.ponds {
+                    for q in h.path { gap = min(gap, hypot(p.x - q.x, p.z - q.z) - p.r - h.fairwayHalfWidth) }
+                    gap = min(gap, hypot(p.x - h.cup.x, p.z - h.cup.z) - p.r - h.greenRadius)
+                }
+                if gap > bestGap { bestGap = gap; best = (c, i) }
+            }
         }
         return best ?? (Course(date: "2026-12-14", seed: divotHash("dimple:practice"), theme: theme), 0)
-    }
+    }()
+    private static func tutorialCourse() -> (Course, Int) { tutorialPick }
+    /// Shots so far that showed the spin tip. It stops after two, swiped or not.
+    @ObservationIgnored private var spinTipShots = 0
 
     /// Start (or restart) the practice hole. Today's round is left exactly as it was.
     func startTutorial() {
@@ -225,6 +238,7 @@ final class Game {
         let (c, i) = Game.tutorialCourse()
         course = c
         coachDone = []
+        spinTipShots = 0
         cards = []
         holeIndex = i
         startHole()
@@ -267,6 +281,9 @@ final class Game {
         course = c
         play = HolePlay(hole: c.hole(0))
         if w == "daily", !autoplay { restoreDaily() } else { startHole() }
+        // Closed during the practice hole (or a test launch with -practice): straight back to it,
+        // so today's first hole doesn't flash up first.
+        if Onboarding.resumesPractice { startTutorial() }
     }
 
     // MARK: today's round: played once, kept across app restarts
@@ -673,6 +690,7 @@ final class Game {
         if tutorial {
             if let tip = coachTip { coachDone.insert(tip) }
             coachDone.insert(.aim)
+            if club != .putter && hole.spinRules { spinTipShots += 1 }
         }
         lastSwing = club
         shotStart = play.ball.position
