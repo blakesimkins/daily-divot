@@ -13,6 +13,11 @@ final class SceneRig {
     private var pole: Entity?
     private var flag: Entity?
     private var builtVersion = -1
+    /// Worlds worked out off the main thread (`WorldBuilder.prepare`), newest last; holes still being
+    /// worked out; and upcoming holes already asked for.
+    private var preps: [WorldBuilder.Prep] = []
+    private var preparing: [Hole] = []
+    private var prefetched: [(course: Course, index: Int)] = []
 
     private let ball: ModelEntity
     private let stripe: ModelEntity
@@ -310,7 +315,18 @@ final class SceneRig {
     func update(_ g: Game, dt rawDt: Double) {
         let dt = min(0.05, rawDt)
         let H = g.hole
-        if builtVersion != g.holeVersion { rebuild(g) }
+        if builtVersion != g.holeVersion {
+            // A new hole: put its world together from data worked out off the main thread. Until that's
+            // ready (a fraction of a second, and usually already done while the hole card was up) the
+            // scene keeps its last frame, rather than the whole app stalling while it's worked out.
+            guard let prep = preps.last(where: { $0.hole === H }) else {
+                prepare(H)
+                return
+            }
+            rebuild(g, prep)
+        }
+        // While the hole card is up, get the next hole ready.
+        if g.phase == .holeCard && g.holeIndex + 1 < g.course.pars.count { prefetch(g.course, g.holeIndex + 1) }
         if appliedDesign != g.ballDesign {
             appliedDesign = g.ballDesign
             ball.model?.materials = [BallTexture.material(g.ballDesign)]
@@ -613,10 +629,39 @@ final class SceneRig {
         }
     }
 
-    private func rebuild(_ g: Game) {
+    /// Works out a hole's world on a background thread.
+    private func prepare(_ H: Hole) {
+        guard !preparing.contains(where: { $0 === H }), !preps.contains(where: { $0.hole === H }) else { return }
+        preparing.append(H)
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let prep = WorldBuilder.prepare(H)
+            await self?.prepared(prep)
+        }
+    }
+
+    private func prepared(_ prep: WorldBuilder.Prep) {
+        preparing.removeAll { $0 === prep.hole }
+        preps.append(prep)
+        // Keep only a few: the hole being played, the next one, and one spare.
+        if preps.count > 3 { preps.removeFirst(preps.count - 3) }
+    }
+
+    /// Gets a hole that's coming up ready: makes it (if the course hasn't yet) and works out its world,
+    /// all off the main thread.
+    private func prefetch(_ course: Course, _ index: Int) {
+        guard !prefetched.contains(where: { $0.course === course && $0.index == index }) else { return }
+        prefetched.append((course, index))
+        if prefetched.count > 3 { prefetched.removeFirst() }
+        Task.detached(priority: .utility) { [weak self] in
+            let H = course.hole(index)
+            await self?.prepare(H)
+        }
+    }
+
+    private func rebuild(_ g: Game, _ prep: WorldBuilder.Prep) {
         applyAimTint(g)
         world?.removeFromParent()
-        let built = WorldBuilder.build(g.hole)
+        let built = WorldBuilder.build(g.hole, prep: prep)
         world = built.world
         pole = built.pole
         flag = built.flag
@@ -626,7 +671,7 @@ final class SceneRig {
             return (e, Double(e.position.x), Double(e.position.z), max(1.5, 3.2 * s), 1.0)
         }
         shells = built.shells
-        greenGrid.build(g.hole)
+        greenGrid.build(g.hole, lines: prep.green)
         builtVersion = g.holeVersion
         pinUp = 0
         let o = overviewPose(g.hole)

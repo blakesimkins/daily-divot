@@ -16,10 +16,10 @@ final class GreenGrid {
     private var shown = 0.0
 
     /// Half-width of the gridded square around the cup, and line spacing (yards).
-    private static let reach = 26.0
-    private static let step = 1.6
+    nonisolated private static let reach = 26.0
+    nonisolated private static let step = 1.6
     /// Slope (rise per yard) above which a line counts as steep.
-    private static let steepAt = 0.07
+    nonisolated private static let steepAt = 0.07
 
     init() {
         root.addChild(flat)
@@ -43,7 +43,7 @@ final class GreenGrid {
         return m
     }
 
-    private static func slope(_ H: Hole, _ x: Double, _ z: Double) -> (gx: Double, gz: Double, s: Double) {
+    nonisolated private static func slope(_ H: Hole, _ x: Double, _ z: Double) -> (gx: Double, gz: Double, s: Double) {
         let e = 0.5
         let gx = (H.height(x + e, z) - H.height(x - e, z)) / (2 * e)
         let gz = (H.height(x, z + e) - H.height(x, z - e)) / (2 * e)
@@ -51,27 +51,24 @@ final class GreenGrid {
     }
 
     /// Water, sand and the like don't get grid lines: only ground a putt could roll on.
-    private static func rollable(_ H: Hole, _ x: Double, _ z: Double) -> Bool {
+    nonisolated private static func rollable(_ H: Hole, _ x: Double, _ z: Double) -> Bool {
         if let sea = H.theme.sea, H.height(x, z) < sea + 0.2 { return false }
         for p in H.ponds where hypot(x - p.x, z - p.z) < p.r + 2 { return false }
         for b in H.bunkers where hypot(x - b.x, z - b.z) < b.r { return false }
         return H.height(x, z) > -40
     }
 
-    func build(_ H: Hole) {
-        hole = H
-        spots = []
-        flow.indices.forEach { flow[$0].e.isEnabled = false }
-        guard H.theme.kind == .terrain else {
-            flat.model = nil
-            steep.model = nil
-            return
-        }
-        let pale = ["glacier", "moon"].contains(H.theme.id)
-        let ink = UIColor(hex: "#2b2541")
-        let lineColor = pale ? ink : .white
-        let hot = pale ? UIColor(hex: "#3a86ff") : UIColor(hex: "#ffc21a")
+    /// The grid's lines and the places flow dots can start, worked out off the main thread
+    /// (see `WorldBuilder.prepare`).
+    struct Lines {
+        var flat: (p: [SIMD3<Float>], i: [UInt32]) = ([], [])
+        var steep: (p: [SIMD3<Float>], i: [UInt32]) = ([], [])
+        var spots: [(x: Double, z: Double)] = []
+    }
 
+    nonisolated static func lines(_ H: Hole) -> Lines {
+        var out = Lines()
+        guard H.theme.kind == .terrain else { return out }
         var fp: [SIMD3<Float>] = [], fi: [UInt32] = []
         var sp: [SIMD3<Float>] = [], si: [UInt32] = []
         let R = Self.reach, st = Self.step, half = 0.055
@@ -107,19 +104,37 @@ final class GreenGrid {
                 }
             }
         }
-        flat.model = Self.model(fp, fi, Self.mat(lineColor, pale ? 0.35 : 0.22))
-        steep.model = Self.model(sp, si, Self.mat(hot, pale ? 0.85 : 0.9))
-
+        out.flat = (fp, fi)
+        out.steep = (sp, si)
         // Places where flow dots can start: anywhere in reach that tilts enough to roll.
         var x = cx - R
         while x <= cx + R {
             var z = cz - R
             while z <= cz + R {
-                if hypot(x - cx, z - cz) < R - 2, Self.rollable(H, x, z), Self.slope(H, x, z).s > Self.steepAt * 0.6 { spots.append((x, z)) }
+                if hypot(x - cx, z - cz) < R - 2, Self.rollable(H, x, z), Self.slope(H, x, z).s > Self.steepAt * 0.6 { out.spots.append((x, z)) }
                 z += 1.2
             }
             x += 1.2
         }
+        return out
+    }
+
+    func build(_ H: Hole, lines: Lines? = nil) {
+        hole = H
+        flow.indices.forEach { flow[$0].e.isEnabled = false }
+        let L = lines ?? Self.lines(H)
+        spots = L.spots
+        guard H.theme.kind == .terrain else {
+            flat.model = nil
+            steep.model = nil
+            return
+        }
+        let pale = ["glacier", "moon"].contains(H.theme.id)
+        let ink = UIColor(hex: "#2b2541")
+        let lineColor = pale ? ink : .white
+        let hot = pale ? UIColor(hex: "#3a86ff") : UIColor(hex: "#ffc21a")
+        flat.model = Self.model(L.flat.p, L.flat.i, Self.mat(lineColor, pale ? 0.35 : 0.22))
+        steep.model = Self.model(L.steep.p, L.steep.i, Self.mat(hot, pale ? 0.85 : 0.9))
         let dotMat = Self.mat(lineColor, pale ? 0.85 : 0.8)
         for i in flow.indices {
             flow[i].e.model?.materials = [dotMat]

@@ -122,7 +122,7 @@ enum WorldBuilder {
     // MARK: cup
 
     /// Ground squares whose centre is this close to the cup are left out of the terrain.
-    static let cupGap = 2.2
+    nonisolated static let cupGap = 2.2
     /// The cup's opening and depth (in the drawn world; the ball is drawn at about 0.28 radius).
     static let cupRadius: Float = 0.7, cupDepth: Float = 0.8
 
@@ -202,16 +202,19 @@ enum WorldBuilder {
     // MARK: world
 
     /// Builds everything that belongs to one hole: ground, water, props, cup and flag.
-    static func build(_ H: Hole) -> (world: Entity, pole: Entity, flag: Entity, props: [Entity], shells: [Entity]) {
+    /// `prep` is the slow part, worked out ahead off the main thread (see `prepare`); without it
+    /// (or with one for another hole) it is worked out here.
+    static func build(_ H: Hole, prep: Prep? = nil) -> (world: Entity, pole: Entity, flag: Entity, props: [Entity], shells: [Entity]) {
+        let p = prep.flatMap { $0.hole === H ? $0 : nil } ?? prepare(H)
         let th = H.theme
         let world = Entity()
         world.name = "world"
-        let D = dir(H.tee, H.cup), Rt = (x: -D.z, z: D.x)
+        let D = dir(H.tee, H.cup)
 
         world.addChild(sky(th))
 
         if th.kind == .terrain {
-            if let ground = terrain(H, D: D, Rt: Rt) { world.addChild(ground) }
+            if let ground = p.ground.flatMap(groundEntity) { world.addChild(ground) }
             // Real courses sit on real ground that can drop well below the tee: keep the endless ground plane under it.
             let baseY: Double = th.sea != nil ? th.sea! - 4 : (th.id == "house" ? -0.8 : min(-6, (H.dem?.lowest ?? 0) - 6))
             // Real courses: same as the unmapped ground; by the ocean, open sea all round.
@@ -230,7 +233,7 @@ enum WorldBuilder {
             let m = ModelEntity(mesh: .generatePlane(width: 4000, depth: 4000), materials: [matte("#2fa8e0")])
             world.addChild(at(m, 0, sea, 0))
         }
-        let ws = waters(H)
+        let ws = p.waters
         for w in ws { if let m = waterMesh(w) { world.addChild(m) } }
         for b in H.bands where b.kind != .void {
             let lava = b.kind == .lava
@@ -290,7 +293,7 @@ enum WorldBuilder {
             props.append(g)
         }
 
-        world.addChild(outlines(H, ws: ws))
+        if let ink = inkEntity(p.ink) { world.addChild(ink) }
         backdrop(H, world: world, D: D)
 
         // Cup, pin and flag.
@@ -375,94 +378,35 @@ enum WorldBuilder {
         }
     }
 
-    /// The ground, as a grid aligned with the hole (same grid as the web game), smooth-shaded
-    /// like soft clay. Each square is coloured by its surface.
-    static func terrain(_ H: Hole, D: (x: Double, z: Double), Rt: (x: Double, z: Double)) -> ModelEntity? {
-        let levels = pondLevels(H)
-        let th = H.theme
-        let grid = Grid(H)
-        let U = grid.U, v0 = grid.v0, v1 = grid.v1, nu = grid.nu, nv = grid.nv
-        let stride = nu + 1
-
-        var pos = [SIMD3<Float>](repeating: .zero, count: stride * (nv + 1))
-        for j in 0...nv {
-            for i in 0...nu {
-                let u = -U + 2 * U * Double(i) / Double(nu), v = v0 + (v1 - v0) * Double(j) / Double(nv)
-                let x = D.x * v + Rt.x * u, z = D.z * v + Rt.z * u
-                pos[j * stride + i] = SIMD3(Float(x), Float(H.height(x, z)), Float(z))
-            }
+    /// The ground's mesh, from the data `ground(_:)` worked out.
+    static func groundEntity(_ g: Ground) -> ModelEntity? {
+        switch g {
+        case let .tiles(pos, nrm, idx, faceMat, colors):
+            var desc = MeshDescriptor(name: "terrain")
+            desc.positions = MeshBuffers.Positions(pos)
+            desc.normals = MeshBuffers.Normals(nrm)
+            desc.primitives = .triangles(idx)
+            desc.materials = .perFace(faceMat)
+            guard let mesh = try? MeshResource.generate(from: [desc]) else { return nil }
+            return ModelEntity(mesh: mesh, materials: colors.map { c in
+                matte(c.stripe ? UIColor(hex: c.hex).mixed(with: .white, 0.13) : UIColor(hex: c.hex))
+            })
+        case let .picture(pos, nrm, uv, idx, image):
+            guard let tex = try? TextureResource(image: image, options: .init(semantic: .color, mipmapsMode: .allocateAndGenerateAll)) else { return nil }
+            var desc = MeshDescriptor(name: "terrain")
+            desc.positions = MeshBuffers.Positions(pos)
+            desc.normals = MeshBuffers.Normals(nrm)
+            desc.textureCoordinates = MeshBuffers.TextureCoordinates(uv)
+            desc.primitives = .triangles(idx)
+            guard let mesh = try? MeshResource.generate(from: [desc]) else { return nil }
+            var m = SimpleMaterial(color: .white, roughness: 1, isMetallic: false)
+            m.color = .init(tint: .white, texture: .init(tex))
+            return ModelEntity(mesh: mesh, materials: [m])
         }
-        // Real courses: one picture of the mapped ground, drawn with smooth edges, laid over the grid.
-        if !H.shapes.isEmpty { return realTerrain(H, pos: pos, grid: grid, D: D, Rt: Rt) }
-        // Smooth normals from neighbouring heights.
-        var nrm = [SIMD3<Float>](repeating: [0, 1, 0], count: pos.count)
-        for j in 0...nv {
-            for i in 0...nu {
-                let l = pos[j * stride + max(0, i - 1)], r = pos[j * stride + min(nu, i + 1)]
-                let d = pos[max(0, j - 1) * stride + i], u = pos[min(nv, j + 1) * stride + i]
-                var n = simd_cross(u - d, r - l)
-                if n.y < 0 { n = -n }
-                let len = simd_length(n)
-                nrm[j * stride + i] = len > 0 ? n / len : [0, 1, 0]
-            }
-        }
-
-        var idx: [UInt32] = []
-        var faceMat: [UInt32] = []
-        var colors: [UIColor] = []
-        var colorIndex: [String: UInt32] = [:]
-        func material(_ key: String, _ c: @autoclosure () -> UIColor) -> UInt32 {
-            if let m = colorIndex[key] { return m }
-            let m = UInt32(colors.count)
-            colors.append(c()); colorIndex[key] = m
-            return m
-        }
-        idx.reserveCapacity(nu * nv * 6)
-        for j in 0..<nv {
-            for i in 0..<nu {
-                let a = UInt32(j * stride + i), b = a + 1, c = a + UInt32(stride), d = c + 1
-                let pa = pos[Int(a)], pb = pos[Int(b)], pc = pos[Int(c)], pd = pos[Int(d)]
-                let cx = Double(pa.x + pb.x + pc.x + pd.x) / 4, cz = Double(pa.z + pb.z + pc.z + pd.z) / 4
-                // Leave a gap round the cup; cupApron() fills it with a finer, round-edged patch that has a real hole in it.
-                if hypot(cx - H.cup.x, cz - H.cup.z) < cupGap { continue }
-                let h = Double(pa.y + pb.y + pc.y + pd.y) / 4
-                let v = v0 + (v1 - v0) * (Double(j) + 0.5) / Double(nv)
-                let s = H.surface(cx, cz)
-                var key = SurfaceColor.of(s, in: th)
-                // First cut of rough next to the fairway, and a fringe round the green.
-                // (Grass worlds only: on ice, ash or moon dust a green band looks wrong.)
-                // Real courses draw their own mapped edges, so no made-up first cut or round fringe.
-                let grassy = th.rough == .rough && H.shapes.isEmpty
-                if grassy && s == th.rough && H.closestPath(cx, cz).distance < H.fairwayHalfWidth + 5 { key = SurfaceColor.firstCut }
-                if grassy && s != th.green && hypot(cx - H.cup.x, cz - H.cup.z) < H.greenRadius + 3 && s != (th.bunker ?? th.green) { key = SurfaceColor.fringe }
-                if h < H.lostBelow + 5 { key = "#1b1530" }
-                else if let sea = th.sea, h < sea - 0.2 { key = "#e8c98a" }
-                for bd in H.bands where bd.kind != .void && abs((cx - bd.x) * bd.tx + (cz - bd.z) * bd.tz) < bd.halfWidth && h < bd.base - 1 {
-                    key = bd.kind == .lava ? "#3a1a1a" : "#2d6f9a"
-                }
-                // Only squares wholly under water: a half-dry one would show as a dark tooth on the bank.
-                let top = Double(max(pa.y, pb.y, pc.y, pd.y))
-                for (i, p) in H.ponds.enumerated() where hypot(cx - p.x, cz - p.z) < p.r + 2 && top < levels[i] { key = "#2d6f9a" }
-                // Mown stripes on the fairway.
-                let stripe = s == th.fair && Int((v / 11).rounded(.down)) % 2 != 0
-                let m = material("\(key)/\(stripe)", stripe ? UIColor(hex: key).mixed(with: .white, 0.13) : UIColor(hex: key))
-                // Wind each triangle so it faces up.
-                let n1 = simd_cross(pb - pa, pc - pa)
-                if n1.y >= 0 { idx += [a, b, c, b, d, c] } else { idx += [a, c, b, b, c, d] }
-                faceMat += [m, m]
-            }
-        }
-        var desc = MeshDescriptor(name: "terrain")
-        desc.positions = MeshBuffers.Positions(pos)
-        desc.normals = MeshBuffers.Normals(nrm)
-        desc.primitives = .triangles(idx)
-        desc.materials = .perFace(faceMat)
-        guard let mesh = try? MeshResource.generate(from: [desc]) else { return nil }
-        return ModelEntity(mesh: mesh, materials: colors.map { matte($0) })
     }
 
     /// Colour of one kind of mapped ground on a real course.
-    static func realColor(_ k: RealShape.Kind, _ th: Theme, whiteSand: Bool = false) -> String {
+    nonisolated static func realColor(_ k: RealShape.Kind, _ th: Theme, whiteSand: Bool = false) -> String {
         switch k {
         // Real courses: a calmer fairway than Dimple's lime, so the brighter green stands out on it.
         case .green: return "#9ee68a"
@@ -569,11 +513,11 @@ enum WorldBuilder {
                        provider: prov, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 
-    /// Ground for a real course: the same grid of heights, coloured by a picture of the mapped
-    /// ground so edges follow the real outlines instead of the grid's squares.
-    static func realTerrain(_ H: Hole, pos: [SIMD3<Float>], grid: Grid, D: (x: Double, z: Double), Rt: (x: Double, z: Double)) -> ModelEntity? {
+    /// Ground for a real course: a picture of the mapped ground, laid over the same grid of heights
+    /// so edges follow the real outlines instead of the grid's squares. Runs off the main thread.
+    nonisolated static func groundPicture(_ H: Hole, grid: Grid) -> CGImage? {
         let th = H.theme
-        let U = grid.U, v0 = grid.v0, v1 = grid.v1, nu = grid.nu, nv = grid.nv, stride = nu + 1
+        let D = grid.D, Rt = grid.Rt, U = grid.U, v0 = grid.v0, v1 = grid.v1
         // About 3.5 pixels a yard, within texture limits.
         let ppy = min(3.5, 4096 / (v1 - v0), 3072 / (2 * U))   // sharper ground near the camera; fits phone texture limits
         let W = Int((2 * U * ppy).rounded()), Hp = Int(((v1 - v0) * ppy).rounded())
@@ -664,168 +608,25 @@ enum WorldBuilder {
                 ctx.drawLinearGradient(grad, start: CGPoint(x: a.0, y: a.1), end: CGPoint(x: b.0, y: b.1), options: [])
             }
         }
-        guard let img = ctx.makeImage(),
-              let tex = try? TextureResource(image: img, options: .init(semantic: .color, mipmapsMode: .allocateAndGenerateAll)) else { return nil }
-
-        var nrm = [SIMD3<Float>](repeating: [0, 1, 0], count: pos.count)
-        var uv = [SIMD2<Float>](repeating: .zero, count: pos.count)
-        for j in 0...nv {
-            for i in 0...nu {
-                let l = pos[j * stride + max(0, i - 1)], r = pos[j * stride + min(nu, i + 1)]
-                let d = pos[max(0, j - 1) * stride + i], u = pos[min(nv, j + 1) * stride + i]
-                var n = simd_cross(u - d, r - l)
-                if n.y < 0 { n = -n }
-                let len = simd_length(n)
-                nrm[j * stride + i] = len > 0 ? n / len : [0, 1, 0]
-                // The picture's first row is its top (largest v), so flip v.
-                uv[j * stride + i] = SIMD2(Float(i) / Float(nu), Float(j) / Float(nv))
-            }
-        }
-        var idx: [UInt32] = []
-        idx.reserveCapacity(nu * nv * 6)
-        for j in 0..<nv {
-            for i in 0..<nu {
-                let a = UInt32(j * stride + i), b = a + 1, c = a + UInt32(stride), d = c + 1
-                let pa = pos[Int(a)], pb = pos[Int(b)], pc = pos[Int(c)], pd = pos[Int(d)]
-                let cx = Double(pa.x + pb.x + pc.x + pd.x) / 4, cz = Double(pa.z + pb.z + pc.z + pd.z) / 4
-                if hypot(cx - H.cup.x, cz - H.cup.z) < cupGap { continue }
-                let n1 = simd_cross(pb - pa, pc - pa)
-                if n1.y >= 0 { idx += [a, b, c, b, d, c] } else { idx += [a, c, b, b, c, d] }
-            }
-        }
-        var desc = MeshDescriptor(name: "terrain")
-        desc.positions = MeshBuffers.Positions(pos)
-        desc.normals = MeshBuffers.Normals(nrm)
-        desc.textureCoordinates = MeshBuffers.TextureCoordinates(uv)
-        desc.primitives = .triangles(idx)
-        guard let mesh = try? MeshResource.generate(from: [desc]) else { return nil }
-        var m = SimpleMaterial(color: .white, roughness: 1, isMetallic: false)
-        m.color = .init(tint: .white, texture: .init(tex))
-        return ModelEntity(mesh: mesh, materials: [m])
+        return ctx.makeImage()
     }
 
     // MARK: cartoon outlines
 
-    /// A thin ink ribbon laid on the ground along a line of (x, z) points: the drawn outline
-    /// round the fairway, green, ponds and bunkers. `flat` draws it level at that height (a waterline).
-    static func inkLine(_ H: Hole, _ pts: [(x: Double, z: Double)], width: Double = 0.55, closed: Bool, flat: Double? = nil) -> ModelEntity? {
-        guard pts.count > 1 else { return nil }
-        var ps = pts
-        if closed { ps.append(pts[0]) }
-        var pos: [SIMD3<Float>] = [], idx: [UInt32] = []
-        for (k, p) in ps.enumerated() {
-            let q = ps[min(k + 1, ps.count - 1)], o = ps[max(k - 1, 0)]
-            var tx = q.x - o.x, tz = q.z - o.z
-            let l = max(1e-6, hypot(tx, tz)); tx /= l; tz /= l
-            let nx = -tz * width / 2, nz = tx * width / 2
-            for (x, z) in [(p.x + nx, p.z + nz), (p.x - nx, p.z - nz)] {
-                pos.append(SIMD3(Float(x), Float(flat ?? (H.height(x, z) + 0.12)), Float(z)))
-            }
-            if k > 0 {
-                let b = UInt32(k * 2)
-                idx += [b - 2, b - 1, b, b - 1, b + 1, b,  b - 2, b, b - 1, b - 1, b, b + 1]   // both sides
-            }
-        }
+    /// All the ink outlines, from the mesh `inkMesh(_:ws:)` worked out.
+    static func inkEntity(_ m: InkMesh) -> ModelEntity? {
+        guard !m.positions.isEmpty else { return nil }
         var d = MeshDescriptor(name: "ink")
-        d.positions = MeshBuffers.Positions(pos)
-        d.primitives = .triangles(idx)
+        d.positions = MeshBuffers.Positions(m.positions)
+        d.primitives = .triangles(m.indices)
         guard let mesh = try? MeshResource.generate(from: [d]) else { return nil }
         return ModelEntity(mesh: mesh, materials: [bright(UIColor(hex: SurfaceColor.ink))])
-    }
-
-    static func outlines(_ H: Hole, ws: [Water]) -> Entity {
-        let g = Entity()
-        guard H.theme.kind == .terrain else { return g }
-        let fw = H.fairwayHalfWidth
-        /// Splits a line into the runs where `keep` holds, so a line never crosses into a bunker,
-        /// pond or the inside of a bend.
-        func runs(_ pts: [(x: Double, z: Double)], closed: Bool, _ keep: (Double, Double) -> Bool) -> [([(x: Double, z: Double)], Bool)] {
-            let ok = pts.map { keep($0.x, $0.z) }
-            if ok.allSatisfy({ $0 }) { return [(pts, closed)] }
-            var out: [([(x: Double, z: Double)], Bool)] = [], cur: [(x: Double, z: Double)] = []
-            // For a closed ring, start right after a gap so the run that wraps round stays whole.
-            let start = closed ? (ok.firstIndex(of: false) ?? 0) : 0
-            for k in 0..<(pts.count + (closed ? 1 : 0)) {
-                let i = (start + k) % pts.count
-                if ok[i] { cur.append(pts[i]) } else { if cur.count > 1 { out.append((cur, false)) }; cur = [] }
-            }
-            if cur.count > 1 { out.append((cur, false)) }
-            return out
-        }
-        func inBunkerOrPond(_ x: Double, _ z: Double, pad: Double) -> Bool {
-            H.bunkers.contains { hypot(x - $0.x, z - $0.z) < $0.r + pad } || H.ponds.contains { hypot(x - $0.x, z - $0.z) < $0.r + 2 + pad }
-                || ws.contains { $0.contains(x, z, inset: -pad) }
-        }
-        func add(_ pts: [(x: Double, z: Double)], closed: Bool, width: Double = 0.55, _ keep: (Double, Double) -> Bool) {
-            for (r, c) in runs(pts, closed: closed, keep) {
-                if let e = inkLine(H, r, width: width, closed: c) { g.addChild(e) }
-            }
-        }
-        // Real courses: ink round the mapped fairways, greens, tees and bunkers instead of the made-up ones.
-        if !H.shapes.isEmpty {
-            for sh in H.shapes where [.fairway, .green, .tee, .bunker].contains(sh.kind) {
-                let w = sh.kind == .bunker ? 0.3 : 0.35
-                for ring in sh.rings {
-                    add(ring, closed: true, width: w) { x, z in
-                        !H.ponds.contains { hypot(x - $0.x, z - $0.z) < $0.r + 2 } && !ws.contains { $0.contains(x, z, inset: -0.6) }
-                    }
-                }
-            }
-            for (i, w) in ws.enumerated() {
-                for (r, c) in runs(w.edge(-0.05), closed: true, { x, z in
-                    !ws.indices.contains { $0 != i && ws[$0].level == w.level && ws[$0].contains(x, z, inset: 0.2) }
-                }) {
-                    if let e = inkLine(H, r, width: 0.8, closed: c, flat: w.level + 0.06) { g.addChild(e) }
-                }
-            }
-            return g
-        }
-        // Fairway edges, stopping short of the green. Where the path bends, the inside edge would
-        // fold over itself (the crossed lines), so points that end up inside the fairway are dropped.
-        let end = H.length - H.greenRadius - 2
-        let green = H.greenRadius + 3
-        for side in [-1.0, 1.0] {
-            var line: [(x: Double, z: Double)] = []
-            var t = -8.0
-            while t <= end {
-                let p = H.point(at: max(0, t)), off = side * fw
-                // Before the tee (t < 0) extend straight back along the first segment.
-                let back = min(0, t)
-                line.append((p.x - p.tz * off + p.tx * back, p.z + p.tx * off + p.tz * back))
-                t += 1
-            }
-            add(line, closed: false) { x, z in
-                (hypot(x, z) < 12 || H.closestPath(x, z).distance > fw - 0.6)
-                    && hypot(x - H.cup.x, z - H.cup.z) > green + 0.5
-                    && !inBunkerOrPond(x, z, pad: 0.6)
-            }
-        }
-        func ring(_ x: Double, _ z: Double, _ r: Double, _ n: Int = 48) -> [(x: Double, z: Double)] {
-            (0..<n).map { let a = Double($0) / Double(n) * 2 * .pi; return (x + sin(a) * r, z + cos(a) * r) }
-        }
-        add(ring(H.cup.x, H.cup.z, green, 72), closed: true) { x, z in !inBunkerOrPond(x, z, pad: 0.6) }
-        // Pond outlines are drawn on the water, right against the bank, so a steep bank can't hide
-        // parts of them. They stop where two ponds run into each other.
-        for (i, w) in ws.enumerated() {
-            for (r, c) in runs(w.edge(-0.05), closed: true, { x, z in
-                !ws.indices.contains { $0 != i && ws[$0].level == w.level && ws[$0].contains(x, z, inset: 0.2) }
-            }) {
-                if let e = inkLine(H, r, width: 0.8, closed: c, flat: w.level + 0.06) { g.addChild(e) }
-            }
-        }
-        for b in H.bunkers {
-            add(ring(b.x, b.z, b.r, 28), closed: true, width: 0.45) { x, z in
-                !H.ponds.contains { hypot(x - $0.x, z - $0.z) < $0.r + 2 }
-                    && !H.bunkers.contains { $0.x != b.x && $0.z != b.z && hypot(x - $0.x, z - $0.z) < $0.r - 0.2 }
-            }
-        }
-        return g
     }
 
     // MARK: water
 
     /// Each pond's water level, as the rules have it.
-    static func pondLevels(_ H: Hole) -> [Double] {
+    nonisolated static func pondLevels(_ H: Hole) -> [Double] {
         // Follows the rules: from course day 20 DivotCore gives touching ponds one level (Hole.joinPonds),
         // so the drawing never shows dry-looking bank that still counts as water.
         H.ponds.map { $0.base - 1 }
@@ -851,7 +652,7 @@ enum WorldBuilder {
         }
     }
 
-    static func waters(_ H: Hole) -> [Water] {
+    nonisolated static func waters(_ H: Hole) -> [Water] {
         let levels = pondLevels(H), grid = Grid(H), n = 240
         return H.ponds.enumerated().map { i, p in
             let level = levels[i]
