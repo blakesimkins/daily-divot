@@ -1,4 +1,4 @@
-# Daily Divot leaderboard server
+# Dimple leaderboard server
 
 A Cloudflare Worker with a D1 (SQLite) database. It keeps everyone's score on the daily course,
 friend lists, and the leaderboard.

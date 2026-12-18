@@ -1,45 +1,88 @@
-# Daily Divot
+# Dimple
 
-A chunky, toy-like 3D golf game with a new nine-hole course every day. Everyone gets the same course and one round to play it.
+**A new nine-hole golf course every day.** Everyone in the world gets the same course and one go at it, then compares scores on the leaderboard. Between dailies you can practise on a dozen worlds, from Pinecrest Links and Moon Base to real Utah courses, and challenge friends to the same nine holes.
 
-This repo holds the native iOS version. It starts with **DivotCore**, a Swift package with the game's rules:
+- Website: [dailydimple.com](https://dailydimple.com)
+- Beta: [join on TestFlight](https://testflight.apple.com/join/jFPg9Bgt)
 
-- **Course generation:** the daily world, hole layouts, hazards and props, built from the date so every player gets the same course.
-- **Ball physics:** a fixed 240-steps-per-second simulation with bounces, spin, wind and per-surface friction.
-- **Hole rules:** penalty drops, automatic tap-ins and a 10-stroke maximum.
-- **Replays:** a round is a list of shots (club, power, aim), which a server can replay to verify a score.
+The project started out as *Daily Divot*, so some names in the code (`DivotCore`, `App/DailyDivot`, the `dailydivot://` link scheme and the bundle id `com.blakesimkins.dailydivot`) still use the old name. The bundle id and link scheme have to stay as they are, because the App Store and existing invite links depend on them.
 
-The original web prototype is in `web/index.html`. DivotCore is a line-for-line port of it.
+## What's in here
 
-## Matching the web game
+| Folder | What it is |
+| --- | --- |
+| [`App/`](App) | The iPhone app (SwiftUI + RealityKit). |
+| [`Sources/DivotCore/`](Sources/DivotCore) | The game's rules as a Swift package: course generator, ball physics, hole rules, real courses. Used by the app. |
+| [`Tests/DivotCoreTests/`](Tests/DivotCoreTests) | Checks that DivotCore matches the JavaScript rules shot for shot. |
+| [`server/`](server) | The leaderboard: a Cloudflare Worker with a D1 database. Also serves dailydimple.com, invite links and push alerts. See [server/README.md](server/README.md). |
+| [`tools/`](tools) | Scripts that make data: test fixtures, golfer faces, real courses from OpenStreetMap. |
+| [`web/`](web) | The original browser version of the game, still kept in step with the rules. |
 
-`Tests/DivotCoreTests/Fixtures/golden.json` is generated from the web game's own code:
+## How it fits together
 
-```sh
-node tools/make-fixtures.js > Tests/DivotCoreTests/Fixtures/golden.json
+```
+          tools/core.js  (the rules, in JavaScript)
+           /                         \
+  DivotCore (Swift)              server/src/core.gen.js
+  the same rules, ported         a generated copy
+          |                              |
+  iPhone app plays a round  ──shots──▶  Worker replays every shot,
+  and sends each hole's shots           stores the real score, ranks the leaderboard
 ```
 
-The tests check that the Swift port produces the same:
+A hole is sent to the server as its list of shots (club, power, aim, spin), not as a score. The server replays them with the same physics and keeps the score the replay gives, so nobody can post a made-up score. That only works if the Swift and JavaScript rules match exactly, which is what the tests check.
 
-- Hashes and random numbers.
-- Daily worlds and par layouts.
-- Hole geometry and obstacles.
-- Terrain heights and surfaces.
+### Changing the rules
 
-They also replay 288 full shots across all eight worlds. Every shot finishes on the same physics step and in the same spot as the web game.
+Any change to the physics or the course generator has to be made in three places: `tools/core.js`, `web/index.html` and `Sources/DivotCore`. New rules start on a set course day (like `breaksFromDay` and `spinFromDay` in `Generator.swift`, with matching constants such as `BRK_DAY` and `SPIN_DAY` in `core.js`) so old dailies replay the same as before. Then:
 
-`tools/core.js` is the web game's generator and physics, extracted from `web/index.html` (lines 134–136 and 140–317). If you change the web game's rules, re-extract it and regenerate the fixtures.
+```sh
+node tools/make-fixtures.js > Tests/DivotCoreTests/Fixtures/golden.json   # fixtures from the JS rules
+swift test                                                                 # Swift must match them
+cd server && npm run core                                                  # refresh the server's copy
+cd .. && DIVOT_WRITE_ROUNDS=1 swift test --filter ServerFixtureTests       # record bot rounds
+cd server && npm test                                                      # server must replay them
+```
 
-## Build and test
+The server and a new app build both need to go out before the day the new rule starts.
 
-Needs Swift 5.9 or newer (Xcode 15+ on a Mac, or the Swift toolchain on Linux).
+## The iPhone app
+
+Needs a Mac with Xcode 26 or newer and iOS 18 or newer on the phone.
+
+```sh
+brew install xcodegen      # once
+cd App && xcodegen         # makes App/DailyDivot.xcodeproj
+open DailyDivot.xcodeproj
+```
+
+The Xcode project isn't committed: [`App/project.yml`](App/project.yml) is the source of truth. Run `xcodegen` again after pulling changes that add or remove files.
+
+Runs from Xcode use [`App/Dimple.storekit`](App/Dimple.storekit), a pretend App Store, so purchases can be tested for free.
+
+Useful files in `App/DailyDivot/`:
+
+| File | What it does |
+| --- | --- |
+| `Game.swift` | One round: shots, scoring, saving the daily. |
+| `SceneRig.swift`, `WorldBuilder.swift` | Draws the course and the ball in RealityKit. |
+| `HUDView.swift` | Club picker, power, scorecard and the words that pop up after a shot. |
+| `MenuView.swift`, `MenuParts.swift` | The clubhouse: today's course, worlds, bag, past rounds, settings. |
+| `Leaderboard.swift`, `LeaderboardView.swift` | Talks to the server; the leaderboard and friends screens. |
+| `Challenges.swift`, `Rivals.swift` | Friend challenges, and watching a friend's shots play out. |
+| `Onboarding.swift` | First launch: name, golfer and a coached practice hole. |
+| `Store.swift`, `AllWorldsView.swift` | The All Worlds purchase (switched off for now). |
+
+Debug builds take launch arguments for testing, such as `-menu`, `-date YYYY-MM-DD`, `-onboarding` and `-autoplay`.
+
+## DivotCore
 
 ```sh
 swift build
 swift test
 ```
 
-## Using it
+Needs Swift 5.9 or newer (Xcode on a Mac, or the Swift toolchain on Linux).
 
 ```swift
 import DivotCore
@@ -53,25 +96,16 @@ let event = play.play(club: club, power: 0.8, yaw: yaw)
 print(event.outcome, event.yards, play.strokes)
 ```
 
-For drawing a shot in flight, call `strike(club:power:yaw:)` once, then call `advance(steps:)` each frame (240 steps per second of game time) until it returns an outcome. Then pass that outcome to `finish(_:)`.
+To draw a shot in flight, call `strike(club:power:yaw:)` once, then `advance(steps:)` each frame (240 steps per second of game time) until it returns an outcome, then pass that outcome to `finish(_:)`.
 
-## Known risk: floating-point determinism
+The physics runs at a fixed 240 steps per second, so a shot lands in the same spot on every phone and on the server. The app's menu has **Check the physics on this phone**, which replays the 288 test shots on the device.
 
-Scores are only fair if every device computes the same physics. The Swift port matches the web game exactly on Linux. The ball's path depends on `sin`, `cos` and `atan2`, and Apple's maths library could differ in the last bit. Before launch, run `swift test` on an iPhone and on the server. If any shot drifts, the fix is to bundle a portable implementation of those three functions in DivotCore.
+## Real courses
 
-## The iPhone app
+The real-course worlds (Gold Mill, Pillow Creek, Pebble Breach and others, each a playful twist on a real name) are built from public map data by [`tools/osm_courses.py`](tools/osm_courses.py). It writes `Sources/DivotCore/RealCourseData.swift`; the downloaded map data it works from is kept in `tools/osm/`.
 
-`App/` holds the iPhone app (milestone 2): Pinecrest Links, nine holes that change every day, with pull-to-shoot, the predicted arc, the landing ring and the HUD. It draws with RealityKit and uses DivotCore for every rule and every physics step.
+Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Elevation from USGS 3DEP; ground cover from USDA NAIP aerial photos.
 
-- Create the Xcode project with `cd App && xcodegen` (install it once with `brew install xcodegen`), then open `App/DailyDivot.xcodeproj` in Xcode, pick your iPhone or a simulator, and press Run.
-- The project file is not committed: `App/project.yml` is the source of truth ([XcodeGen](https://github.com/yonaskolb/XcodeGen)). Re-run `xcodegen` after pulling changes that add or remove files.
-- Needs iOS 18 or newer.
-- The menu (house button) has **Check the physics on this phone**, which replays the 288 golden shots on the device itself.
+## Golfers
 
-## Roadmap
-
-1. **DivotCore:** generator, physics, rules, replays. *(done)*
-2. One world playable in RealityKit, with pull-to-shoot, the shot arc and the HUD.
-3. All eight worlds, saved rounds, Game Center leaderboards and the daily notification.
-4. Haptics, sound, celebrations and onboarding, then TestFlight.
-5. Backend for friend groups, replay-checked scores and nudges, then App Store launch.
+The golfer faces are drawn by [`tools/avatars/avatars.py`](tools/avatars/avatars.py), which also writes `App/DailyDivot/GolferCast.swift`. See the comments at the top of each script in `tools/avatars/` for how to re-render them.
