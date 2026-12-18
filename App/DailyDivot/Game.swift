@@ -191,6 +191,8 @@ final class Game {
         let args = ProcessInfo.processInfo.arguments
         var w = UserDefaults.standard.string(forKey: "dd.world") ?? "daily"
         if let i = args.firstIndex(of: "-world"), i + 1 < args.count { w = args[i + 1] }
+        // A world left open from before All Worlds was refunded starts on today's course.
+        if !Store.shared.canPlay(w) { w = "daily" }
         worldID = w
         let c = Game.makeCourse(w)
         course = c

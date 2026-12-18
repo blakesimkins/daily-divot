@@ -59,7 +59,11 @@ struct RootView: View {
                 }
             }
             .onAppear { game.screenSize = geo.size }
-            .onChange(of: scenePhase) { _, p in if p == .active { game.checkNewDay() } }
+            // Check what this Apple Account owns at launch too (bought on another phone, refunds).
+            .task { await Store.shared.refresh() }
+            .onChange(of: scenePhase) { _, p in
+                if p == .active { game.checkNewDay(); Task { await Store.shared.refresh() } }
+            }
             .onChange(of: geo.size) { _, s in game.screenSize = s }
             // A challenge alert was tapped: the menu opens and goes to Challenges.
             .onChange(of: Push.shared.openChallenges, initial: true) { _, open in

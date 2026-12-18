@@ -24,6 +24,10 @@ targets:
         buildPhase: resources
     dependencies:
       - package: DivotCore
+    # Runs from Xcode use a pretend App Store (Dimple.storekit) so All Worlds can be bought for free in tests.
+    # TestFlight and App Store builds ignore this and use the real product in App Store Connect.
+    scheme:
+      storeKitConfiguration: Dimple.storekit
     info:
       path: DailyDivot/Info.plist
       properties:

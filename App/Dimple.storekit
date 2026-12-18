@@ -1,0 +1,40 @@
+{
+  "identifier" : "4A1D6C2E",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "3.99",
+      "familyShareable" : false,
+      "internalID" : "6A2B9F10",
+      "localizations" : [
+        {
+          "description" : "Every practice world and real Utah course.",
+          "displayName" : "All Worlds",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.blakesimkins.dailydivot.allworlds",
+      "referenceName" : "All Worlds",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+    "_applicationInternalID" : "",
+    "_developerTeamID" : "CBD7REQZX5",
+    "_failTransactionsEnabled" : false,
+    "_locale" : "en_US",
+    "_storefront" : "USA",
+    "_storeKitErrors" : [
+
+    ]
+  },
+  "subscriptionGroups" : [
+
+  ],
+  "version" : {
+    "major" : 4,
+    "minor" : 0
+  }
+}
