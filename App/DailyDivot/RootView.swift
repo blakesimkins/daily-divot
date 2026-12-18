@@ -83,7 +83,7 @@ struct RootView: View {
             .task { await Store.shared.refresh() }
             .onChange(of: updateBlocks) { _, _ in game.onHold = held }
             .onChange(of: scenePhase) { _, p in
-                if p == .active { game.checkNewDay(); Task { await Store.shared.refresh(); await Leaderboard.shared.checkBuild() } }
+                if p == .active { game.checkNewDay(); Reminders.shared.schedule(); Task { await Store.shared.refresh(); await Leaderboard.shared.checkBuild() } }
             }
             .onChange(of: geo.size) { _, s in game.screenSize = s }
             // A challenge alert was tapped: the menu opens and goes to Challenges.
