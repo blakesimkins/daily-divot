@@ -4,10 +4,14 @@ import SwiftUI
 struct DailyDivotApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @Environment(\.scenePhase) private var scenePhase
+    // Owned here, not in RootView: the App is made once, but RootView is re-created whenever this
+    // body runs again (scenePhase and the player both trigger that), and each copy would build its own.
+    @State private var game = Game()
+    @State private var rig = SceneRig()
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            RootView(game: game, rig: rig)
                 .statusBarHidden()
                 .persistentSystemOverlays(.hidden)
                 .onOpenURL { Leaderboard.shared.handle(url: $0) }

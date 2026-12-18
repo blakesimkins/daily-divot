@@ -3,11 +3,15 @@ import RealityKit
 import DivotCore
 
 struct RootView: View {
-    @State private var game = Game()
+    /// Made once by the App and passed in. `@State private var game = Game()` here would build a
+    /// spare Game (course, replay, UserDefaults writes) and SceneRig every time SwiftUI re-creates
+    /// this view, which happens whenever the app goes to or from the background.
+    let game: Game
+    let rig: SceneRig
     @Environment(\.scenePhase) private var scenePhase
-    @State private var rig = SceneRig()
     @State private var updates: EventSubscription?
-    @State private var touching = false
+    /// Where the finger went down for the drag in progress (nil when no finger is down).
+    @State private var touchStart: CGPoint?
     // Test builds: `-menu` opens the menu at launch (for screenshots).
     @State private var showMenu = ProcessInfo.processInfo.arguments.contains("-menu")
     @State private var splash = !ProcessInfo.processInfo.arguments.contains("-autoplay")
@@ -29,14 +33,18 @@ struct RootView: View {
                 .gesture(
                     DragGesture(minimumDistance: 0, coordinateSpace: .local)
                         .onChanged { v in
-                            if !touching {
-                                touching = true
+                            if touchStart != v.startLocation {
+                                // SwiftUI doesn't call onEnded when a gesture is cancelled (a sheet, a call,
+                                // a system swipe). A new touch arriving while the old one never ended drops
+                                // the old drag, instead of carrying on from its start and maybe shooting.
+                                if touchStart != nil { game.touchEnded(cancelled: true) }
+                                touchStart = v.startLocation
                                 game.touchBegan(v.startLocation)
                             }
                             game.touchMoved(v.location)
                         }
                         .onEnded { _ in
-                            touching = false
+                            touchStart = nil
                             game.touchEnded()
                         }
                 )
@@ -73,16 +81,17 @@ struct RootView: View {
             .onAppear {
                 game.screenSize = geo.size
                 Onboarding.shared.start(game)
-                game.onHold = held
+                updateHold()
             }
             .animation(.easeOut(duration: 0.3), value: Onboarding.shared.showWelcome)
-            .onChange(of: splash) { _, _ in game.onHold = held }
-            .onChange(of: showMenu) { _, _ in game.onHold = held }
-            .onChange(of: Onboarding.shared.showWelcome) { _, _ in game.onHold = held }
+            .onChange(of: splash) { _, _ in updateHold() }
+            .onChange(of: showMenu) { _, _ in updateHold() }
+            .onChange(of: Onboarding.shared.showWelcome) { _, _ in updateHold() }
             // Check what this Apple Account owns at launch too (bought on another phone, refunds).
             .task { await Store.shared.refresh() }
-            .onChange(of: updateBlocks) { _, _ in game.onHold = held }
+            .onChange(of: updateBlocks) { _, _ in updateHold() }
             .onChange(of: scenePhase) { _, p in
+                if p != .active { cancelTouch() }
                 if p == .active { game.checkNewDay(); Reminders.shared.schedule(); Task { await Store.shared.refresh(); await Leaderboard.shared.checkBuild() } }
             }
             .onChange(of: geo.size) { _, s in game.screenSize = s }
@@ -109,6 +118,18 @@ struct RootView: View {
     }
     /// The game waits while something covers it.
     private var held: Bool { splash || showMenu || Onboarding.shared.showWelcome || updateBlocks }
+
+    private func updateHold() {
+        game.onHold = held
+        if held { cancelTouch() }
+    }
+
+    /// Drops a drag whose gesture was cut off (something covered the game, or the app left the front).
+    private func cancelTouch() {
+        guard touchStart != nil else { return }
+        touchStart = nil
+        game.touchEnded(cancelled: true)
+    }
 
     private var sheetIsUp: Bool {
         UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }
