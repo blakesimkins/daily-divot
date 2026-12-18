@@ -129,7 +129,7 @@ struct GolferShelves: View {
             }
             .foregroundStyle(Ink.ink)
             .padding(.vertical, 8).padding(.horizontal, 4)
-            .frame(maxWidth: .infinity, minHeight: 118, alignment: .top)
+            .frame(maxWidth: .infinity, minHeight: g.shelf == .free ? 0 : 118, alignment: .top)
             .clay(radius: 16)
             .overlay(RoundedRectangle(cornerRadius: 20).stroke(on ? Ink.yellow : .clear, lineWidth: 4).padding(-4).padding(.bottom, 4))
         }
