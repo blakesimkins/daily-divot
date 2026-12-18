@@ -314,7 +314,7 @@ struct ScoreCardView: View {
                 Text(n == 1 ? "Hole in one!" : n >= HolePlay.maxStrokes ? "Picked up" : Game.scoreName(n - par))
                     .font(.system(size: 30, weight: .black, design: .rounded))
                 Text("\(n) \(n == 1 ? "stroke" : "strokes") · total \(game.toParText)").font(.system(size: 16, weight: .black, design: .rounded))
-                if n < HolePlay.maxStrokes, let q = Quips.card(n - par, hole: game.cards.count) {
+                if n < HolePlay.maxStrokes, let q = Quips.card(n - par, hole: game.cards.count, streak: game.underParStreak) {
                     Text(q).font(.system(size: 15, weight: .heavy, design: .rounded).italic()).foregroundStyle(Ink.muted)
                 }
             }
@@ -614,11 +614,13 @@ struct ComicPop: View {
                 .overlay(Starburst(points: 14).stroke(Ink.ink, lineWidth: 4))
                 .frame(width: 230, height: 150)
                 .background(Starburst(points: 14).fill(Ink.ink).frame(width: 230, height: 150).offset(x: 5, y: 7))
+            // Sized by the words alone, so "TUF! 💥" stays big like "TUF!".
+            let words = Quips.words(comic.word)
             Text(comic.word)
-                .font(.system(size: comic.word.contains(" ") ? 30 : comic.word.count > 8 ? 34 : 44, weight: .black, design: .rounded).italic())
+                .font(.system(size: words.contains(" ") ? 30 : words.count > 8 ? 34 : 44, weight: .black, design: .rounded).italic())
                 .multilineTextAlignment(.center)
                 // A single word always stays on one line (shrinks to fit); phrases may wrap.
-                .lineLimit(comic.word.contains(" ") ? 2 : 1)
+                .lineLimit(words.contains(" ") ? 2 : 1)
                 .minimumScaleFactor(0.4)
                 .frame(maxWidth: 175)
                 // White letters with a solid ink drop shadow read on every burst colour.

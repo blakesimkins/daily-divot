@@ -18,6 +18,9 @@ public struct Ball: Sendable {
     public var airborne = false
     /// Times the ball has hit the flagstick (for a sound and a buzz).
     public var pinHits = 0
+    /// Times the ball has knocked hard into the side of something solid (furniture, a barrel, a rock), for a pop-up word.
+    /// Only counted; it changes nothing about the bounce.
+    public var bonks = 0
     public var lie: Surface = .fair
     /// Ground normal under the ball at its last contact.
     public var normal = Vec3(0, 1, 0)
@@ -125,6 +128,7 @@ public enum Physics {
                     pen = m + R
                 }
                 let nx = nu * c + nv * s, nz = -nu * s + nv * c
+                if ny < 0.5 && b.velocity.x * nx + b.velocity.y * ny + b.velocity.z * nz < -4 { b.bonks += 1 }
                 var sf = o.surface
                 if o.ground && ny > 0.5 {
                     sf = o.green && hyp(b.position.x - H.cup.x, b.position.z - H.cup.z) < H.greenRadius ? th.green : th.fair
@@ -144,6 +148,7 @@ public enum Physics {
                     if dd < R && dd > 1e-6 { contact(ex / dd, ey / dd, ez / dd, R - dd, o.surface) }
                 }
             } else if d > 1e-6 {
+                if (b.velocity.x * dx + b.velocity.z * dz) / d < -4 { b.bonks += 1 }
                 contact(dx / d, 0, dz / d, o.r + R - d, o.surface)
             }
         }
