@@ -783,31 +783,16 @@ final class SceneRig {
 
     // MARK: aim helpers
 
-    private var puttKey = ""
-    private var puttCache: [Vec3] = []
-
     /// Where a putt goes. While pulling: the real roll (same physics as the shot), sampled along the way.
     /// Before pulling: a short straight line showing the aim.
     private func puttPath(_ g: Game) -> [Vec3] {
         let b = g.ball.position, power = g.aimPower
-        let key = "\(Int((power * 300).rounded())):\(Int((g.aimYaw * 600).rounded())):\(Int(b.x * 10)):\(Int(b.z * 10))"
-        if key == puttKey { return puttCache }
-        puttKey = key
         if power <= 0 {
             let fx = sin(g.aimYaw), fz = cos(g.aimYaw)
-            puttCache = [Vec3(b.x + fx * 0.8, b.y, b.z + fz * 0.8), Vec3(b.x + fx * 6.5, b.y, b.z + fz * 6.5)]
-            return puttCache
+            return [Vec3(b.x + fx * 0.8, b.y, b.z + fz * 0.8), Vec3(b.x + fx * 6.5, b.y, b.z + fz * 6.5)]
         }
-        var ball = g.ball
-        Shots.strike(g.hole, &ball, club: .putter, power: power, yaw: g.aimYaw)
-        var pts = [ball.position]
-        for i in 0..<(240 * 12) {
-            if Physics.step(g.hole, &ball) != nil { break }
-            if i % 12 == 0 { pts.append(ball.position) }
-        }
-        pts.append(ball.position)
-        puttCache = pts
-        return pts
+        // The same run the HUD's yards come from (cached in Game), not a second simulation.
+        return g.puttPreview(power: power).path
     }
 
     private func landY(_ H: Hole, _ x: Double, _ z: Double) -> Double {
