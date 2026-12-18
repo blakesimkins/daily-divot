@@ -299,7 +299,7 @@ struct MenuView: View {
             HStack(spacing: 12) {
                 ForEach(RealCourses.all) { rc in
                     Button { tap(rc.id) } label: {
-                        CourseTile(theme: rc.themeValue, best: game.roundLog.best(world: rc.id), playing: game.worldID == rc.id, name: rc.name,
+                        CourseTile(theme: rc.themeValue, best: game.roundLog.best(world: rc.id), playing: RealCourses.baseID(game.worldID) == rc.id, name: rc.name,
                                    locked: !Store.shared.canPlay(rc.id))
                     }
                     .buttonStyle(.plain)

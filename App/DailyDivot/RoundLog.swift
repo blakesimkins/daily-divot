@@ -32,8 +32,9 @@ struct RoundLog: Codable, Equatable {
     }
 
     /// Lowest score to par, over every round or one world's ("daily" for the day's course).
-    func best(world: String? = nil) -> RoundRecord? {
-        rounds.filter { (world == nil || $0.world == world) && ($0.conditions?.isStandard ?? true) }
+    /// `nineOnly` leaves out 18-hole rounds (for "Best 9").
+    func best(world: String? = nil, nineOnly: Bool = false) -> RoundRecord? {
+        rounds.filter { (world == nil || $0.world == world) && ($0.conditions?.isStandard ?? true) && (!nineOnly || $0.cards.count <= 9) }
             .min { ($0.toPar, $0.finished) < ($1.toPar, $1.finished) }
     }
 

@@ -4,10 +4,12 @@ import XCTest
 final class RealCourseTests: XCTestCase {
     func testRealCoursesArePlayable() {
         XCTAssertGreaterThanOrEqual(RealCourses.all.count, 4)
-        for rc in RealCourses.all {
+        for base in RealCourses.all {
+            // Every hole the course has: all 18 where it has them.
+            let rc = base.playing(.all)
             let course = Course(real: rc, date: "2026-12-17")
-            XCTAssertEqual(course.pars.count, 9, rc.id)
-            for i in 0..<9 {
+            XCTAssertEqual(course.pars.count, rc.hasEighteen ? 18 : 9, rc.id)
+            for i in 0..<course.pars.count {
                 let h = course.hole(i)
                 // Aerial-photo cover is there and mostly known.
                 let cv = try! XCTUnwrap(h.cover, "\(rc.id) \(i + 1): no cover")
@@ -38,6 +40,32 @@ final class RealCourseTests: XCTestCase {
         XCTAssertEqual(a.hole(2).bunkers.count, b.hole(2).bunkers.count)
         XCTAssertEqual(a.hole(2).cylinders.count, b.hole(2).cylinders.count)
         XCTAssertNotEqual(a.hole(2).wind.x, b.hole(2).wind.x)
+    }
+
+    func testNinesAndWorldIDs() {
+        let gm = try! XCTUnwrap(RealCourses.byID("goldmill"))
+        XCTAssertTrue(gm.hasEighteen)
+        XCTAssertEqual(gm.nine, .front)
+        XCTAssertEqual(gm.holes.map(\.number), Array(1...9))
+        XCTAssertEqual(gm.worldID, "goldmill")
+        let back = try! XCTUnwrap(RealCourses.byID("goldmill:back"))
+        XCTAssertEqual(back.holes.map(\.number), Array(10...18))
+        XCTAssertEqual(back.worldID, "goldmill:back")
+        XCTAssertEqual(RealCourses.byID("goldmill:all")?.holes.count, 18)
+        XCTAssertNil(RealCourses.byID("goldmill:middle"))
+        // Courses known for their back nine still open there.
+        XCTAssertEqual(RealCourses.byID("pebblebreach")?.holes.first?.number, 10)
+        XCTAssertEqual(RealCourses.byID("pebblebreach:front")?.worldID, "pebblebreach:front")
+        // Nine-hole courses ignore the choice.
+        let pixie = try! XCTUnwrap(RealCourses.byID("pixieredhills:all"))
+        XCTAssertEqual(pixie.holes.count, 9)
+        XCTAssertFalse(pixie.hasEighteen)
+        // A hole is the same in any nine, and hole numbers follow the real course.
+        let c9 = Course(real: back, date: "2026-12-18"), c18 = Course(real: gm.playing(.all), date: "2026-12-18")
+        XCTAssertEqual(c9.number(0), 10)
+        XCTAssertEqual(c9.hole(2).cup, c18.hole(11).cup)
+        XCTAssertEqual(c9.hole(2).wind.x, c18.hole(11).wind.x)
+        XCTAssertEqual(RealCourses.baseID("goldmill:all"), "goldmill")
     }
 
     func testDailyRotationUnchanged() {

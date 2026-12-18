@@ -52,7 +52,7 @@ final class Store {
     var price: String { product?.displayPrice ?? "$3.99" }
 
     func canPlay(_ world: String) -> Bool {
-        !Store.selling || ownsAllWorlds || Store.freeWorlds.contains(world) || ProcessInfo.processInfo.arguments.contains("-autoplay")
+        !Store.selling || ownsAllWorlds || Store.freeWorlds.contains(RealCourses.baseID(world)) || ProcessInfo.processInfo.arguments.contains("-autoplay")
     }
 
     /// Loads the price and checks what this Apple Account owns. Called at launch and on return to the app.

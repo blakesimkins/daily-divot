@@ -8,6 +8,9 @@ struct HoleMapData: @unchecked Sendable, Identifiable {
     let cover: CGImage?
     /// The real hole's length, on real courses.
     let realYards: Int?
+    /// The hole's number (the real number on a real course's back nine).
+    var number: Int { course.number(id) }
+    let course: Course
 
     var yardsText: String {
         let len = Int(hole.length.rounded())
@@ -20,7 +23,7 @@ struct HoleMapData: @unchecked Sendable, Identifiable {
             course.pars.indices.map { i in
                 let h = course.hole(i)
                 return HoleMapData(id: i, hole: h, cover: h.cover.flatMap { WorldBuilder.coverImage($0, h.theme) },
-                                   realYards: course.real?.holes[i].realYards)
+                                   realYards: course.real?.holes[i].realYards, course: course)
             }
         }.value
     }
@@ -269,7 +272,7 @@ struct HoleMapView: View {
                     HoleMapArt(map: m, ball: ball?.hole == m.id ? (ball!.x, ball!.z) : nil)
                         .overlay(alignment: .topLeading) {
                             VStack(alignment: .leading, spacing: 0) {
-                                Text("Hole \(m.id + 1)").font(.system(size: 24, weight: .black, design: .rounded))
+                                Text("Hole \(m.number)").font(.system(size: 24, weight: .black, design: .rounded))
                                 Text("Par \(m.hole.par) · \(m.yardsText)").font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted)
                             }
                             .foregroundStyle(Ink.ink)
@@ -320,7 +323,7 @@ struct HoleMapView: View {
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(Ink.ink)
-                        .accessibilityLabel("Hole \(m.id + 1), par \(m.hole.par)")
+                        .accessibilityLabel("Hole \(m.number), par \(m.hole.par)")
                         .id(m.id)
                     }
                 }
