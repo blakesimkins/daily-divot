@@ -241,8 +241,10 @@ extension HoleGenerator {
         var k = 0
         while k < 220 && placed < 150 {
             let t = 8 + r.next() * 85, p = H.along(t, (r.next() * 2 - 1) * 40)
-            if H.surface(p.x, p.z) == .rock && open(p.x, p.z) {
-                H.decor.append(Decor(kind: "lavarock", x: p.x, y: H.height(p.x, p.z), z: p.z, scale: 0.7 + r.next() * 0.9))
+            // Well inside the lava: a few yards clear of the rough and fairway edges.
+            let deep = [(0.0, 0.0), (4.0, 0.0), (-4.0, 0.0), (0.0, 4.0), (0.0, -4.0)].allSatisfy { H.surface(p.x + $0.0, p.z + $0.1) == .rock }
+            if deep && open(p.x, p.z) {
+                H.decor.append(Decor(kind: "lavarock", x: p.x, y: H.height(p.x, p.z), z: p.z, scale: 0.6 + r.next() * 1.1))
                 placed += 1
             }
             k += 1

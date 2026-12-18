@@ -902,11 +902,13 @@ enum WorldBuilder {
                 g.addChild(at(inkedSphere(r, hex, outline: 0.1), a, b, c))
             }
         case "lavarock":
-            // A low clump of broken black lava, a few tilted chunks.
-            for (x, z, w, h, d, yaw) in [(0.0, 0.0, 2.4, 1.3, 1.9, 0.3), (1.4, 0.7, 1.5, 1.0, 1.2, 1.1), (-1.2, -0.6, 1.6, 1.1, 1.2, 2.0), (0.3, -1.3, 1.1, 0.8, 0.9, 0.7)] {
-                let b = box(w, h, d, "#2a2428")
-                b.orientation = simd_quatf(angle: Float(yaw), axis: [0, 1, 0]) * simd_quatf(angle: 0.25, axis: [1, 0, 0.4])
-                g.addChild(at(b, x, h * 0.35, z))
+            // A low clump of lava boulders: squashed, tilted rounded rocks of a few sizes, not cubes.
+            for (x, z, r, sx, sy, sz, yaw, hex) in [(0.0, 0.0, 1.2, 1.25, 0.6, 1.0, 0.3, "#2a2428"), (1.5, 0.7, 0.8, 1.1, 0.7, 0.9, 1.1, "#332c31"),
+                                                    (-1.3, -0.6, 0.9, 1.2, 0.55, 0.95, 2.0, "#241f23"), (0.4, -1.4, 0.6, 1.0, 0.65, 1.2, 0.7, "#3a3236")] {
+                let b = sphere(r, hex)
+                b.scale = SIMD3(Float(sx), Float(sy), Float(sz))
+                b.orientation = simd_quatf(angle: Float(yaw), axis: [0, 1, 0]) * simd_quatf(angle: 0.18, axis: [1, 0, 0.5])
+                g.addChild(at(b, x, r * sy * 0.45, z))
             }
         case "pine":
             g.addChild(at(cylinder(0.5, 2, "#6b4a2e"), 0, 1, 0))
