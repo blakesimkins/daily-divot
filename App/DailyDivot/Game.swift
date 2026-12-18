@@ -148,6 +148,9 @@ final class Game {
     @ObservationIgnored private var heldT = 0.0
     @ObservationIgnored private var shotStartToCup = 0.0
     @ObservationIgnored private var closestToCup = 1e9
+    /// One "Get it" per putt, and one bonk word per shot.
+    @ObservationIgnored private var urgedThisShot = false
+    @ObservationIgnored private var bonkedThisShot = false
     @ObservationIgnored private var shotStart = Vec3.zero
     private var shotLength: Double { hypot(play.ball.position.x - shotStart.x, play.ball.position.z - shotStart.z) }
     @ObservationIgnored var screenSize = CGSize(width: 390, height: 844)
@@ -602,6 +605,8 @@ final class Game {
         }
         shotStartToCup = hypot(play.ball.position.x - hole.cup.x, play.ball.position.z - hole.cup.z)
         closestToCup = 1e9
+        urgedThisShot = false
+        bonkedThisShot = false
         Sound.play(club == .putter ? .putt : .drive, volume: club == .putter ? 0.5 + 0.4 * p : 0.55 + 0.45 * p)
         landed = club == .putter
         swipedThisShot = false
@@ -638,6 +643,7 @@ final class Game {
             tAcc += dt
             let wasAir = play.ball.airborne
             let pinHitsBefore = play.ball.pinHits
+            let bonksBefore = play.ball.bonks
             let h = Physics.dt
             var n = 0
             var outcome: ShotOutcome?
@@ -657,6 +663,18 @@ final class Game {
                 pop(Quips.pin)
                 earn(.flagHit)
                 badges.save()
+            }
+            if play.ball.bonks > bonksBefore && !bonkedThisShot {
+                bonkedThisShot = true
+                pop(Quips.bonk)
+            }
+            // A longer putt still rolling right at the cup: cheer it on.
+            if lastSwing == .putter && !urgedThisShot && shotStartToCup >= 4 && !play.ball.airborne {
+                let d = hypot(play.ball.position.x - hole.cup.x, play.ball.position.z - hole.cup.z)
+                if d < 1.6 && d > 0.3 && hypot(play.ball.velocity.x, play.ball.velocity.z) > 0.4 {
+                    urgedThisShot = true
+                    pop(Quips.rolling)
+                }
             }
             if wasAir && !play.ball.airborne && !landed {
                 landed = true
@@ -756,15 +774,11 @@ final class Game {
         ballDraw = play.ball.position
         if ev.penalty {
             Haptics.penalty()
-            switch outcome {
-            case .water: showToast("+1 stroke", "Drop and play on")
-            case .lava: showToast("+1 stroke", "Drop and play on")
-            default: showToast("+1 stroke", "Drop and play on")
-            }
+            showToast("+1 stroke 😅", "Drop and play on")
         }
         if ev.outcome == .holed {
             let n = play.strokes
-            showToast(n == 1 ? "Hole in one!" : Game.scoreName(n - hole.par), "\(n) \(n == 1 ? "stroke" : "strokes")")
+            showToast(n == 1 ? "Hole in one! 🏆" : Game.scoreName(n - hole.par) + Game.scoreEmoji(n - hole.par), "\(n) \(n == 1 ? "stroke" : "strokes")")
             let d = n - hole.par
             if n == 1 { celebrate(.ace) }
             else if d <= -2 { celebrate(.eagle) }
@@ -787,7 +801,7 @@ final class Game {
         }
         phase = .aiming
         if ev.pickedUp {
-            showToast("Pick up", "10 is the max")
+            showToast("Pick up 🛑", "10 is the max")
             pop(Quips.pickUp)
             pickUpT = 0.9
             return
@@ -798,7 +812,7 @@ final class Game {
                 badges.save()
             }
             if !ev.penalty && lastSwing != .putter && ev.yards >= 40 && ev.yardsToPin <= 8 {
-                showToast("Great shot!", "\(ev.yards) yds · \(ev.yardsToPin) to the pin")
+                showToast("Great shot! ⭐", "\(ev.yards) yds · \(ev.yardsToPin) to the pin")
                 celebrate(.great)
                 pop(Quips.nearPin)
             } else if !ev.penalty {
@@ -807,10 +821,29 @@ final class Game {
                 else if lastSwing == .putter && shotStartToCup < 4 { pop(Quips.shortMiss) }
                 else if lastSwing != .putter && ev.yards < 15 { pop(Quips.weak) }
                 else if let sand = hole.theme.bunker, sand != hole.theme.rough, play.ball.lie == sand, lastSwing != .putter { pop(sand == .sand ? Quips.bunker : sand == .snow ? Quips.snow : Quips.dust) }
+                else if leftLongPutt(ev) { pop(Quips.longLeft) }
+                else if play.strokes == 1 && hole.par >= 4 && lastSwing != .putter && play.ball.lie == hole.theme.fair
+                            && hole.theme.fair != hole.theme.rough && hole.theme.fair != hole.theme.green { pop(Quips.fairway) }
             }
         }
         pendingAim = 0.5
         choice = ClubChoice(Shots.suggestedClub(hole, ball))
+    }
+
+    /// A putt that stopped well short (or long) of a long one, or a chip onto the green that still leaves a long putt.
+    private func leftLongPutt(_ ev: HolePlay.ShotEvent) -> Bool {
+        let left = Double(ev.yardsToPin)
+        if lastSwing == .putter { return shotStartToCup >= 8 && left >= max(6, shotStartToCup * 0.4) }
+        return hole.theme.green != hole.theme.fair && play.ball.lie == hole.theme.green && left >= 12
+    }
+
+    /// Holes in a row, ending with the last one played, finished under par (for the hole card's streak lines).
+    var underParStreak: Int {
+        var n = 0
+        for (score, par) in zip(cards, course.pars).reversed() {
+            if score < par { n += 1 } else { break }
+        }
+        return n
     }
 
     /// Counts a badge (not in autoplay). The first time, it's shown on the hole card.
@@ -853,6 +886,9 @@ final class Game {
         default: return "+\(d)"
         }
     }
+
+    /// A little picture after a good score's name in the banner ("Birdie! 🐦").
+    static func scoreEmoji(_ d: Int) -> String { d <= -2 ? " 🦅" : d == -1 ? " 🐦" : "" }
 
     static func mph(_ w: Double) -> Int { max(1, Int((w * 3.6).rounded())) }
 
