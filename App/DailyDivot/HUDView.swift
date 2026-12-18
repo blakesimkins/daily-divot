@@ -5,6 +5,7 @@ import DivotCore
 struct HUDView: View {
     let game: Game
     @Binding var showMenu: Bool
+    @State private var showMap = false
 
     var body: some View {
         ZStack {
@@ -27,6 +28,11 @@ struct HUDView: View {
             }
         }
         .animation(.spring(response: 0.25, dampingFraction: 0.7), value: game.toast)
+        .sheet(isPresented: $showMap) {
+            HoleMapView(course: game.course, title: game.course.real?.name ?? game.course.theme.name, startHole: game.holeIndex,
+                        ball: (game.holeIndex, game.ball.position.x, game.ball.position.z))
+                .presentationDetents([.large])
+        }
     }
 
     private var playHUD: some View {
@@ -35,6 +41,22 @@ struct HUDView: View {
                 .padding(.horizontal, 10)
                 .padding(.top, 6)
                 .frame(maxHeight: .infinity, alignment: .top)
+
+            // Tap the hole number to see this course's hole maps, with your ball on this one.
+            if game.phase == .aiming && !game.isPulling {
+                Button { showMap = true } label: {
+                    Color.clear.frame(width: 96, height: 76).contentShape(Rectangle())
+                        .overlay(alignment: .bottomTrailing) {
+                            Image(systemName: "map.fill").font(.system(size: 13, weight: .black)).foregroundStyle(Ink.ink)
+                                .frame(width: 26, height: 26).background(Circle().fill(.white)).overlay(Circle().stroke(Ink.ink, lineWidth: 2))
+                                .offset(x: -14, y: -16)
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("See the hole maps")
+                .padding(.leading, 10).padding(.top, 6)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
 
             ClubRack(game: game, showMenu: $showMenu)
                 .frame(maxHeight: .infinity, alignment: .bottom)

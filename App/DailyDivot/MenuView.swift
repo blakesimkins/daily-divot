@@ -10,6 +10,12 @@ struct MenuView: View {
     @State private var showBoard = false
     @State private var showChallenges = false
     @State private var today = Game.makeCourse("daily")
+    /// The course whose hole maps are showing (test builds: `-holemap <world>` opens one at launch).
+    @State private var mapOf: MapTarget? = {
+        let a = ProcessInfo.processInfo.arguments
+        guard let i = a.firstIndex(of: "-holemap"), i + 1 < a.count else { return nil }
+        return MapTarget(id: a[i + 1])
+    }()
 
     var body: some View {
         NavigationStack {
@@ -90,6 +96,10 @@ struct MenuView: View {
             showChallenges = true
         }
         .sheet(isPresented: $showBoard) { LeaderboardView(date: today.date) }
+        .sheet(item: $mapOf) { t in
+            HoleMapView(course: t.id == "daily" ? today : Game.makeCourse(t.id), title: MapTarget.title(t.id, today: today))
+                .presentationDetents([.large])
+        }
         .sheet(isPresented: $showSettings) {
             SettingsView(game: game, onRestart: { dismiss() })
                 .presentationDetents([.large])
@@ -179,6 +189,17 @@ struct MenuView: View {
                     }
                     .buttonStyle(.plain)
                 }
+                Button { mapOf = MapTarget(id: "daily") } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "map.fill")
+                        Text("See all 9 holes")
+                    }
+                    .font(.system(size: 17, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Ink.ink)
+                    .frame(maxWidth: .infinity, minHeight: 46)
+                    .clay(radius: 16)
+                }
+                .buttonStyle(.plain)
                 StandingLine(date: today.date, counted: true)
             }
             .padding(16)
@@ -236,6 +257,7 @@ struct MenuView: View {
                         CourseTile(theme: th, best: game.roundLog.best(world: th.id), playing: game.worldID == th.id)
                     }
                     .buttonStyle(.plain)
+                    .overlay(alignment: .topTrailing) { MapButton { mapOf = MapTarget(id: th.id) } }
                 }
             }
             .padding(.horizontal, 16).padding(.bottom, 6).padding(.top, 2)
@@ -250,6 +272,7 @@ struct MenuView: View {
                         CourseTile(theme: rc.themeValue, best: game.roundLog.best(world: rc.id), playing: game.worldID == rc.id, name: rc.name)
                     }
                     .buttonStyle(.plain)
+                    .overlay(alignment: .topTrailing) { MapButton { mapOf = MapTarget(id: rc.id) } }
                 }
             }
             .padding(.horizontal, 16).padding(.bottom, 6).padding(.top, 2)
