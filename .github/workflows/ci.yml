@@ -1,0 +1,85 @@
+# Checks every pull request and every push to main.
+# A red check means the change broke the game rules, the iPhone app build or the leaderboard server.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# A new push to the same PR cancels the older, now pointless run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  divotcore:
+    name: Game rules (DivotCore tests)
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show Xcode version
+        run: xcodebuild -version
+      # Runs on Apple's maths library, the same one iPhones use, so a physics drift shows up here.
+      - name: Run DivotCore tests
+        run: swift test
+
+  ios-app:
+    name: iPhone app build
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show Xcode version
+        run: xcodebuild -version
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate the Xcode project
+        working-directory: App
+        run: xcodegen
+      # Builds for the simulator without signing: no Apple account or certificates needed.
+      - name: Build the app
+        working-directory: App
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project DailyDivot.xcodeproj \
+            -scheme DailyDivot \
+            -destination 'generic/platform=iOS Simulator' \
+            -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee build.log | grep -E 'error:|BUILD (SUCCEEDED|FAILED)' || true
+          grep -q 'BUILD SUCCEEDED' build.log
+
+  server:
+    name: Leaderboard server tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - name: Install
+        working-directory: server
+        run: npm ci
+      # The server, the app and the web game must share the same rules. These files are generated
+      # from tools/core.js; if they are out of date, regenerate them and commit the result.
+      - name: Check generated rule files are up to date
+        run: |
+          node server/scripts/make-core.cjs
+          node tools/make-fixtures.js > Tests/DivotCoreTests/Fixtures/golden.json
+          git diff --exit-code -- server/src/core.gen.js Tests/DivotCoreTests/Fixtures/golden.json \
+            || { echo "::error::Generated files are stale. Run: node server/scripts/make-core.cjs && node tools/make-fixtures.js > Tests/DivotCoreTests/Fixtures/golden.json"; exit 1; }
+      - name: Run server tests
+        working-directory: server
+        run: npm test
