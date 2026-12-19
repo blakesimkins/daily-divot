@@ -186,12 +186,16 @@ public enum Physics {
         if floor != nil && hyp(p.x - H.cup.x, p.z - H.cup.z) < 1.5 && sp < 16 && abs(p.y - R - H.cup.y) < 0.6 { return .holed }
         if let sea = th.sea, p.y < sea { return .water }
         for q in H.ponds where p.y < q.base - 1 && hyp(p.x - q.x, p.z - q.z) < q.r + 2 { return .water }
+        // Real courses: a ball that comes down anywhere in a mapped lake (or the open sea) is wet, not just in the pond circles.
+        if floor != nil && H.realWater(p.x, p.z) { return .water }
         for bd in H.bands where bd.kind != .void && p.y < bd.base - 1.2 && H.inBand(bd, p.x, p.z) {
             return bd.kind == .lava ? .lava : .water
         }
         if p.y < (th.kind == .platform ? th.floorY! + R + 0.5 : H.lostBelow) { return .out }
         let cp = H.closestPath(p.x, p.z)
-        if cp.distance > H.fairwayHalfWidth + 70 || (floor != nil && cp.distance > H.fairwayHalfWidth + 30) || cp.t < -80 || cp.t > H.length + 90 {
+        // Real courses play their real width: out only well away from the hole (practice only, so the daily's rule is unchanged).
+        let offLimit = H.shapes.isEmpty ? 30.0 : 70.0
+        if cp.distance > H.fairwayHalfWidth + 70 || (floor != nil && cp.distance > H.fairwayHalfWidth + offLimit) || cp.t < -80 || cp.t > H.length + 90 {
             return .out
         }
         if floor != nil && sp < 0.35 {

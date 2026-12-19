@@ -233,6 +233,16 @@ public final class Hole: @unchecked Sendable {
         return theme.oob
     }
 
+    /// True where a real course has water: a mapped lake or pond, or the open sea on the coast.
+    func realWater(_ x: Double, _ z: Double) -> Bool {
+        if shapes.isEmpty { return false }
+        for s in shapes where s.contains(x, z) {
+            if s.kind == .water { return true }
+            if s.kind != .woods && s.kind != .scrub && s.kind != .rough { return false }   // green, fairway, tee, bunker, rock on top
+        }
+        return theme.id == "coast" && cover?.kind(x, z) == RealCover.Kind.none
+    }
+
     /// What the ground is made of on a real course: the top outline at (x, z), or the world's outside ground.
     func realSurface(_ x: Double, _ z: Double) -> Surface {
         // The teeing ground is always a good lie, even where the map has no tee box drawn.

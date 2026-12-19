@@ -655,7 +655,7 @@ def build():
                 end = green_middle(gp)
             path = path[:-1] + [end]
             path = simplify(path, 6)
-            while len(path) > 4:   # Dimple holes have at most three legs: drop the straightest bend
+            while len(path) > 6:   # up to five legs (real doglegs and S-bends): drop the straightest bend
                 k = min(range(1, len(path) - 1), key=lambda i: dist_seg(path[i], path[i - 1], path[i + 1]))
                 path.pop(k)
             tee = path[0]
@@ -681,16 +681,29 @@ def build():
             xs = [p[0] for p in gpath]; zs = [p[1] for p in gpath]
             m = max(abs(x) for x in xs)
             win = (-m - SIDE, -BACK, m + SIDE, max(zs) + PAST)
+            # This hole's green, in the game frame: bunkers beside it keep their real spot, just off its edge.
+            gpoly = None
+            if g:
+                gpoly = [T(p) for p in min(g, key=lambda q: -1 if inside(path[-1], q) else edge_dist(path[-1], q))]
             gb, gw = [], []
             for cs in bunker_c:
                 if not any(mine(x, z, r) for x, z, r in cs):
                     continue
                 for x, z, r in cs:
                     X, Z = T((x, z)); R = max(2.5, r * SCALE)
-                    dc = math.hypot(X - cup[0], Z - cup[1])
-                    if dc < GREEN_R + R - 1:   # greenside bunkers sit just off Dimple's round green
-                        k = (GREEN_R + R - 1) / max(dc, 0.1)
-                        X, Z = cup[0] + (X - cup[0]) * k, cup[1] + (Z - cup[1]) * k
+                    if gpoly:
+                        if inside((X, Z), gpoly):
+                            continue
+                        R = min(R, edge_dist((X, Z), gpoly) + 1)   # the sand's lip touches the green, as on the real hole
+                        if R < 1.5:
+                            continue
+                        if math.hypot(X - cup[0], Z - cup[1]) < R + 2:
+                            continue
+                    else:
+                        dc = math.hypot(X - cup[0], Z - cup[1])
+                        if dc < GREEN_R + R - 1:   # no mapped green: keep clear of Dimple's round one
+                            k = (GREEN_R + R - 1) / max(dc, 0.1)
+                            X, Z = cup[0] + (X - cup[0]) * k, cup[1] + (Z - cup[1]) * k
                     if math.hypot(X, Z) < 14 + R:
                         continue
                     gb.append((X, Z, R))
