@@ -14,10 +14,10 @@ struct UpdateNeededView: View {
                     .font(.system(size: 52, weight: .bold))
                     .foregroundStyle(Color(hex: "#3a86ff"))
                 Text("Time to update Dimple")
-                    .font(.system(size: 26, weight: .black, design: .rounded))
+                    .scaledFont(26, .black)
                     .multilineTextAlignment(.center)
                 Text("Today's course changed in the new version, so this one can't post scores. Update in TestFlight, then come back. Your rounds and badges stay.")
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .scaledFont(16, .semibold)
                     .foregroundStyle(Ink.muted)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -25,13 +25,13 @@ struct UpdateNeededView: View {
                     // TestFlight's own link scheme; opens the TestFlight app on Dimple's page.
                     if let u = URL(string: "itms-beta://") { openURL(u) }
                 } label: {
-                    Text("Open TestFlight").font(.system(size: 20, weight: .black, design: .rounded))
+                    Text("Open TestFlight").scaledFont(20, .black)
                         .frame(maxWidth: .infinity, minHeight: 56)
                         .clay(Ink.yellow, radius: 16)
                 }
                 .buttonStyle(.plain)
                 Button(action: onPractice) {
-                    Text("Practice instead").font(.system(size: 17, weight: .heavy, design: .rounded))
+                    Text("Practice instead").scaledFont(17, .heavy)
                         .frame(maxWidth: .infinity, minHeight: 48)
                 }
                 .buttonStyle(.plain)

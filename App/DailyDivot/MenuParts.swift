@@ -37,7 +37,7 @@ struct Chip: View {
     var fill: Color = Ink.card
     var body: some View {
         Text(text)
-            .font(.system(size: 13, weight: .heavy, design: .rounded))
+            .scaledFont(13, .heavy)
             .foregroundStyle(Ink.ink)
             .padding(.horizontal, 10).padding(.vertical, 4)
             .background(fill, in: Capsule())
@@ -56,11 +56,11 @@ struct SectionHead<Destination: View>: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.system(size: 21, weight: .black, design: .rounded))
+            Text(title).scaledFont(21, .black)
             Spacer()
             if let destination {
                 NavigationLink { destination() } label: {
-                    Text("See all").font(.system(size: 15, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted)
+                    Text("See all").scaledFont(15, .heavy).foregroundStyle(Ink.muted)
                 }
             }
         }
@@ -85,13 +85,13 @@ struct StatTile: View {
     var body: some View {
         VStack(spacing: 0) {
             Text(label.uppercased())
-                .font(.system(size: 11, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted)
+                .scaledFont(11, .heavy).foregroundStyle(Ink.muted)
             Text(value)
-                .font(.system(size: 24, weight: .black, design: .rounded))
+                .scaledFont(24, .black)
                 .foregroundStyle(good ? Ink.good : Ink.ink)
                 .minimumScaleFactor(0.6).lineLimit(1)
             if let sub {
-                Text(sub).font(.system(size: 11, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted)
+                Text(sub).scaledFont(11, .bold).foregroundStyle(Ink.muted)
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
         }
@@ -285,9 +285,9 @@ struct CourseTile: View {
                 .overlay(alignment: .bottomLeading) { if locked { LockChip().padding(8).padding(.bottom, 3) } }
                 .overlay(alignment: .bottom) { Rectangle().fill(Ink.ink).frame(height: 3) }
             VStack(alignment: .leading, spacing: 1) {
-                Text(name ?? theme.name).font(.system(size: 15, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.75).frame(height: 20)
+                Text(name ?? theme.name).scaledFont(15, .heavy).lineLimit(1).minimumScaleFactor(0.75).frame(minHeight: 20)
                 Text(best.map { "Best \($0.strokes) (\(RoundLog.toParText($0.toPar)))" } ?? "Not played yet")
-                    .font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                    .scaledFont(13, .semibold).foregroundStyle(Ink.muted)
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
             .frame(width: 150, alignment: .leading)
@@ -306,7 +306,7 @@ struct PastRoundsList: View {
         VStack(spacing: 0) {
             if rounds.isEmpty {
                 Text("Finish a round of nine and it shows up here.")
-                    .font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                    .scaledFont(15, .semibold).foregroundStyle(Ink.muted)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(16)
             }
@@ -331,13 +331,13 @@ struct RoundRow: View {
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(Ink.ink, lineWidth: 2))
             VStack(alignment: .leading, spacing: 1) {
-                Text(Self.when(round.date)).font(.system(size: 16, weight: .heavy, design: .rounded))
+                Text(Self.when(round.date)).scaledFont(16, .heavy)
                 Text((round.isDaily ? "Daily · " : "\(name) · ") + "\(round.strokes)")
-                    .font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                    .scaledFont(14, .semibold).foregroundStyle(Ink.muted)
             }
             Spacer()
             Text(RoundLog.toParText(round.toPar))
-                .font(.system(size: 22, weight: .black, design: .rounded))
+                .scaledFont(22, .black)
                 .foregroundStyle(round.toPar < 0 ? Ink.good : Ink.ink)
         }
         .foregroundStyle(Ink.ink)
@@ -368,9 +368,9 @@ struct BagView: View {
                     BagArt(clubStyle: game.clubStyle, ball: game.ballDesign).frame(width: 96, height: 136)
                     VStack(alignment: .leading, spacing: 6) {
                         Text("\(game.clubStyle.name) clubs, " + (game.usingCustom ? "your own ball" : "\(game.ballStyle.name) ball"))
-                            .font(.system(size: 22, weight: .black, design: .rounded))
+                            .scaledFont(22, .black)
                         Text("What you tee off with. Looks only, every club hits the same.")
-                            .font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                            .scaledFont(14, .semibold).foregroundStyle(Ink.muted)
                     }
                     Spacer(minLength: 0)
                 }
@@ -383,11 +383,11 @@ struct BagView: View {
                 HStack(spacing: 14) {
                     GolferFace(id: game.golfer, size: 76)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(me?.name ?? "Pick a golfer").font(.system(size: 22, weight: .black, design: .rounded))
-                        Text(me?.bio ?? "").font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                        Text(me?.name ?? "Pick a golfer").scaledFont(22, .black)
+                        Text(me?.bio ?? "").scaledFont(14, .semibold).foregroundStyle(Ink.muted)
                             .fixedSize(horizontal: false, vertical: true)
                         Text("Shows next to your name for friends. Every golfer swings the same.")
-                            .font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                            .scaledFont(12, .semibold).foregroundStyle(Ink.muted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
@@ -418,7 +418,7 @@ struct BagView: View {
 
                 NavigationLink { BallMakerView(game: game) } label: {
                     Label("Make your own ball", systemImage: "paintbrush.pointed.fill")
-                        .font(.system(size: 18, weight: .black, design: .rounded))
+                        .scaledFont(18, .black)
                         .foregroundStyle(Ink.ink)
                         .frame(maxWidth: .infinity, minHeight: 56)
                         .clay(Ink.yellow, radius: 18)
@@ -433,9 +433,9 @@ struct BagView: View {
 
     private func head(_ t: String, _ right: String?) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(t).font(.system(size: 21, weight: .black, design: .rounded))
+            Text(t).scaledFont(21, .black)
             Spacer()
-            if let right { Text(right).font(.system(size: 15, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted) }
+            if let right { Text(right).scaledFont(15, .heavy).foregroundStyle(Ink.muted) }
         }
         .foregroundStyle(Ink.ink)
         .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 6)
@@ -455,10 +455,10 @@ struct BagView: View {
                 .opacity(open ? 1 : 0.3)
                                 HStack(spacing: 4) {
                     if !open { Image(systemName: "lock.fill").font(.system(size: 12, weight: .bold)) }
-                    Text(style.name).font(.system(size: 15, weight: .heavy, design: .rounded))
+                    Text(style.name).scaledFont(15, .heavy)
                 }
                 if !open {
-                    Text(style.unlockHint).font(.system(size: 11, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted)
+                    Text(style.unlockHint).scaledFont(11, .bold).foregroundStyle(Ink.muted)
                         .multilineTextAlignment(.center).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -478,7 +478,7 @@ struct BagView: View {
             VStack(spacing: 6) {
                 DesignSwatch(design: design).frame(width: 46, height: 46)
                     .overlay(Circle().stroke(Ink.ink, lineWidth: 3))
-                Text(name).font(.system(size: 14, weight: .heavy, design: .rounded))
+                Text(name).scaledFont(14, .heavy)
             }
             .foregroundStyle(Ink.ink)
             .frame(maxWidth: .infinity).padding(.vertical, 12)
@@ -509,16 +509,16 @@ struct CoursesView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Text("The daily course changes every day and counts for the leaderboard. Worlds are for practice and fun.")
-                    .font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                    .scaledFont(15, .semibold).foregroundStyle(Ink.muted)
                     .padding(.horizontal, 4)
                 if Store.selling && !Store.shared.ownsAllWorlds {
                     Button { wanted = nil; showOffer = true } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "lock.open.fill").font(.system(size: 20, weight: .black))
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Unlock all worlds").font(.system(size: 18, weight: .black, design: .rounded))
+                                Text("Unlock all worlds").scaledFont(18, .black)
                                 Text("One-time \(Store.shared.price). Pinecrest Links is always free.")
-                                    .font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                                    .scaledFont(14, .semibold).foregroundStyle(Ink.muted)
                             }
                             Spacer(minLength: 0)
                             Image(systemName: "chevron.right").font(.system(size: 15, weight: .black))
@@ -534,10 +534,10 @@ struct CoursesView: View {
                         .buttonStyle(.plain)
                         .overlay(alignment: .topTrailing) { MapButton(label: true) { mapOf = MapTarget(id: th.id) } }
                 }
-                Text("Real courses").font(.system(size: 21, weight: .black, design: .rounded)).foregroundStyle(Ink.ink)
+                Text("Real courses").scaledFont(21, .black).foregroundStyle(Ink.ink)
                     .padding(.horizontal, 4).padding(.top, 10)
                 Text("Real courses: every hole's shape, par, bunkers and water, shrunk to Dimple size. Play the front nine, the back nine or all 18.")
-                    .font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                    .scaledFont(15, .semibold).foregroundStyle(Ink.muted)
                     .padding(.horizontal, 4)
                 ForEach(RealCourses.all) { rc in
                     Button { tap(rc.id) } label: {
@@ -548,7 +548,7 @@ struct CoursesView: View {
                     .overlay(alignment: .topTrailing) { MapButton(label: true) { mapOf = MapTarget(id: rc.id) } }
                 }
                 Text(RealCourses.credit)
-                    .font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                    .scaledFont(12, .semibold).foregroundStyle(Ink.muted)
                     .padding(.horizontal, 4)
             }
             .padding(16).padding(.bottom, 24)
@@ -575,15 +575,15 @@ struct CoursesView: View {
                 .overlay(alignment: .bottom) { Rectangle().fill(Ink.ink).frame(height: 3) }
             HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(name).font(.system(size: 19, weight: .black, design: .rounded))
-                    Text(blurb).font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                    Text(name).scaledFont(19, .black)
+                    Text(blurb).scaledFont(14, .semibold).foregroundStyle(Ink.muted)
                         .lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 0) {
-                    Text("BEST").font(.system(size: 11, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted)
+                    Text("BEST").scaledFont(11, .heavy).foregroundStyle(Ink.muted)
                     Text(best.map { RoundLog.toParText($0.toPar) } ?? "–")
-                        .font(.system(size: 20, weight: .black, design: .rounded))
+                        .scaledFont(20, .black)
                         .foregroundStyle((best?.toPar ?? 0) < 0 ? Ink.good : Ink.ink)
                 }
             }
@@ -617,7 +617,7 @@ struct RoundsView: View {
                     .clay()
                     .padding(.horizontal, 16).padding(.top, 14)
 
-                Text("Past rounds").font(.system(size: 21, weight: .black, design: .rounded))
+                Text("Past rounds").scaledFont(21, .black)
                     .padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 10)
                 PastRoundsList(rounds: log.rounds)
                     .padding(.horizontal, 16).padding(.bottom, 32)
@@ -651,16 +651,16 @@ struct MonthCalendar: View {
         let count = days.filter { played.contains(todayNum - (todayN - $0)) }.count
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(first.formatted(.dateTime.month(.wide))).font(.system(size: 17, weight: .black, design: .rounded))
+                Text(first.formatted(.dateTime.month(.wide))).scaledFont(17, .black)
                 Spacer()
-                Text("\(count) day\(count == 1 ? "" : "s") played").font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                Text("\(count) day\(count == 1 ? "" : "s") played").scaledFont(14, .semibold).foregroundStyle(Ink.muted)
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 4) {
                 ForEach(days, id: \.self) { d in
                     let on = played.contains(todayNum - (todayN - d))
                     let isToday = d == todayN
                     Text("\(d)")
-                        .font(.system(size: 11, weight: .heavy, design: .rounded))
+                        .scaledFont(11, .heavy)
                         .lineLimit(1).fixedSize()
                         .foregroundStyle(on || isToday ? Ink.ink : Ink.muted)
                         .frame(maxWidth: .infinity).aspectRatio(1, contentMode: .fit)
@@ -702,7 +702,7 @@ struct SettingsView: View {
                             }
                         } else {
                             Text("No nickname yet. You'll pick one when you open the leaderboard.")
-                                .font(.system(size: 14, weight: .medium, design: .rounded)).foregroundStyle(.secondary)
+                                .scaledFont(14, .medium).foregroundStyle(.secondary)
                         }
                     } header: {
                         Text("Leaderboard")
@@ -715,7 +715,7 @@ struct SettingsView: View {
                         Toggle("Challenge alerts", isOn: Bindable(Push.shared).enabled)
                         if Push.shared.enabled && Push.shared.denied {
                             Text("Notifications are off for Dimple. Turn them on in the iPhone's Settings app.")
-                                .font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(.secondary)
+                                .scaledFont(13, .medium).foregroundStyle(.secondary)
                         }
                     } footer: {
                         Text("When a friend challenges you, when time is running out, and who won.")
@@ -736,7 +736,7 @@ struct SettingsView: View {
                         Button("Redeem a code") { redeeming = true }
                     }
                     if let p = Store.shared.problem {
-                        Text(p).font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(.secondary)
+                        Text(p).scaledFont(13, .medium).foregroundStyle(.secondary)
                     }
                 } header: {
                     Text("Purchases")
@@ -751,7 +751,7 @@ struct SettingsView: View {
                     }
                     if Reminders.shared.denied {
                         Text("Notifications are off for Dimple. Turn them on in the iPhone's Settings app.")
-                            .font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(.secondary)
+                            .scaledFont(13, .medium).foregroundStyle(.secondary)
                     }
                 }
                 Section {
@@ -790,7 +790,7 @@ struct SettingsView: View {
                     case .done(let ok, let total, let first):
                         VStack(alignment: .leading, spacing: 4) {
                             Text(ok == total ? "All \(total) shots match the web game exactly." : "\(ok) of \(total) shots match.")
-                                .font(.system(size: 16, weight: .heavy, design: .rounded))
+                                .scaledFont(16, .heavy)
                                 .foregroundStyle(ok == total ? .green : .red)
                             if let first { Text("First difference: \(first)").font(.footnote) }
                         }
@@ -806,7 +806,7 @@ struct SettingsView: View {
                         .frame(maxWidth: .infinity)
                 }
             }
-            .font(.system(size: 16, weight: .semibold, design: .rounded))
+            .scaledFont(16, .semibold)
             .scrollContentBackground(.hidden)
             .background(Ink.cream.ignoresSafeArea())
             .navigationTitle("Settings")
@@ -858,7 +858,7 @@ struct NicknameView: View {
                 .disabled(!valid || saving)
             }
         }
-        .font(.system(size: 16, weight: .semibold, design: .rounded))
+        .scaledFont(16, .semibold)
         .scrollContentBackground(.hidden)
         .background(Ink.cream.ignoresSafeArea())
         .navigationTitle("Nickname")
@@ -905,8 +905,8 @@ struct RoundSetupView: View {
                         .frame(height: 92)
                         .overlay(alignment: .bottom) { Rectangle().fill(Ink.ink).frame(height: 3) }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(name).font(.system(size: 22, weight: .black, design: .rounded))
-                        Text(blurb).font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                        Text(name).scaledFont(22, .black)
+                        Text(blurb).scaledFont(14, .semibold).foregroundStyle(Ink.muted)
                             .lineLimit(3).fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -919,11 +919,11 @@ struct RoundSetupView: View {
                                  note: Self.note(rc.playing(nine ?? rc.nine))) { nine = $0 }
                 }
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Conditions").font(.system(size: 21, weight: .black, design: .rounded))
+                    Text("Conditions").scaledFont(21, .black)
                     Spacer()
                     if !c.isStandard {
                         Button("Reset") { game.practiceConditions = .standard; Haptics.tick() }
-                            .font(.system(size: 15, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted)
+                            .scaledFont(15, .heavy).foregroundStyle(Ink.muted)
                     }
                 }
                 .padding(.horizontal, 4)
@@ -944,7 +944,7 @@ struct RoundSetupView: View {
             Text(c.isStandard
                  ? "Standard conditions: this round can set a best score."
                  : "Changed conditions: this round won't count for best scores.")
-                .font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(Ink.ink.opacity(0.75))
+                .scaledFont(13, .bold).foregroundStyle(Ink.ink.opacity(0.75))
                 .multilineTextAlignment(.center)
             Button {
                 Haptics.tick()
@@ -952,7 +952,7 @@ struct RoundSetupView: View {
                 onPlay()
             } label: {
                 Label("Tee off", systemImage: "figure.golf")
-                    .font(.system(size: 20, weight: .black, design: .rounded))
+                    .scaledFont(20, .black)
                     .foregroundStyle(Ink.ink)
                     .frame(maxWidth: .infinity, minHeight: 58)
                     .clay(Ink.yellow, radius: 18)
@@ -1000,12 +1000,12 @@ struct ConditionRow<T: Hashable>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.system(size: 16, weight: .heavy, design: .rounded))
+            Text(title).scaledFont(16, .heavy)
             HStack(spacing: 8) {
                 ForEach(options, id: \.self) { o in
                     Button { set(o); Haptics.tick() } label: {
                         Text(Self.label(o))
-                            .font(.system(size: 15, weight: .black, design: .rounded))
+                            .scaledFont(15, .black)
                             .lineLimit(1).minimumScaleFactor(0.7)
                             .frame(maxWidth: .infinity, minHeight: 40)
                             .background(o == current ? Ink.yellow : Color.white, in: RoundedRectangle(cornerRadius: 12))
@@ -1016,7 +1016,7 @@ struct ConditionRow<T: Hashable>: View {
                     .accessibilityAddTraits(o == current ? .isSelected : [])
                 }
             }
-            Text(note).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+            Text(note).scaledFont(13, .semibold).foregroundStyle(Ink.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .foregroundStyle(Ink.ink)
@@ -1051,7 +1051,7 @@ struct MapButton: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 Image(systemName: "map.fill").font(.system(size: 14, weight: .black))
-                if label { Text("Holes").font(.system(size: 14, weight: .heavy, design: .rounded)) }
+                if label { Text("Holes").scaledFont(14, .heavy) }
             }
             .foregroundStyle(Ink.ink)
             .padding(.horizontal, label ? 12 : 0)

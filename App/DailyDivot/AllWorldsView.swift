@@ -14,9 +14,9 @@ struct AllWorldsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("All Worlds").font(.system(size: 34, weight: .black, design: .rounded))
+                    Text("All Worlds").scaledFont(34, .black)
                     Text("Every practice world and every real course, yours for good. Pay once, no subscription.")
-                        .font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                        .scaledFont(16, .semibold).foregroundStyle(Ink.muted)
 
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                         ForEach(Themes.all.filter { !Store.freeWorlds.contains($0.id) }, id: \.id) { th in
@@ -34,7 +34,7 @@ struct AllWorldsView: View {
                     .clay()
 
                     if let p = store.problem {
-                        Text(p).font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                        Text(p).scaledFont(14, .semibold).foregroundStyle(Ink.muted)
                     }
                 }
                 .foregroundStyle(Ink.ink)
@@ -55,11 +55,11 @@ struct AllWorldsView: View {
                                 if store.ownsAllWorlds { dismiss(); onUnlocked() }
                             }
                         }
-                        .font(.system(size: 16, weight: .heavy, design: .rounded)).foregroundStyle(Ink.ink)
+                        .scaledFont(16, .heavy).foregroundStyle(Ink.ink)
                         .frame(minHeight: 44)
                         .disabled(store.busy)
                         Button("Have a code? Redeem it") { redeeming = true }
-                            .font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted)
+                            .scaledFont(15, .bold).foregroundStyle(Ink.muted)
                             .frame(minHeight: 36)
                     }
                 }
@@ -83,7 +83,7 @@ struct AllWorldsView: View {
         VStack(alignment: .leading, spacing: 0) {
             CourseArt(theme: th).frame(height: 70)
                 .overlay(alignment: .bottom) { Rectangle().fill(Ink.ink).frame(height: 3) }
-            Text(name).font(.system(size: 14, weight: .heavy, design: .rounded))
+            Text(name).scaledFont(14, .heavy)
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .padding(.horizontal, 10).padding(.vertical, 7)
         }
@@ -94,14 +94,14 @@ struct AllWorldsView: View {
     private func line(_ icon: String, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: icon).foregroundStyle(Ink.good).frame(width: 22)
-            Text(text).font(.system(size: 15, weight: .semibold, design: .rounded))
+            Text(text).scaledFont(15, .semibold)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private func bigButton(_ title: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.system(size: 20, weight: .black, design: .rounded))
+            Text(title).scaledFont(20, .black)
                 .frame(maxWidth: .infinity, minHeight: 56)
                 .clay(Ink.yellow, radius: 16)
         }
@@ -115,7 +115,7 @@ struct LockChip: View {
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: "lock.fill").font(.system(size: 11, weight: .black))
-            Text("All Worlds").font(.system(size: 12, weight: .heavy, design: .rounded))
+            Text("All Worlds").scaledFont(12, .heavy)
         }
         .foregroundStyle(Ink.ink)
         .padding(.horizontal, 8).padding(.vertical, 4)

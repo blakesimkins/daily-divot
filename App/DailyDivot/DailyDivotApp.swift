@@ -14,6 +14,9 @@ struct DailyDivotApp: App {
             RootView(game: game, rig: rig)
                 .statusBarHidden()
                 .persistentSystemOverlays(.hidden)
+                // Text follows the reader's size (see ScaledFont), up to the first accessibility size:
+                // past that the cards and pills, laid out for a phone held in one hand, stop fitting.
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .onOpenURL { Leaderboard.shared.handle(url: $0) }
                 .task { Reminders.shared.schedule() }
                 .onChange(of: scenePhase, initial: true) { _, p in if p == .active { Push.shared.sync() } }

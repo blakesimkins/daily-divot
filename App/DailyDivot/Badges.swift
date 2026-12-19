@@ -188,21 +188,21 @@ struct BadgesView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Text("\(book.earnedCount) of \(Badge.allCases.count) earned")
-                    .font(.system(size: 17, weight: .black, design: .rounded))
+                    .scaledFont(17, .black)
                     .foregroundStyle(Ink.muted)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: 3), spacing: 20) {
                     ForEach(Badge.allCases) { b in
                         let e = book.entry(b)
                         VStack(spacing: 6) {
                             BadgeMedal(badge: b, earned: e != nil)
-                            Text(b.name).font(.system(size: 14, weight: .black, design: .rounded))
-                            Text(b.how).font(.system(size: 11, weight: .medium, design: .rounded))
+                            Text(b.name).scaledFont(14, .black)
+                            Text(b.how).scaledFont(11, .medium)
                                 .foregroundStyle(Ink.muted).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                             if let e {
                                 Text(e.count > 1 ? "×\(e.count) · first \(BadgesView.shortDate(e.first))" : BadgesView.shortDate(e.first))
-                                    .font(.system(size: 11, weight: .heavy, design: .rounded)).multilineTextAlignment(.center)
+                                    .scaledFont(11, .heavy).multilineTextAlignment(.center)
                             } else if let c = b.clubReward {
-                                Text("Unlocks \(c.name) clubs").font(.system(size: 11, weight: .heavy, design: .rounded)).multilineTextAlignment(.center)
+                                Text("Unlocks \(c.name) clubs").scaledFont(11, .heavy).multilineTextAlignment(.center)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .top)
@@ -236,14 +236,14 @@ struct NewBadgesRow: View {
                 HStack(spacing: 10) {
                     BadgeMedal(badge: b, size: 40)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("New badge: \(b.name)").font(.system(size: 17, weight: .black, design: .rounded))
-                        Text(b.how).font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(Ink.muted)
+                        Text("New badge: \(b.name)").scaledFont(17, .black)
+                        Text(b.how).scaledFont(13, .medium).foregroundStyle(Ink.muted)
                     }
                     if let g = b.golfer {
                         Spacer(minLength: 4)
                         VStack(spacing: 0) {
                             GolferFace(id: g.id, size: 40)
-                            Text("New golfer").font(.system(size: 10, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted)
+                            Text("New golfer").scaledFont(10, .heavy).foregroundStyle(Ink.muted)
                         }
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel("Unlocks the golfer \(g.name)")
