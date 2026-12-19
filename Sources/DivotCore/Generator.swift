@@ -15,7 +15,7 @@ public final class Course: @unchecked Sendable {
 
     public var totalPar: Int { pars.reduce(0, +) }
     /// The number shown for hole `i` (0-based): the real hole number on a real course's back nine.
-    public func number(_ i: Int) -> Int { real.map { i < $0.holes.count ? $0.holes[i].number : i + 1 } ?? i + 1 }
+    public func number(_ i: Int) -> Int { real.map { $0.holes.indices.contains(i) ? $0.holes[i].number : i + 1 } ?? i + 1 }
 
     /// The official course for a date (same for every player).
     public convenience init(date: String) {
