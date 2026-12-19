@@ -733,7 +733,7 @@ final class SceneRig {
                 let text = ModelEntity(mesh: .generateText(r.shortName, extrusionDepth: 0.04,
                                                           font: .systemFont(ofSize: 0.55, weight: .heavy),
                                                           containerFrame: .zero, alignment: .center, lineBreakMode: .byTruncatingTail),
-                                       materials: [WorldBuilder.bright(UIColor(hex: r.color))])
+                                       materials: [WorldBuilder.bright(UIColor(hex: r.color == "#ffffff" ? "#22163a" : r.color))])   // white text would vanish against the sky
                 // Centre the text over the ball.
                 let bounds = text.visualBounds(relativeTo: nil)
                 text.position = [-bounds.center.x, 0, 0]
