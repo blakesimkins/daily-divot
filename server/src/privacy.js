@@ -34,6 +34,8 @@ server keeps only a scrambled (hashed) copy of the secret key.</li>
 <li><b>Your scores and shots</b> for the daily course and friend challenges. Each shot is just the club, power and
 direction, so the server can replay it and check the score.</li>
 <li><b>Your friends list and challenges</b>: who you've added and who you've challenged.</li>
+<li><b>Which days you open the game, and its build number</b>, so we can count daily players and know when
+it's safe to stop supporting old builds.</li>
 <li><b>If you turn on challenge alerts:</b> the push token Apple gives the app, and your time-zone offset so late
 alerts arrive quietly. Turn alerts off in the app's settings and the token is removed.</li>
 </ul>

@@ -76,3 +76,11 @@ CREATE TABLE IF NOT EXISTS push_log (
 CREATE TABLE IF NOT EXISTS looks (
   player TEXT PRIMARY KEY, golfer TEXT
 );
+-- One row per player per day they used the app (Denver date, see ADMIN_TZ), for the private /admin page:
+-- last opened, app build, and daily players. Written on any signed-in call; nothing else reads it.
+CREATE TABLE IF NOT EXISTS visits (
+  player TEXT NOT NULL, date TEXT NOT NULL, build INTEGER NOT NULL DEFAULT 0,
+  first INTEGER NOT NULL, last INTEGER NOT NULL, calls INTEGER NOT NULL DEFAULT 1,
+  PRIMARY KEY (player, date)
+);
+CREATE INDEX IF NOT EXISTS visits_by_day ON visits (date);

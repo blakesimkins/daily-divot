@@ -5,6 +5,7 @@ import { replayHole, holeFor, dailyCourse, validShots, challengeCourse, worldExi
 import { pushReady, pushTo } from './push.js';
 import { privacyPage } from './privacy.js';
 import { image, SHOTS } from './assets.js';
+import { adminPage, recordVisit } from './admin.js';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -64,17 +65,23 @@ async function route(req, env, ctx) {
   if (m === 'GET' && p[0] === 'privacy' && p.length === 1) return privacyPage();
   if (m === 'GET' && p[0] === 'img' && p.length === 2) return image(p[1]);
   if (m === 'GET' && p[0] === 'get' && p.length === 1) return invitePage(db, '', url.origin);
+  // Blake's private page: every player, usage and downloads (password in the secret ADMIN_PASSWORD).
+  if (m === 'GET' && p[0] === 'admin' && p.length === 1) return adminPage(req, env);
   if (p[0] !== 'v1') fail(404, 'not found');
 
   if (m === 'POST' && p[1] === 'players' && p.length === 2) {
     const body = await readJson(req);
-    return json(await createPlayer(db, cleanName(body.name)), 201);
+    const player = await createPlayer(db, cleanName(body.name));
+    ctx.waitUntil(recordVisit(db, env, player.id, req.headers.get('X-Dimple-Build')));
+    return json(player, 201);
   }
 
   // Which builds may still post scores: GET /v1/app {minBuild}. Older apps show "Update Dimple".
   if (m === 'GET' && p[1] === 'app' && p.length === 2) return json({ minBuild: minBuild(env) });
 
   const me = await auth(req, db);
+  // For the /admin page: who used the app today, and which build. Runs after the answer is sent.
+  ctx.waitUntil(recordVisit(db, env, me.id, req.headers.get('X-Dimple-Build')));
   if (p[1] === 'me' && p.length === 2) {
     if (m === 'PATCH') {
       // Either or both: {name} renames, {golfer} picks the face shown next to my name (looks only).
