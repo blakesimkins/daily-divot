@@ -55,6 +55,9 @@ public final class Hole: @unchecked Sendable {
     public internal(set) var cylinders: [Cylinder] = []
     public internal(set) var bunkers: [Bunker] = []
     public internal(set) var ponds: [Pond] = []
+    /// Real courses: the course's id and where this hole sits on it, for the real surroundings.
+    public internal(set) var realCourseID: String?
+    public internal(set) var placement: RealPlacement?
     public internal(set) var bands: [Band] = []
     public internal(set) var craters: [Crater] = []
     public internal(set) var decor: [Decor] = []
@@ -231,6 +234,16 @@ public final class Hole: @unchecked Sendable {
         if d < fairwayHalfWidth { return theme.fair }
         if d < fairwayHalfWidth + 10 { return theme.rough }
         return theme.oob
+    }
+
+    /// True where a real course has water: a mapped lake or pond, or the open sea on the coast.
+    func realWater(_ x: Double, _ z: Double) -> Bool {
+        if shapes.isEmpty { return false }
+        for s in shapes where s.contains(x, z) {
+            if s.kind == .water { return true }
+            if s.kind != .woods && s.kind != .scrub && s.kind != .rough { return false }   // green, fairway, tee, bunker, rock on top
+        }
+        return theme.id == "coast" && cover?.kind(x, z) == RealCover.Kind.none
     }
 
     /// What the ground is made of on a real course: the top outline at (x, z), or the world's outside ground.

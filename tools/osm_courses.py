@@ -655,7 +655,7 @@ def build():
                 end = green_middle(gp)
             path = path[:-1] + [end]
             path = simplify(path, 6)
-            while len(path) > 4:   # Dimple holes have at most three legs: drop the straightest bend
+            while len(path) > 6:   # up to five legs (real doglegs and S-bends): drop the straightest bend
                 k = min(range(1, len(path) - 1), key=lambda i: dist_seg(path[i], path[i - 1], path[i + 1]))
                 path.pop(k)
             tee = path[0]
@@ -681,16 +681,29 @@ def build():
             xs = [p[0] for p in gpath]; zs = [p[1] for p in gpath]
             m = max(abs(x) for x in xs)
             win = (-m - SIDE, -BACK, m + SIDE, max(zs) + PAST)
+            # This hole's green, in the game frame: bunkers beside it keep their real spot, just off its edge.
+            gpoly = None
+            if g:
+                gpoly = [T(p) for p in min(g, key=lambda q: -1 if inside(path[-1], q) else edge_dist(path[-1], q))]
             gb, gw = [], []
             for cs in bunker_c:
                 if not any(mine(x, z, r) for x, z, r in cs):
                     continue
                 for x, z, r in cs:
                     X, Z = T((x, z)); R = max(2.5, r * SCALE)
-                    dc = math.hypot(X - cup[0], Z - cup[1])
-                    if dc < GREEN_R + R - 1:   # greenside bunkers sit just off Dimple's round green
-                        k = (GREEN_R + R - 1) / max(dc, 0.1)
-                        X, Z = cup[0] + (X - cup[0]) * k, cup[1] + (Z - cup[1]) * k
+                    if gpoly:
+                        if inside((X, Z), gpoly):
+                            continue
+                        R = min(R, edge_dist((X, Z), gpoly) + 1)   # the sand's lip touches the green, as on the real hole
+                        if R < 1.5:
+                            continue
+                        if math.hypot(X - cup[0], Z - cup[1]) < R + 2:
+                            continue
+                    else:
+                        dc = math.hypot(X - cup[0], Z - cup[1])
+                        if dc < GREEN_R + R - 1:   # no mapped green: keep clear of Dimple's round one
+                            k = (GREEN_R + R - 1) / max(dc, 0.1)
+                            X, Z = cup[0] + (X - cup[0]) * k, cup[1] + (Z - cup[1]) * k
                     if math.hypot(X, Z) < 14 + R:
                         continue
                     gb.append((X, Z, R))
@@ -802,7 +815,10 @@ def build():
                         vals.append(max(-32000, min(32000, round((e - e0) / YD * SCALE * 20))))
                 heights = f"{n(hx0)},{n(hz0)},{n(st)},{nx},{nz}|" + base64.b64encode(struct.pack("<%dh" % len(vals), *vals)).decode()
             real_len = sum(math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]) for i in range(1, len(path)))
-            out_holes.append(dict(number=hi + 1, par=par, real=round(real_len), path=gpath, bunkers=gb, ponds=gw, shapes=";".join(enc), heights=heights, cover=covers, white=c.get("sand") == "white"))
+            # Where the hole sits on the course, for the surroundings (tools/vistas.py): the tee in the course's
+            # yards (x east, z north), the direction to the pin, and the tee's height in metres.
+            frame = "%.1f,%.1f,%.5f,%.5f,%.1f" % (tee[0], tee[1], ux, uz, dem(*latlon(tee)) if dem else 0)
+            out_holes.append(dict(frame=frame, number=hi + 1, par=par, real=round(real_len), path=gpath, bunkers=gb, ponds=gw, shapes=";".join(enc), heights=heights, cover=covers, white=c.get("sand") == "white"))
             svg.append(hole_svg(ref, par, gpath, gb, gw))
         write_svg(c, svg)
         swift.append(course_swift(c, d["osm"], out_holes))
@@ -829,7 +845,8 @@ def course_swift(c, osm, holes):
                   f"                     ponds: [{p}],\n"
                   f"                     shapes: \"{h['shapes']}\",\n"
                   f"                     heights: \"{h['heights']}\",\n"
-                  f"                     cover: \"{h['cover']}\"" + (", whiteSand: true" if h["white"] else "") + ")")
+                  f"                     cover: \"{h['cover']}\"" + (", whiteSand: true" if h["white"] else "")
+                  + f", frame: \"{h['frame']}\")")
     return (f"        RealCourse(id: \"{c['key']}\", name: \"{c['name']}\", city: \"{c['city']}\", theme: \"{c['theme']}\", osm: \"{osm}\",\n"
             f"                   nine: .{c.get('nine', 'front')}, holes: [\n"
             + ",\n".join(hs) + ",\n        ])")
