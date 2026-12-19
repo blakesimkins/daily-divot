@@ -75,6 +75,14 @@ Useful files in `App/DailyDivot/`:
 
 Debug builds take launch arguments for testing, such as `-menu`, `-date YYYY-MM-DD`, `-onboarding` and `-autoplay`.
 
+### Build numbers and asking old builds to update
+
+- **Build numbers:** every archived build gets the UTC time it was built as its build number, for example `202612191530`. The **Stamp build number** phase in `project.yml` does this for Release builds, which is what Product > Archive uses. So TestFlight and App Store builds always count up, and nobody has to bump the number. Debug builds from Xcode keep `1`.
+- **Asking old builds to update:** when a change to the course or the physics means older apps would play a different course than the server replays, set the server's `MIN_BUILD` (`server/wrangler.jsonc`) to the first build with the change, and deploy.
+  - Older builds can't post today's scores or challenges. They show **Time to update Dimple**, which opens TestFlight or the App Store, depending on where the app came from.
+  - Practice worlds still play.
+  - Debug builds tell the server they are Debug builds (`X-Dimple-Dev`), so they're never blocked.
+
 ## DivotCore
 
 ```sh

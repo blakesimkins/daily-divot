@@ -29,20 +29,23 @@ class HttpError extends Error {
 }
 const fail = (status, message) => { throw new HttpError(status, message); };
 
-/** Oldest TestFlight build that may post scores (wrangler var MIN_BUILD, e.g. 202612200900; 0 = any). */
+/** Oldest app build that may post scores (wrangler var MIN_BUILD, e.g. 202612200900; 0 = any). */
 const minBuild = env => Number(env.MIN_BUILD) || 0;
 /**
- * Refuses a score from an app older than MIN_BUILD. Apps send their build number in X-Dimple-Build;
- * builds from before this check send none, so they count as too old once MIN_BUILD is set. Builds run
- * from Xcode (build "1") are never too old. Raise MIN_BUILD whenever a course or physics change means an
- * older app would play a different course than the server replays.
+ * Refuses a score from an app older than MIN_BUILD. Apps send their build number in X-Dimple-Build:
+ * every archived build, TestFlight or App Store, is stamped with the UTC time it was built
+ * (yyyyMMddHHmm), so newer is bigger. Builds from before this check send none, so they count as too old
+ * once MIN_BUILD is set. Debug builds run from Xcode send X-Dimple-Dev: 1 and are never too old; a small
+ * build number alone no longer exempts an app, so a release build that missed its stamp is still checked.
+ * Raise MIN_BUILD whenever a course or physics change means an older app would play a different course
+ * than the server replays.
  */
 function tooOld(req, env) {
   const min = minBuild(env);
   if (!min) return;
+  if (req.headers.get('X-Dimple-Dev') === '1') return;
   const b = Number(req.headers.get('X-Dimple-Build')) || 0;
-  if (b > 0 && b < 1e9) return;
-  if (b < min) fail(426, 'Update Dimple in TestFlight to post scores');
+  if (b < min) fail(426, 'Update Dimple to post scores');
 }
 
 async function route(req, env, ctx) {
@@ -694,7 +697,7 @@ async function readJson(req) {
 }
 
 function cors() {
-  return { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS', 'Access-Control-Allow-Headers': 'Authorization,Content-Type,X-Dimple-Build' };
+  return { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS', 'Access-Control-Allow-Headers': 'Authorization,Content-Type,X-Dimple-Build,X-Dimple-Dev' };
 }
 
 function json(data, status = 200) {
