@@ -185,7 +185,7 @@ struct HUDView: View {
     private var topBar: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 8) {
-                StatBlock(value: game.tutorial ? "1" : "\(game.holeIndex + 1)", caption: "PAR \(game.hole.par)", alignment: .leading)
+                StatBlock(value: game.tutorial ? "1" : "\(game.course.number(game.holeIndex))", caption: "PAR \(game.hole.par)", alignment: .leading)
                 yardsPill
             }
             Spacer()
@@ -335,7 +335,7 @@ struct ScoreCardView: View {
                     StreakBadge(days: game.stats.streak, best: game.stats.bestStreak ?? 0)
                 }
             } else {
-                Text("Hole \(game.cards.count) of 9 · par \(par)").font(.system(size: 14, weight: .black, design: .rounded)).foregroundStyle(Ink.muted)
+                Text("Hole \(game.course.number(game.cards.count - 1)) · \(game.cards.count) of \(game.course.pars.count) · par \(par)").font(.system(size: 14, weight: .black, design: .rounded)).foregroundStyle(Ink.muted)
                 Text(n == 1 ? "Hole in one!" : n >= HolePlay.maxStrokes ? "Picked up" : Game.scoreName(n - par))
                     .font(.system(size: 30, weight: .black, design: .rounded))
                 Text("\(n) \(n == 1 ? "stroke" : "strokes") · total \(game.toParText)").font(.system(size: 16, weight: .black, design: .rounded))
@@ -360,7 +360,8 @@ struct ScoreCardView: View {
             if !game.newBadges.isEmpty {
                 NewBadgesRow(badges: game.newBadges)
             }
-            ScoreGrid(cards: game.cards, pars: game.course.pars, others: challengeRows)
+            ScoreGrid(cards: game.cards, pars: game.course.pars, others: challengeRows,
+                      first: game.course.number(0))
             if game.worldID == "daily" {
                 StandingLine(date: game.course.date, counted: game.holeCounts)
             }
@@ -391,7 +392,7 @@ struct ScoreCardView: View {
                     cardButton("Main menu", icon: "house.fill", fill: game.worldID == "daily" ? Ink.card : Ink.yellow) { showMenu = true }
                 }
             } else {
-                cardButton("Hole \(game.cards.count + 1)", fill: Ink.yellow) { game.nextHole() }
+                cardButton("Hole \(game.course.number(game.cards.count))", fill: Ink.yellow) { game.nextHole() }
             }
         }
         .foregroundStyle(Ink.ink)
@@ -444,33 +445,44 @@ struct ScoreGrid: View {
     let pars: [Int]
     /// Other players on the same holes (a challenge opponent): name and score per hole, nil where not played yet.
     var others: [(name: String, cards: [Int?])] = []
+    /// The first hole's number (10 on a back nine).
+    var first = 1
 
     var body: some View {
         let wide = !others.isEmpty
-        VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                cell("#", header: true, width: wide ? 62 : nil)
-                ForEach(0..<9, id: \.self) { cell("\($0 + 1)", header: true) }
-                if wide { cell("Tot", header: true) }
-            }
-            HStack(spacing: 0) {
-                cell("Par", width: wide ? 62 : nil)
-                ForEach(0..<9, id: \.self) { cell("\(pars[$0])") }
-                if wide { cell("\(pars.reduce(0, +))") }
-            }
-            row("You", cards.map { Optional($0) }, wide: wide)
-            ForEach(others.indices, id: \.self) { k in
-                row(others[k].name, others[k].cards, wide: wide)
+        // 18 holes: the front nine above the back nine.
+        VStack(spacing: 6) {
+            ForEach(Array(stride(from: 0, to: pars.count, by: 9)), id: \.self) { s in
+                nine(Array(s..<min(s + 9, pars.count)), wide: wide)
             }
         }
         .font(.system(size: 14, weight: .black, design: .rounded))
     }
 
+    private func nine(_ idx: [Int], wide: Bool) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                cell("#", header: true, width: wide ? 62 : nil)
+                ForEach(idx, id: \.self) { cell("\(first + $0)", header: true) }
+                if wide { cell("Tot", header: true) }
+            }
+            HStack(spacing: 0) {
+                cell("Par", width: wide ? 62 : nil)
+                ForEach(idx, id: \.self) { cell("\(pars[$0])") }
+                if wide { cell("\(pars.reduce(0, +))") }
+            }
+            row("You", cards.map { Optional($0) }, idx, wide: wide)
+            ForEach(others.indices, id: \.self) { k in
+                row(others[k].name, others[k].cards, idx, wide: wide)
+            }
+        }
+    }
+
     @ViewBuilder
-    private func row(_ name: String, _ cs: [Int?], wide: Bool) -> some View {
+    private func row(_ name: String, _ cs: [Int?], _ idx: [Int], wide: Bool) -> some View {
         HStack(spacing: 0) {
             cell(name, width: wide ? 62 : nil)
-            ForEach(0..<9, id: \.self) { i in
+            ForEach(idx, id: \.self) { i in
                 if i < cs.count, let n = cs[i] {
                     Text("\(n)")
                         .lineLimit(1).minimumScaleFactor(0.6)

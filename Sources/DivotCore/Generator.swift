@@ -14,6 +14,8 @@ public final class Course: @unchecked Sendable {
     private let lock = NSLock()
 
     public var totalPar: Int { pars.reduce(0, +) }
+    /// The number shown for hole `i` (0-based): the real hole number on a real course's back nine.
+    public func number(_ i: Int) -> Int { real.map { i < $0.holes.count ? $0.holes[i].number : i + 1 } ?? i + 1 }
 
     /// The official course for a date (same for every player).
     public convenience init(date: String) {
@@ -43,7 +45,8 @@ public final class Course: @unchecked Sendable {
         self.theme = real.themeValue
         self.pars = real.holes.map(\.par)
         self.real = real
-        self.seeds = real.holes.indices.map { Int32(bitPattern: divotHash("real:\(real.id):\($0)")) }
+        // Seeded by the real hole number, so a hole looks the same in any nine (and as it did before 18 holes).
+        self.seeds = real.holes.map { Int32(bitPattern: divotHash("real:\(real.id):\($0.number - 1)")) }
     }
 
     public func hole(_ i: Int) -> Hole {
@@ -51,7 +54,7 @@ public final class Course: @unchecked Sendable {
         if let h = built[i] { return h }
         var r = SeededRandom(seed: seeds[i])
         if let real {
-            var w = SeededRandom(seed: divotHash("wind:\(real.id):\(date):\(i)"))
+            var w = SeededRandom(seed: divotHash("wind:\(real.id):\(date):\(real.holes[i].number - 1)"))
             let h = HoleGenerator.real(theme: theme, hole: real.holes[i], rng: &r, wind: &w)
             h.spinRules = CourseDate.dayNumber(date) >= HoleGenerator.spinFromDay
             built[i] = h

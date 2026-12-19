@@ -324,7 +324,7 @@ struct RoundRow: View {
 
     var body: some View {
         let theme = Themes.byID(round.theme) ?? Themes.all[0]
-        let name = RealCourses.byID(round.world)?.name ?? theme.name
+        let name = RealCourses.byID(round.world).map { $0.hasEighteen ? "\($0.name) · \($0.nine.label)" : $0.name } ?? theme.name
         HStack(spacing: 12) {
             CourseArt(theme: theme)
                 .frame(width: 52, height: 38)
@@ -536,7 +536,7 @@ struct CoursesView: View {
                 }
                 Text("Real courses").font(.system(size: 21, weight: .black, design: .rounded)).foregroundStyle(Ink.ink)
                     .padding(.horizontal, 4).padding(.top, 10)
-                Text("Nine holes of real courses: every hole's shape, par, bunkers and water, shrunk to Dimple size.")
+                Text("Real courses: every hole's shape, par, bunkers and water, shrunk to Dimple size. Play the front nine, the back nine or all 18.")
                     .font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
                     .padding(.horizontal, 4)
                 ForEach(RealCourses.all) { rc in
@@ -570,7 +570,7 @@ struct CoursesView: View {
         return VStack(spacing: 0) {
             CourseArt(theme: th)
                 .frame(height: 120)
-                .overlay(alignment: .topLeading) { if game.worldID == id { Chip(text: "Playing", fill: Ink.yellow).padding(10) } }
+                .overlay(alignment: .topLeading) { if RealCourses.baseID(game.worldID) == id { Chip(text: "Playing", fill: Ink.yellow).padding(10) } }
                 .overlay(alignment: .bottomLeading) { if !Store.shared.canPlay(id) { LockChip().padding(10).padding(.bottom, 3) } }
                 .overlay(alignment: .bottom) { Rectangle().fill(Ink.ink).frame(height: 3) }
             HStack(alignment: .center, spacing: 10) {
@@ -600,7 +600,7 @@ struct RoundsView: View {
 
     var body: some View {
         let log = game.roundLog
-        let best = log.best()
+        let best = log.best(nineOnly: true)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
@@ -885,7 +885,11 @@ struct RoundSetupView: View {
     let world: String
     let onPlay: () -> Void
 
-    private var real: RealCourse? { RealCourses.byID(world) }
+    /// The holes picked on a real 18-hole course (nil: as the world id says).
+    @State private var nine: RealNine?
+    private var real: RealCourse? { RealCourses.byID(world).map { rc in nine.map { rc.playing($0) } ?? rc } }
+    /// What Tee off plays: the world, with the picked holes on a real course.
+    private var playID: String { real?.worldID ?? world }
     private var theme: Theme { real?.themeValue ?? Themes.byID(world) ?? Themes.all[0] }
     private var name: String { real?.name ?? theme.name }
     private var blurb: String {
@@ -910,6 +914,10 @@ struct RoundSetupView: View {
                 }
                 .clay()
 
+                if let rc = real, rc.hasEighteen {
+                    ConditionRow(title: "Holes", options: RealNine.allCases, current: nine ?? rc.nine,
+                                 note: Self.note(rc.playing(nine ?? rc.nine))) { nine = $0 }
+                }
                 HStack(alignment: .firstTextBaseline) {
                     Text("Conditions").font(.system(size: 21, weight: .black, design: .rounded))
                     Spacer()
@@ -927,6 +935,7 @@ struct RoundSetupView: View {
                 ConditionRow(title: "Rain", options: [false, true], current: c.rain,
                              note: c.rain ? "Wet ground: the ball bounces and rolls a lot less." : "Dry ground.") { game.practiceConditions.rain = $0 }
 
+
             }
             .padding(16).padding(.bottom, 12)
         }
@@ -939,7 +948,7 @@ struct RoundSetupView: View {
                 .multilineTextAlignment(.center)
             Button {
                 Haptics.tick()
-                game.playWorld(world)
+                game.playWorld(playID)
                 onPlay()
             } label: {
                 Label("Tee off", systemImage: "figure.golf")
@@ -957,6 +966,10 @@ struct RoundSetupView: View {
         .background(Ink.cream.ignoresSafeArea())
         .navigationTitle("Round setup")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    static func note(_ rc: RealCourse) -> String {
+        "Holes \(rc.holes.first?.number ?? 1)-\(rc.holes.last?.number ?? 9) · par \(rc.par) · \(rc.realYards.formatted()) real yards"
     }
 
     static func note(_ w: Conditions.Wind) -> String {
@@ -1013,6 +1026,7 @@ struct ConditionRow<T: Hashable>: View {
 
     static func label(_ v: T) -> String {
         if let b = v as? Bool { return b ? "On" : "Off" }
+        if let n = v as? RealNine { return n.label }
         return "\(v)".capitalized
     }
 }

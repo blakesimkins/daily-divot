@@ -494,7 +494,7 @@ final class Game {
         let len = Int(hole.length.rounded())
         let yards = course.real.map { "\(len) yds (\($0.holes[holeIndex].realYards) real)" } ?? "\(len) yards"
         if tutorial { showToast("Practice hole", "Par \(hole.par) · just for fun, it doesn't count"); return }
-        showToast("Hole \(holeIndex + 1)", "Par \(hole.par) · " + yards + windText)
+        showToast("Hole \(course.number(holeIndex))", "Par \(hole.par) · " + yards + windText)
     }
 
     func nextHole() {
@@ -577,7 +577,7 @@ final class Game {
             let d = n - hole.par
             if d == -1 { stats.birdies += 1 }
             if n == 1 || d <= -2 { stats.eagles += 1 }
-            if cards.count == 9 {
+            if cards.count == course.pars.count {
                 stats.rounds += 1
                 if worldID == "daily" { _ = stats.finishedDaily(course.date) }
                 roundLog.add(RoundRecord(date: course.date, world: worldID, theme: course.theme.id,
@@ -592,7 +592,7 @@ final class Game {
             if d == -1 { earn(.birdie) }
             if n == 1 || d <= -2 { earn(.eagle) }
             if stats.holes >= 27 { earn(.grinder, again: false) }
-            if cards.count == 9 {
+            if cards.count == course.pars.count {
                 let toPar = cards.reduce(0, +) - course.pars.reduce(0, +)
                 earn(.firstNine, again: false)
                 if toPar < 0 { earn(.underPar) }
@@ -609,7 +609,7 @@ final class Game {
             newlyUnlocked = ClubStyle.allCases.first { $0.unlocked(stats) && !before.contains($0) }
             if let u = newlyUnlocked { clubStyle = u }
         }
-        phase = cards.count >= 9 ? .finished : .holeCard
+        phase = cards.count >= course.pars.count ? .finished : .holeCard
         if holeCounts { Leaderboard.shared.holeFinished(date: course.date, hole: cards.count - 1, strokes: n, shots: shots) }
         if let c = challenge, !autoplay { Challenges.shared.holeFinished(c.id, hole: cards.count - 1, strokes: n, shots: shots) }
     }
