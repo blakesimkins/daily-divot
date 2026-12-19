@@ -23,11 +23,12 @@ before(async () => {
 });
 after(() => { try { process.kill(-dev.pid); } catch {} });
 
-// Calls come from a developer build (build "1") unless a test names another build.
-async function call(method, path, body, token, build = '1') {
+// Calls come from a Debug build run from Xcode (build "1", X-Dimple-Dev) unless a test names another build.
+async function call(method, path, body, token, build = 'dev') {
+  const dev = build === 'dev', b = dev ? '1' : build;
   const res = await fetch(BASE + path, {
     method, body: body && JSON.stringify(body),
-    headers: { 'Content-Type': 'application/json', ...(build ? { 'X-Dimple-Build': build } : {}), ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    headers: { 'Content-Type': 'application/json', ...(b ? { 'X-Dimple-Build': b } : {}), ...(dev ? { 'X-Dimple-Dev': '1' } : {}), ...(token ? { Authorization: 'Bearer ' + token } : {}) },
   });
   return { status: res.status, body: await res.json() };
 }
@@ -280,13 +281,16 @@ test('apps older than MIN_BUILD are told to update before posting a score', asyn
   assert.deepEqual((await call('GET', '/v1/app')).body, { minBuild: 202612200000 });
   const me = (await call('POST', '/v1/players', { name: 'Old Phone' })).body;
   const r = rounds[2], body = { shots: r.shots[0], strokes: r.scores[0] };
-  // A build from before this check sends no build number; an older TestFlight build sends its own.
-  for (const build of [null, '202612172139']) {
+  // A build from before this check sends no build number; an older TestFlight build sends its own; and a
+  // release build with a small number (one that missed its date stamp) isn't let off as a developer build.
+  for (const build of [null, '202612172139', '1', '42']) {
     const res = await call('PUT', `/v1/rounds/${r.date}/1`, body, me.token, build);
     assert.equal(res.status, 426);
     assert.match(res.body.error, /Update Dimple/);
   }
   assert.equal((await call('PUT', `/v1/rounds/${r.date}/1`, body, me.token, '202612210800')).status, 200);
+  // A Debug build run from Xcode says so and is never too old.
+  assert.equal((await call('PUT', `/v1/rounds/${r.date}/2`, { shots: r.shots[1], strokes: r.scores[1] }, me.token, 'dev')).status, 200);
   // Reading boards still works on an old build.
   assert.equal((await call('GET', `/v1/leaderboard/${r.date}`, null, me.token, null)).status, 200);
 });

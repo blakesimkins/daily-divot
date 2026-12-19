@@ -34,14 +34,24 @@ final class Leaderboard {
     ]
     static let testServer = ProcessInfo.processInfo.arguments.contains("-leaderboard")
 
-    /// This app's build number (TestFlight builds are dated, e.g. 202612172139; Xcode runs are "1").
+    /// This app's build number. Every archived build (TestFlight and App Store alike) is stamped with the
+    /// UTC time it was built, e.g. 202612172139 (see the "Stamp build number" phase in project.yml), so a
+    /// newer build always has a bigger number. Builds run from Xcode in Debug keep "1".
     /// Sent with every request as X-Dimple-Build, so the server can ask old builds to update.
     static let appBuild: Int = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0
+    /// Debug builds run from Xcode. They say so to the server (X-Dimple-Dev) and are never asked to update,
+    /// whatever their build number; every other build is compared with the server's minimum.
+    static let isDevBuild: Bool = {
+        #if DEBUG
+        return true
+        #else
+        return false
+        #endif
+    }()
     /// Oldest build the server still takes scores from (GET /v1/app), remembered between launches.
     private(set) var minBuild = UserDefaults.standard.integer(forKey: "dd.minBuild")
     /// True when this build is too old to play today's course or challenges: the app shows "Update Dimple".
-    /// Builds run from Xcode (small build numbers) are never too old.
-    var needsUpdate: Bool { Leaderboard.appBuild >= 1_000_000_000 && Leaderboard.appBuild < minBuild }
+    var needsUpdate: Bool { !Leaderboard.isDevBuild && Leaderboard.appBuild < minBuild }
 
     struct Player: Codable, Equatable { var id: String; var name: String; var code: String
         /// The golfer face the server has for me (nil until sent; older saves don't have it).
@@ -353,6 +363,7 @@ final class Leaderboard {
         req.httpMethod = method
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue(String(Leaderboard.appBuild), forHTTPHeaderField: "X-Dimple-Build")
+        if Leaderboard.isDevBuild { req.setValue("1", forHTTPHeaderField: "X-Dimple-Dev") }
         if auth {
             guard let t = Keychain.token else { return ((0, nil), false) }
             req.setValue("Bearer \(t)", forHTTPHeaderField: "Authorization")

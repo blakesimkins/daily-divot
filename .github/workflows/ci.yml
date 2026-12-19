@@ -55,6 +55,22 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             | tee build.log | grep -E 'error:|BUILD (SUCCEEDED|FAILED)' || true
           grep -q 'BUILD SUCCEEDED' build.log
+      # Archived builds get the UTC time as their build number ("Stamp build number" in project.yml), which
+      # the server's MIN_BUILD relies on to ask old builds to update. Build Release and check the stamp.
+      - name: Check release builds get a dated build number
+        working-directory: App
+        run: |
+          xcodebuild build \
+            -project DailyDivot.xcodeproj \
+            -scheme DailyDivot \
+            -destination 'generic/platform=iOS Simulator' \
+            -configuration Release \
+            -derivedDataPath build/release \
+            CODE_SIGNING_ALLOWED=NO > release.log 2>&1 \
+            || { grep -E 'error:' release.log; echo "::error::Release build failed"; exit 1; }
+          b=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' build/release/Build/Products/Release-iphonesimulator/Dimple.app/Info.plist)
+          echo "Release build number: $b"
+          [[ "$b" =~ ^20[0-9]{10}$ ]] || { echo "::error::Release build number is '$b', not a UTC date stamp"; exit 1; }
 
   server:
     name: Leaderboard server tests
