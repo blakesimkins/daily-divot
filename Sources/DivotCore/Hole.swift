@@ -165,7 +165,7 @@ public final class Hole: @unchecked Sendable {
         if let dem { return dem.height(x, z) }
         if theme.amplitude == 0 { return 0 }
         let f = freq, p = phase
-        let v = theme.amplitude * (sin(x * f[0] + p[0]) * cos(z * f[1] + p[1]) + 0.45 * sin((x + z) * f[2] + p[2]) + 0.3 * cos((x - z) * f[1] * 0.7 + p[3]))
+        let v = theme.amplitude * (Trig.sin(x * f[0] + p[0]) * Trig.cos(z * f[1] + p[1]) + 0.45 * Trig.sin((x + z) * f[2] + p[2]) + 0.3 * Trig.cos((x - z) * f[1] * 0.7 + p[3]))
         if let sea = theme.sea { return max(v, sea + 1) }
         return v
     }
@@ -186,7 +186,7 @@ public final class Hole: @unchecked Sendable {
         for c in craters {
             let d = hyp(x - c.x, z - c.z)
             if d < c.r { h -= c.depth * (1 - (d / c.r) * (d / c.r)) }
-            else if d < c.r + 3 { h += 0.6 * sin((d - c.r) / 3 * Double.pi) }
+            else if d < c.r + 3 { h += 0.6 * Trig.sin((d - c.r) / 3 * Double.pi) }
         }
         for p in ponds {
             let d = hyp(x - p.x, z - p.z)
@@ -212,8 +212,8 @@ public final class Hole: @unchecked Sendable {
         if !greenBreaks { return 0 }
         let dx = x - cup.x, dz = z - cup.z
         let a = phase[0] + phase[3]
-        let tilt = 0.06 * (dx * sin(a) + dz * cos(a))
-        let roll = 0.32 * sin(dx * 0.3 + phase[1]) * cos(dz * 0.26 + phase[2])
+        let tilt = 0.06 * (dx * Trig.sin(a) + dz * Trig.cos(a))
+        let roll = 0.32 * Trig.sin(dx * 0.3 + phase[1]) * Trig.cos(dz * 0.26 + phase[2])
         return (tilt + roll) * smoothstep(1.2, 3.5, hyp(dx, dz))
     }
 
@@ -259,7 +259,7 @@ public final class Hole: @unchecked Sendable {
         var best: Double?
         for b in boxes {
             if groundOnly && !b.ground { continue }
-            let lx = x - b.x, lz = z - b.z, c = cos(b.yaw), s = sin(b.yaw)
+            let lx = x - b.x, lz = z - b.z, c = Trig.cos(b.yaw), s = Trig.sin(b.yaw)
             let u = lx * c - lz * s, v = lx * s + lz * c
             if abs(u) <= b.hx && abs(v) <= b.hz {
                 let y = b.y + b.hy

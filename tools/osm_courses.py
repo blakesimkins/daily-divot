@@ -24,30 +24,34 @@ OUT = os.path.join(HERE, "..", "Sources", "DivotCore", "RealCourseData.swift")
 
 # The courses. `osm` is the golf course's own way/relation; `holes` the refs played, in order.
 COURSES = [
+    # `holes`: every hole, in order (hole numbers 1, 2, ...). `nine`: the nine played when no choice is made.
     dict(key="goldmill", name="Gold Mill", city="Salt Lake City", theme="wasatch", osm=("way", 147995828),
-         holes=[str(i) for i in range(1, 10)]),
+         holes=[str(i) for i in range(1, 19)]),
     dict(key="bonnieville", name="Bonnieville", city="Salt Lake City", theme="wasatch", osm=("way", 33631463),
-         holes=[str(i) for i in range(1, 10)]),
+         holes=[str(i) for i in range(1, 19)]),
+    # Dixie Red Hills is a nine-hole course.
     dict(key="pixieredhills", name="Pixie Red Hills", city="St. George", theme="redrock", osm=("way", 266602645),
          holes=[str(i) for i in range(1, 10)]),
     # OSM tags hole 9 as a par 3, but it is a 568-yard par 5 (the course is a par 73).
     dict(key="stgorge", name="St. Gorge", city="St. George", theme="redrock", osm=("relation", 3580118),
-         holes=[str(i) for i in range(1, 10)], par={"9": 5}),
+         holes=[str(i) for i in range(1, 19)], par={"9": 5}),
     dict(key="pillowcreek", name="Pillow Creek", city="Sandy", theme="wasatch", osm=("relation", 3580055),
-         holes=[str(i) for i in range(1, 10)]),
+         holes=[str(i) for i in range(1, 19)]),
     # White sand, like the real course's bunkers.
     dict(key="blackdessert", name="Black Dessert", city="Ivins", theme="redrock", osm=("way", 1180990815),
-         holes=["Black Desert %d" % i for i in range(1, 10)], sand="white", photo="naip-latest"),   # the USGS mosaic predates the course
-    # Sand Hollow has two courses mapped (1-9 twice); its Championship back nine has the red cliff holes.
+         holes=["Black Desert %d" % i for i in range(1, 19)], sand="white", photo="naip-latest"),   # the USGS mosaic predates the course
+    # Sand Hollow has two courses mapped: the Championship 18 and the Links nine (also 1-9, ways skipped here).
+    # The Championship back nine has the red cliff holes.
     dict(key="sandswallow", name="Sand Swallow", city="Hurricane", theme="redrock", osm=("relation", 3580189),
-         holes=[str(i) for i in range(10, 19)], cover_fix={7: 4}),   # no houses near the played holes: pale rock
-    # Famous courses, back nines. Wink names, like the Utah ones. The Peter Hay par-3 course next door
-    # also uses refs 1-9, so the back nine is safe to pick by ref.
+         holes=[str(i) for i in range(1, 19)], nine="back", cover_fix={7: 4},   # pale rock reads as houses
+         skip_ways=set(range(1171329915, 1171329924))),
+    # Famous courses. Wink names, like the Utah ones. The Peter Hay par-3 course next door also uses
+    # refs 1-9 (ways skipped here).
     dict(key="pebblebreach", name="Pebble Breach", city="Carmel Bay", theme="coast", osm=("relation", 3741806),
-         holes=[str(i) for i in range(10, 19)], sea=True, sand="white"),   # Carmel Bay plays as water
+         holes=[str(i) for i in range(1, 19)], nine="back", skip_ways=set(range(1065983040, 1065983050)), sea=True, sand="white"),   # Carmel Bay plays as water
     # The Stadium and Valley courses share refs 1-18: pick by name.
     dict(key="sawgrassisle", name="Sawgrass Isle", city="Ponte Vedra Beach", theme="lowcountry", osm=("relation", 1783123),
-         holes=["Stadium %d" % i for i in range(10, 19)], by_name=True, sand="white", lakes="near"),
+         holes=["Stadium %d" % i for i in range(1, 19)], nine="back", by_name=True, sand="white", lakes="near"),
 ]
 
 
@@ -560,6 +564,8 @@ def build():
         holes = {}
         for w in ways:
             if w["tags"].get("golf") == "hole" and w["tags"].get("ref") in c["holes"]:
+                if w["id"] in c.get("skip_ways", ()):
+                    continue
                 holes.setdefault(w["tags"]["ref"], w)
         missing = [h for h in c["holes"] if h not in holes]
         if missing:
@@ -713,11 +719,14 @@ def build():
                 q = simplify_ring(q, 0.7)
                 if len(q) < 3 or abs(sum(q[i-1][0]*q[i][1]-q[i][0]*q[i-1][1] for i in range(len(q)))) < 4: return None
                 return " ".join(f"{n(x)},{n(z)}" for x, z in q)
+            # Only this hole's own tee box: the one the tee is on, else the nearest.
+            tees = [pts for kk, pts in shapes if kk == "t"]
+            my_tee = min(tees, key=lambda q: 0 if inside(tee, q) else edge_dist(tee, q)) if tees else None
             for k in KINDS:
                 for (kk, pts), hs in zip(shapes, holes_in):
                     if kk != k: continue
                     # Only this hole's own tee box: the others' rows of tee boxes look like stepping stones.
-                    if k == "t" and not (inside(tee, pts) or edge_dist(tee, pts) < 8): continue
+                    if k == "t" and (pts is not my_tee or not (inside(tee, pts) or edge_dist(tee, pts) < 8)): continue
                     q = ring(pts)
                     if not q: continue
                     if k == "t" and area([T(p) for p in pts]) > 80:
@@ -793,7 +802,7 @@ def build():
                         vals.append(max(-32000, min(32000, round((e - e0) / YD * SCALE * 20))))
                 heights = f"{n(hx0)},{n(hz0)},{n(st)},{nx},{nz}|" + base64.b64encode(struct.pack("<%dh" % len(vals), *vals)).decode()
             real_len = sum(math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]) for i in range(1, len(path)))
-            out_holes.append(dict(par=par, real=round(real_len), path=gpath, bunkers=gb, ponds=gw, shapes=";".join(enc), heights=heights, cover=covers, white=c.get("sand") == "white"))
+            out_holes.append(dict(number=hi + 1, par=par, real=round(real_len), path=gpath, bunkers=gb, ponds=gw, shapes=";".join(enc), heights=heights, cover=covers, white=c.get("sand") == "white"))
             svg.append(hole_svg(ref, par, gpath, gb, gw))
         write_svg(c, svg)
         swift.append(course_swift(c, d["osm"], out_holes))
@@ -814,14 +823,15 @@ def course_swift(c, osm, holes):
         path = ", ".join(f"({n(x)}, {n(z)})" for x, z in h["path"])
         b = ", ".join(f"({n(x)}, {n(z)}, {n(r)})" for x, z, r in h["bunkers"])
         p = ", ".join(f"({n(x)}, {n(z)}, {n(r)})" for x, z, r in h["ponds"])
-        hs.append(f"            RealHole(par: {h['par']}, realYards: {h['real']},\n"
+        hs.append(f"            RealHole(number: {h['number']}, par: {h['par']}, realYards: {h['real']},\n"
                   f"                     path: [{path}],\n"
                   f"                     bunkers: [{b}],\n"
                   f"                     ponds: [{p}],\n"
                   f"                     shapes: \"{h['shapes']}\",\n"
                   f"                     heights: \"{h['heights']}\",\n"
                   f"                     cover: \"{h['cover']}\"" + (", whiteSand: true" if h["white"] else "") + ")")
-    return (f"        RealCourse(id: \"{c['key']}\", name: \"{c['name']}\", city: \"{c['city']}\", theme: \"{c['theme']}\", osm: \"{osm}\", holes: [\n"
+    return (f"        RealCourse(id: \"{c['key']}\", name: \"{c['name']}\", city: \"{c['city']}\", theme: \"{c['theme']}\", osm: \"{osm}\",\n"
+            f"                   nine: .{c.get('nine', 'front')}, holes: [\n"
             + ",\n".join(hs) + ",\n        ])")
 
 

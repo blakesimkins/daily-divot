@@ -1,7 +1,7 @@
 // Server-side score check. Mirrors DivotCore's HolePlay / Shots / Replay (Sources/DivotCore)
 // on top of the web game's own physics (core.gen.js), so a posted hole only counts if its
 // shots really produce that score.
-import { hash, THEMES, makeCourse, holeOf, hAt, topAt, closestPath, pointAt, phys, ball, R, CLUBS, G0, ROUGHISH, clubSpin, swipe } from './core.gen.js';
+import { hash, THEMES, makeCourse, holeOf, hAt, topAt, closestPath, pointAt, phys, ball, R, CLUBS, G0, ROUGHISH, clubSpin, swipe, psin, pcos } from './core.gen.js';
 
 const MAX_STROKES = 10, TAP_IN = 2.6, STEP = 1 / 240, MAX_STEPS = 240 * 40;
 const cl = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -38,7 +38,7 @@ function launch(H, club, p, yaw) {
     const sandy = ball.lie === 'sand' || ball.lie === 'dust';
     v *= sandy ? (club === 2 ? 0.85 : 0.55) : ROUGHISH[ball.lie] || 1;
   }
-  const dx = Math.sin(yaw), dz = Math.cos(yaw);
+  const dx = psin(yaw), dz = pcos(yaw);
   if (club === 3) {
     const dn = dx * ball.nx + dz * ball.nz;
     const tx = dx - dn * ball.nx, ty = -dn * ball.ny, tz = dz - dn * ball.nz;
@@ -46,7 +46,7 @@ function launch(H, club, p, yaw) {
     return [tx / l * v, ty / l * v, tz / l * v];
   }
   const a = c.loft * Math.PI / 180;
-  return [dx * v * Math.cos(a), v * Math.sin(a), dz * v * Math.cos(a)];
+  return [dx * v * pcos(a), v * psin(a), dz * v * pcos(a)];
 }
 
 function isSafe(H, x, z) {

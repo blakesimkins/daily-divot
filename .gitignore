@@ -8,3 +8,5 @@ App/*.xcodeproj/
 App/DailyDivot/Info.plist
 App/DailyDivot/DailyDivot.entitlements
 *.p8
+__pycache__/
+node_modules/

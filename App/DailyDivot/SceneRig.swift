@@ -27,8 +27,6 @@ final class SceneRig {
     private var dots: [ModelEntity] = []
     private let arrow: ModelEntity
     private let arcTube = ModelEntity()
-    private let arcDown = ModelEntity()
-    private let arcEdge = ModelEntity()
     private var rollDots: [ModelEntity] = []
     /// Slope grid and downhill dots around the cup while putting.
     private let greenGrid = GreenGrid()
@@ -55,6 +53,7 @@ final class SceneRig {
     private var arcPoints: [Vec3] = []
     private var arcLand: Vec3?
     private var ribbonCam = SIMD3<Double>.zero
+    private var ribbonN = 0
     private var arcShown = false
     private var arcReveal = 1.0
     /// The ball is drawn at this fraction of its physics size.
@@ -118,30 +117,15 @@ final class SceneRig {
         arrow.isEnabled = false
         root.addChild(arrow)
 
-        // The flight arc: a flat, see-through white ribbon that always faces the camera, with thin
-        // ink edges. Rebuilt when the aim or the camera moves.
+        // The flight arc: a flat, see-through white ribbon that always faces the camera.
+        // Rebuilt when the aim changes or the camera has moved enough to change how it faces.
         var tubeMat = UnlitMaterial(applyPostProcessToneMap: false)
         tubeMat.color = .init(tint: .white)
         tubeMat.blending = .transparent(opacity: .init(floatLiteral: 0.4))
-        var edgeMat = UnlitMaterial(applyPostProcessToneMap: false)
-        edgeMat.color = .init(tint: UIColor(hex: SurfaceColor.ink))
-        edgeMat.blending = .transparent(opacity: .init(floatLiteral: 0.18))
-        edgeMat.faceCulling = .none
         tubeMat.faceCulling = .none
         arcTube.model = ModelComponent(mesh: .generateSphere(radius: 0.01), materials: [tubeMat])
-        arcEdge.model = ModelComponent(mesh: .generateSphere(radius: 0.01), materials: [edgeMat])
         arcTube.isEnabled = false
-        arcEdge.isEnabled = false
-        root.addChild(arcEdge)
         root.addChild(arcTube)
-        // The arc's shadow: a faint line on the grass under the flight, the true direction.
-        var downMat = UnlitMaterial(applyPostProcessToneMap: false)
-        downMat.color = .init(tint: UIColor(hex: SurfaceColor.ink))
-        downMat.blending = .transparent(opacity: .init(floatLiteral: 0.22))
-        downMat.faceCulling = .none
-        arcDown.model = ModelComponent(mesh: .generateSphere(radius: 0.01), materials: [downMat])
-        arcDown.isEnabled = false
-        root.addChild(arcDown)
         // Roll-out: small dots on the grass from the landing ring to where the ball should stop.
         let rollMesh = MeshResource.generateSphere(radius: 0.22)
         for _ in 0..<6 {
@@ -359,7 +343,7 @@ final class SceneRig {
         updateCamera(g, H, dt: dt)
         updateRivals(g)
 
-        let aiming = g.phase == .aiming && !g.overview && g.introT <= 0 && g.watching == nil
+        let aiming = g.phase == .aiming && !g.overview && g.introT <= 0 && g.watching == nil && !g.replaying
         ballRing.isEnabled = false   // kept simple: just the ball
         let sy = groundY(g, b.x, b.z)
         ballShadow.isEnabled = g.ballVisible && b.y - sy < 12 && g.phase != .holing
@@ -390,33 +374,32 @@ final class SceneRig {
             let power = pulling ? p : 1
             let key = "\(Int((power * 400).rounded())):\(Int((g.aimYaw * 500).rounded())):\(g.club.rawValue)"
             if !arcShown { arcShown = true; arcReveal = 0 }
-            if arcReveal < 1 {
-                // Draw the arc out from the ball over a moment, so you see it rise and fall.
-                arcReveal = min(1, arcReveal + dt / 0.7)
-                ribbonCam = .zero
-            }
+            // Draw the arc out from the ball over a moment, so you see it rise and fall.
+            if arcReveal < 1 { arcReveal = min(1, arcReveal + dt / 0.7) }
             if key != arcKey {
                 arcKey = key
                 let arc = predictArc(g, power: power)
                 arcPoints = arc.points
                 arcLand = arc.land
                 arcDist = arc.land.map { hypot($0.x - b.x, $0.z - b.z) } ?? 0
-                ribbonCam = .zero
+                ribbonN = -1   // rebuild the ribbon
             }
-            // Face the ribbon at the camera; only rebuild when the camera has actually moved.
-            if simd_distance(ribbonCam, camPos) > 0.05 {
+            // A faint, true arc seen straight down the line, drawn out from the ball as it appears.
+            let n = max(2, Int((Double(arcPoints.count) * arcReveal).rounded()))
+            // Face the ribbon at the camera. The camera eases toward its spot every frame, so rebuilding on
+            // any move meant a new mesh nearly every frame; now it's rebuilt when the arc or how much of it
+            // shows changes, or the camera has moved about a degree as seen from the ball (a change too small
+            // to see in a ribbon this thin).
+            let turn = max(0.05, 0.015 * simd_distance(camPos, SIMD3<Double>(b.x, b.y, b.z)))
+            if n != ribbonN || simd_distance(ribbonCam, camPos) > turn {
                 ribbonCam = camPos
-                // A faint, true arc seen straight down the line, drawn out from the ball as it appears.
-                let n = max(2, Int((Double(arcPoints.count) * arcReveal).rounded()))
+                ribbonN = n
                 let pts = Array(arcPoints.prefix(n))
                 // A thin, faint line.
                 let half = pts.map { q in min(0.3, 0.06 + simd_distance(SIMD3<Double>(q.x, q.y, q.z), camPos) * 0.0018) }
-                if let m = Self.ribbonMesh(pts, half: half, cam: camPos, from: 0, to: 0.62) { arcTube.model?.mesh = m }
-                if let m = Self.ribbonMesh(pts, half: half, cam: camPos, from: 0.62, to: 1, edges: true) { arcEdge.model?.mesh = m }
+                if let m = Self.ribbonMesh(pts, half: half, cam: camPos, width: 0.62) { arcTube.model?.mesh = m }
             }
             arcTube.isEnabled = arcPoints.count > 3
-            arcEdge.isEnabled = false
-            arcDown.isEnabled = false
             if let land = arcLand {
                 landRing.isEnabled = true
                 // A white ring flat on the grass, lifted a touch so small rises don't cut into it.
@@ -455,8 +438,6 @@ final class SceneRig {
             landRing.isEnabled = false
             landMark.isEnabled = false
             arcTube.isEnabled = false
-            arcEdge.isEnabled = false
-            arcDown.isEnabled = false
             rollDots.forEach { $0.isEnabled = false }
             stopDot.isEnabled = false
         }
@@ -733,7 +714,7 @@ final class SceneRig {
                 let text = ModelEntity(mesh: .generateText(r.shortName, extrusionDepth: 0.04,
                                                           font: .systemFont(ofSize: 0.55, weight: .heavy),
                                                           containerFrame: .zero, alignment: .center, lineBreakMode: .byTruncatingTail),
-                                       materials: [WorldBuilder.bright(UIColor(hex: r.color))])
+                                       materials: [WorldBuilder.bright(UIColor(hex: r.color == "#ffffff" ? "#22163a" : r.color))])   // white text would vanish against the sky
                 // Centre the text over the ball.
                 let bounds = text.visualBounds(relativeTo: nil)
                 text.position = [-bounds.center.x, 0, 0]
@@ -743,6 +724,8 @@ final class SceneRig {
                 return (ball, label)
             }
         }
+        // Names of balls resting close together stack up instead of printing over each other.
+        var placed: [Vec3] = []
         for (i, r) in list.enumerated() where i < rivalBalls.count {
             let show = r.visible && !r.holed
             let e = rivalBalls[i]
@@ -757,7 +740,9 @@ final class SceneRig {
             // Near the cup the name would hide the flag: show just the ball.
             let nearCup = hypot(b.x - g.hole.cup.x, b.z - g.hole.cup.z) < 6 && !r.flying
             e.label.isEnabled = !nearCup
-            e.label.position = f3(b.x, b.y + 0.8 + 0.5 * Double(k), b.z)
+            let stack = placed.filter { hypot($0.x - b.x, $0.z - b.z) < 2.5 * Double(k) }.count
+            placed.append(b)
+            e.label.position = f3(b.x, b.y + 0.8 + 0.5 * Double(k) + 0.75 * Double(k) * Double(stack), b.z)
             e.label.scale = SIMD3(repeating: k)
         }
     }
@@ -792,7 +777,7 @@ final class SceneRig {
             VL = [b.x + fx * 12, b.y - 1, b.z + fz * 12]
             k = 1 - pow(0.04, dt)
         } else {
-            let fx = sin(g.aimYaw), fz = cos(g.aimYaw)
+            let fx = sin(g.camAimYaw), fz = cos(g.camAimYaw)
             if g.club == .putter {
                 V = [b.x - fx * 11, b.y + 6.5, b.z - fz * 11]
                 VL = [b.x + fx * 5, b.y - 2.2, b.z + fz * 5]
@@ -888,10 +873,9 @@ final class SceneRig {
         return (pts, nil)
     }
 
-    /// A flat strip along a path, turned to face the camera. `from`/`to` pick a band across the
-    /// width (0 = centre line, 1 = outer edge): the white body is 0...0.72, the ink edges 0.72...1
-    /// on both sides.
-    private static func ribbonMesh(_ pts: [Vec3], half: [Double], cam: SIMD3<Double>, from: Double, to: Double, edges: Bool = false, flat: Bool = false) -> MeshResource? {
+    /// A flat strip along a path, turned to face the camera, `width` of its half-width `half` either
+    /// side of the centre line.
+    private static func ribbonMesh(_ pts: [Vec3], half: [Double], cam: SIMD3<Double>, width: Double) -> MeshResource? {
         guard pts.count > 2 else { return nil }
         var pos: [SIMD3<Float>] = [], idx: [UInt32] = []
         var sides: [SIMD3<Double>] = []
@@ -899,23 +883,19 @@ final class SceneRig {
             let a = pts[max(0, i - 1)], c = pts[min(pts.count - 1, i + 1)]
             let t = SIMD3<Double>(c.x - a.x, c.y - a.y, c.z - a.z)
             let p = SIMD3<Double>(pts[i].x, pts[i].y, pts[i].z)
-            var sd = flat ? simd_cross(t, [0, 1, 0]) : simd_cross(t, cam - p)
+            var sd = simd_cross(t, cam - p)
             if simd_length(sd) < 1e-6 { sd = sides.last ?? [1, 0, 0] }
             sides.append(simd_normalize(sd))
         }
-        let bands: [(Double, Double)] = edges ? [(from, to), (-to, -from)] : [(-to, to)]
-        for (b0, b1) in bands {
-            let base = UInt32(pos.count)
-            for i in 0..<pts.count {
-                let p = SIMD3<Double>(pts[i].x, pts[i].y, pts[i].z)
-                let s0 = p + sides[i] * half[i] * b0, s1 = p + sides[i] * half[i] * b1
-                pos.append(SIMD3<Float>(Float(s0.x), Float(s0.y), Float(s0.z)))
-                pos.append(SIMD3<Float>(Float(s1.x), Float(s1.y), Float(s1.z)))
-            }
-            for i in 0..<UInt32(pts.count - 1) {
-                let a = base + i * 2
-                idx += [a, a + 1, a + 2, a + 1, a + 3, a + 2]
-            }
+        for i in 0..<pts.count {
+            let p = SIMD3<Double>(pts[i].x, pts[i].y, pts[i].z)
+            let s0 = p - sides[i] * half[i] * width, s1 = p + sides[i] * half[i] * width
+            pos.append(SIMD3<Float>(Float(s0.x), Float(s0.y), Float(s0.z)))
+            pos.append(SIMD3<Float>(Float(s1.x), Float(s1.y), Float(s1.z)))
+        }
+        for i in 0..<UInt32(pts.count - 1) {
+            let a = i * 2
+            idx += [a, a + 1, a + 2, a + 1, a + 3, a + 2]
         }
         var desc = MeshDescriptor(name: "arc")
         desc.positions = MeshBuffers.Positions(pos)

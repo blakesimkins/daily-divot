@@ -51,7 +51,7 @@ extension Hole {
         if theme.wind > 0 && floor > 0 && s < floor {
             let l = hyp(w.x, w.z)
             // A hole with no wind of its own gets one along a direction picked from its layout.
-            let (dx, dz) = l > 1e-6 ? (w.x / l, w.z / l) : (sin(phase.first ?? 0.7), cos(phase.first ?? 0.7))
+            let (dx, dz) = l > 1e-6 ? (w.x / l, w.z / l) : (Trig.sin(phase.first ?? 0.7), Trig.cos(phase.first ?? 0.7))
             x = dx * floor; z = dz * floor
         }
         wind = (x, z)

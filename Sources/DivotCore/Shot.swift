@@ -11,7 +11,7 @@ public enum Shots {
             let sandy = ball.lie == .sand || ball.lie == .dust
             v *= sandy ? (club == .wedge ? 0.85 : 0.55) : (ball.lie.roughFactor ?? 1)
         }
-        let dx = sin(yaw), dz = cos(yaw)
+        let dx = Trig.sin(yaw), dz = Trig.cos(yaw)
         if club == .putter {
             let n = ball.normal
             let dn = dx * n.x + dz * n.z
@@ -21,7 +21,7 @@ public enum Shots {
             return Vec3(tx / l * v, ty / l * v, tz / l * v)
         }
         let a = club.loft * Double.pi / 180
-        return Vec3(dx * v * cos(a), v * sin(a), dz * v * cos(a))
+        return Vec3(dx * v * Trig.cos(a), v * Trig.sin(a), dz * v * Trig.cos(a))
     }
 
     /// Start a shot: sets velocity, spin and flight state.
@@ -44,7 +44,7 @@ public enum Shots {
             return (Int((sp * sp / (2 * H.friction(ball.lie) * H.gravity)).rounded()), true)
         }
         let a = club.loft * Double.pi / 180
-        return (Int((sp * sp * sin(2 * a) / H.gravity).rounded()), false)
+        return (Int((sp * sp * Trig.sin(2 * a) / H.gravity).rounded()), false)
     }
 
     /// Let a placed ball drop onto the ground and stop.
@@ -81,10 +81,10 @@ public enum Shots {
 
     public static func suggestedYaw(_ H: Hole, _ ball: Ball) -> Double {
         let p = ball.position
-        if onGreen(H, ball) || hyp(p.x - H.cup.x, p.z - H.cup.z) < 60 { return atan2(H.cup.x - p.x, H.cup.z - p.z) }
+        if onGreen(H, ball) || hyp(p.x - H.cup.x, p.z - H.cup.z) < 60 { return Trig.atan2(H.cup.x - p.x, H.cup.z - p.z) }
         let c = H.closestPath(p.x, p.z), carry = suggestedClub(H, ball).planCarry
         let q = H.point(at: min(H.length, max(0, c.t) + carry))
-        return atan2(q.x - p.x, q.z - p.z)
+        return Trig.atan2(q.x - p.x, q.z - p.z)
     }
 
     /// Is (x, z) a fair place to drop a ball?

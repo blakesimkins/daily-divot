@@ -41,7 +41,7 @@ enum PropPlacer {
                 if !clearOfGreen(p) { continue }
                 guard let y = ground(p) else { continue }
                 if inBandZone(p, 6) || inPondZone(p, 6) { continue }
-                fn(p, y, atan2(p.tx, p.tz), &r)
+                fn(p, y, Trig.atan2(p.tx, p.tz), &r)
             }
         }
         func count(_ base: Int, _ span: Double) -> Int { Int(Double(base) + r.next() * span) }
@@ -89,7 +89,7 @@ enum PropPlacer {
             for b in H.bands where r.next() < 0.75 {
                 let off = (r.next() - 0.5) * fw
                 box(x: b.x - b.tz * off, y: b.base - 0.6, z: b.z + b.tx * off, hx: 1.6, hy: 0.35, hz: b.halfWidth + 5,
-                    yaw: atan2(b.tx, b.tz), s: .wood, k: "dock", col: "#b98b57")
+                    yaw: Trig.atan2(b.tx, b.tz), s: .wood, k: "dock", col: "#b98b57")
             }
         case .furniture:
             obst(count(3, 3)) { p, y, a, r in
@@ -99,7 +99,7 @@ enum PropPlacer {
                 } else if k < 0.55 {
                     let yw = a + r.next() * 0.6
                     box(x: p.x, y: y + 4.2, z: p.z, hx: 6, hy: 0.4, hz: 4, yaw: yw, s: .wood, k: "table", col: "#b97a44")
-                    let c = cos(yw), s = sin(yw)
+                    let c = Trig.cos(yw), s = Trig.sin(yw)
                     for (u, v) in [(-5.4, -3.4), (5.4, -3.4), (-5.4, 3.4), (5.4, 3.4)] {
                         H.cylinders.append(Cylinder(x: p.x + u * c + v * s, z: p.z - u * s + v * c, r: 0.45, y0: y, y1: y + 3.8,
                                                     surface: .wood, kind: "leg", color: "#8a5630"))
@@ -125,7 +125,7 @@ enum PropPlacer {
             for b in platforms {
                 if r.next() < 0.35 { continue }
                 let off = (r.next() - 0.5) * b.hx * 1.2, al = (r.next() - 0.5) * b.hz * 1.2
-                let c = cos(b.yaw), s = sin(b.yaw)
+                let c = Trig.cos(b.yaw), s = Trig.sin(b.yaw)
                 let px = b.x + off * c + al * s, pz = b.z - off * s + al * c, y = b.y + b.hy
                 if hyp(px, pz) < 14 { continue }
                 let k = r.next()

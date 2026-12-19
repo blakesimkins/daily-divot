@@ -97,7 +97,7 @@ struct HUDView: View {
                         .transition(.scale(scale: 0.85).combined(with: .opacity))
                         .allowsHitTesting(false)
                         .frame(maxHeight: .infinity, alignment: .top)
-                        .padding(.top, 150)
+                        .padding(.top, 200)
                         .padding(.horizontal, 16)
                 }
                 Button { Onboarding.shared.skip(game) } label: {
@@ -109,8 +109,9 @@ struct HUDView: View {
                 .buttonStyle(.plain)
                 .opacity(game.isPulling ? 0 : 1)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                .padding(.top, 92)
-                .padding(.trailing, 12)
+                // Under the wind box in the top-right corner.
+                .padding(.top, 150)
+                .padding(.trailing, 10)
             }
 
             if game.showSpinHint && game.canSwipe && !game.tutorial {
@@ -126,7 +127,7 @@ struct HUDView: View {
                     .transition(.opacity)
             }
 
-            if game.showHint && game.phase == .aiming && !game.inIntro && !game.tutorial && game.watching == nil && !game.rivalsQueued {
+            if game.showHint && game.phase == .aiming && !game.inIntro && !game.tutorial && game.watching == nil && !game.rivalsQueued && !game.replaying {
                 Text("Put your finger anywhere and pull down to swing. Pull a little left or right to aim. Swipe sideways to turn. Let go to shoot.")
                     .font(.system(size: 15, weight: .heavy, design: .rounded))
                     .multilineTextAlignment(.center)
@@ -147,7 +148,7 @@ struct HUDView: View {
 
             if let w = game.watching {
                 VStack(spacing: 2) {
-                    Text("\(w)'s shot").font(.system(size: 17, weight: .heavy, design: .rounded))
+                    Text(w == "You" ? "Your shot" : "\(w)'s shot").font(.system(size: 17, weight: .heavy, design: .rounded))
                     Text("Tap to skip").font(.system(size: 12, weight: .heavy, design: .rounded)).opacity(0.75)
                 }
                 .foregroundStyle(.white)
@@ -179,50 +180,54 @@ struct HUDView: View {
         }
     }
 
-    /// Hole on the left, score on the right, pin and wind in the true centre.
+    /// Hole and yards on the left, score and wind on the right. The middle stays empty: the camera looks
+    /// straight down your aim, so the pin and the landing ring always sit in the top middle of the screen.
     private var topBar: some View {
-        ZStack(alignment: .top) {
-            HStack(alignment: .top) {
-                StatBlock(value: game.tutorial ? "1" : "\(game.holeIndex + 1)", caption: "PAR \(game.hole.par)", alignment: .leading)
-                Spacer()
-                StatBlock(value: game.toParText, caption: "\(game.strokes) \(game.strokes == 1 ? "SHOT" : "SHOTS")", alignment: .trailing)
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 8) {
+                StatBlock(value: game.tutorial ? "1" : "\(game.course.number(game.holeIndex))", caption: "PAR \(game.hole.par)", alignment: .leading)
+                yardsPill
             }
-            VStack(spacing: 8) {
-                centerPill
+            Spacer()
+            VStack(alignment: .trailing, spacing: 8) {
+                StatBlock(value: game.toParText, caption: game.replaying ? "REPLAY" : "\(game.strokes) \(game.strokes == 1 ? "SHOT" : "SHOTS")", alignment: .trailing)
                 windPill
                 // Challenges: who tees off first on this hole (shown on the tee only).
-                if let h = game.honors, game.strokes == 0, game.phase == .aiming, game.watching == nil {
-                    Text(h == "You" ? "You have the honors" : "\(h) has the honors")
-                        .font(.system(size: 13, weight: .black, design: .rounded))
-                        .padding(.horizontal, 12).padding(.vertical, 6)
+                if let h = game.honors, game.strokes == 0, game.phase == .aiming, game.watching == nil, !game.replaying {
+                    Text(h == "You" ? "You have\nthe honors" : "\(h) has\nthe honors")
+                        .font(.system(size: 12, weight: .black, design: .rounded))
+                        .multilineTextAlignment(.center)
+                        .frame(width: 96)
+                        .padding(.vertical, 5)
                         .pill(radius: 13)
                 }
             }
-            .padding(.top, 6)
         }
         .allowsHitTesting(false)
     }
 
-    private var centerPill: some View {
+    private var yardsPill: some View {
         VStack(spacing: 0) {
-            Text("\(game.yardsToPin)").font(.system(size: 30, weight: .black, design: .rounded))
-            Text("YDS TO PIN").font(.system(size: 11, weight: .heavy, design: .rounded))
+            Text("\(game.yardsToPin)").font(.system(size: 24, weight: .black, design: .rounded))
+            Text("YDS TO PIN").font(.system(size: 10, weight: .heavy, design: .rounded))
         }
-        .frame(width: 112, height: 56)
-        .pill(radius: 20)
-        .opacity(game.phase == .aiming ? 1 : 0)
+        .frame(width: 96, height: 48)
+        .pill(radius: 16)
+        .opacity(game.phase == .aiming && !game.replaying ? 1 : 0)
     }
 
     private var windPill: some View {
         let mph = Game.mph(game.windSpeed)
         // Calm / breezy / windy at a glance; the stronger it blows, the bigger the arrow and the warmer the pill.
         let strong = game.windSpeed > 0.3 && mph >= 9
-        return HStack(spacing: 6) {
+        return VStack(spacing: 0) {
             if game.windSpeed > 0.3 {
-                Image(systemName: "arrow.up")
-                    .font(.system(size: mph >= 9 ? 17 : mph >= 5 ? 15 : 12, weight: .black))
-                    .rotationEffect(.degrees(game.windAngle))
-                Text("\(mph) MPH")
+                HStack(spacing: 5) {
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: mph >= 9 ? 17 : mph >= 5 ? 15 : 12, weight: .black))
+                        .rotationEffect(.degrees(game.windAngle))
+                    Text("\(mph) MPH")
+                }
                 Text(mph >= 9 ? "WINDY" : mph >= 5 ? "BREEZY" : "LIGHT")
                     .font(.system(size: 10, weight: .black, design: .rounded))
                     .foregroundStyle(Ink.muted)
@@ -231,8 +236,7 @@ struct HUDView: View {
             }
         }
         .font(.system(size: 14, weight: .black, design: .rounded))
-        .padding(.horizontal, 12)
-        .frame(minWidth: 112, minHeight: 30)
+        .frame(width: 96, height: 44)
         .background(strong ? Ink.yellow : .clear, in: RoundedRectangle(cornerRadius: 15))
         .pill(radius: 15)
     }
@@ -331,7 +335,7 @@ struct ScoreCardView: View {
                     StreakBadge(days: game.stats.streak, best: game.stats.bestStreak ?? 0)
                 }
             } else {
-                Text("Hole \(game.cards.count) of 9 · par \(par)").font(.system(size: 14, weight: .black, design: .rounded)).foregroundStyle(Ink.muted)
+                Text("Hole \(game.course.number(game.cards.count - 1)) · \(game.cards.count) of \(game.course.pars.count) · par \(par)").font(.system(size: 14, weight: .black, design: .rounded)).foregroundStyle(Ink.muted)
                 Text(n == 1 ? "Hole in one!" : n >= HolePlay.maxStrokes ? "Picked up" : Game.scoreName(n - par))
                     .font(.system(size: 30, weight: .black, design: .rounded))
                 Text("\(n) \(n == 1 ? "stroke" : "strokes") · total \(game.toParText)").font(.system(size: 16, weight: .black, design: .rounded))
@@ -356,7 +360,8 @@ struct ScoreCardView: View {
             if !game.newBadges.isEmpty {
                 NewBadgesRow(badges: game.newBadges)
             }
-            ScoreGrid(cards: game.cards, pars: game.course.pars, others: challengeRows)
+            ScoreGrid(cards: game.cards, pars: game.course.pars, others: challengeRows,
+                      first: game.course.number(0))
             if game.worldID == "daily" {
                 StandingLine(date: game.course.date, counted: game.holeCounts)
             }
@@ -387,7 +392,7 @@ struct ScoreCardView: View {
                     cardButton("Main menu", icon: "house.fill", fill: game.worldID == "daily" ? Ink.card : Ink.yellow) { showMenu = true }
                 }
             } else {
-                cardButton("Hole \(game.cards.count + 1)", fill: Ink.yellow) { game.nextHole() }
+                cardButton("Hole \(game.course.number(game.cards.count))", fill: Ink.yellow) { game.nextHole() }
             }
         }
         .foregroundStyle(Ink.ink)
@@ -440,33 +445,44 @@ struct ScoreGrid: View {
     let pars: [Int]
     /// Other players on the same holes (a challenge opponent): name and score per hole, nil where not played yet.
     var others: [(name: String, cards: [Int?])] = []
+    /// The first hole's number (10 on a back nine).
+    var first = 1
 
     var body: some View {
         let wide = !others.isEmpty
-        VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                cell("#", header: true, width: wide ? 62 : nil)
-                ForEach(0..<9, id: \.self) { cell("\($0 + 1)", header: true) }
-                if wide { cell("Tot", header: true) }
-            }
-            HStack(spacing: 0) {
-                cell("Par", width: wide ? 62 : nil)
-                ForEach(0..<9, id: \.self) { cell("\(pars[$0])") }
-                if wide { cell("\(pars.reduce(0, +))") }
-            }
-            row("You", cards.map { Optional($0) }, wide: wide)
-            ForEach(others.indices, id: \.self) { k in
-                row(others[k].name, others[k].cards, wide: wide)
+        // 18 holes: the front nine above the back nine.
+        VStack(spacing: 6) {
+            ForEach(Array(stride(from: 0, to: pars.count, by: 9)), id: \.self) { s in
+                nine(Array(s..<min(s + 9, pars.count)), wide: wide)
             }
         }
         .font(.system(size: 14, weight: .black, design: .rounded))
     }
 
+    private func nine(_ idx: [Int], wide: Bool) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                cell("#", header: true, width: wide ? 62 : nil)
+                ForEach(idx, id: \.self) { cell("\(first + $0)", header: true) }
+                if wide { cell("Tot", header: true) }
+            }
+            HStack(spacing: 0) {
+                cell("Par", width: wide ? 62 : nil)
+                ForEach(idx, id: \.self) { cell("\(pars[$0])") }
+                if wide { cell("\(pars.reduce(0, +))") }
+            }
+            row("You", cards.map { Optional($0) }, idx, wide: wide)
+            ForEach(others.indices, id: \.self) { k in
+                row(others[k].name, others[k].cards, idx, wide: wide)
+            }
+        }
+    }
+
     @ViewBuilder
-    private func row(_ name: String, _ cs: [Int?], wide: Bool) -> some View {
+    private func row(_ name: String, _ cs: [Int?], _ idx: [Int], wide: Bool) -> some View {
         HStack(spacing: 0) {
             cell(name, width: wide ? 62 : nil)
-            ForEach(0..<9, id: \.self) { i in
+            ForEach(idx, id: \.self) { i in
                 if i < cs.count, let n = cs[i] {
                     Text("\(n)")
                         .lineLimit(1).minimumScaleFactor(0.6)
@@ -558,6 +574,8 @@ struct ClubRack: View {
                         ClubPick(choice: c, game: game)
                     }
                 }
+                .opacity(game.replaying ? 0 : 1)   // nothing to hit while watching a replay
+                .allowsHitTesting(!game.replaying)
                 Spacer(minLength: 0)
                 RoundButton(system: "flag.fill", on: game.overview) { game.toggleOverview() }
                     .padding(.bottom, 30)

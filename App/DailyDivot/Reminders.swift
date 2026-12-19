@@ -1,6 +1,7 @@
 import Foundation
 import DivotCore
 import UserNotifications
+import DivotCore
 
 /// A daily "today's course is ready" reminder, scheduled on the phone (no server needed).
 @MainActor @Observable

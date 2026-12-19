@@ -2,14 +2,14 @@
 // so the Swift port can be checked against it. Usage: node tools/make-fixtures.js > Tests/DivotCoreTests/Fixtures/golden.json
 const fs=require('fs'),path=require('path');
 const src=fs.readFileSync(path.join(__dirname,'core.js'),'utf8');
-const api=new Function(src+';return{hash,rng,dayNum,themeFor,makeCourse,holeOf,hAt,surfAt,topAt,closestPath,pointAt,phys,ball,R,CLUBS,G0,ROUGHISH,THEMES,clubSpin,swipe};')();
-const {hash,rng,dayNum,themeFor,makeCourse,holeOf,hAt,surfAt,topAt,phys,ball,R,CLUBS,G0,ROUGHISH,clubSpin,swipe}=api;
+const api=new Function(src+';return{hash,rng,dayNum,themeFor,makeCourse,holeOf,hAt,surfAt,topAt,closestPath,pointAt,phys,ball,R,CLUBS,G0,ROUGHISH,THEMES,clubSpin,swipe,psin,pcos,patan2};')();
+const {hash,rng,dayNum,themeFor,makeCourse,holeOf,hAt,surfAt,topAt,phys,ball,R,CLUBS,G0,ROUGHISH,clubSpin,swipe,psin,pcos}=api;
 const r6=v=>v==null?null:Math.round(v*1e6)/1e6;
 function shotVel(H,club,p,yaw){const c=CLUBS[club];let v=c.v*p*Math.sqrt(H.g/G0);
  if(club<3){const sandy=ball.lie==='sand'||ball.lie==='dust';v*=sandy?(club===2?.85:.55):(ROUGHISH[ball.lie]||1)}
- const dx=Math.sin(yaw),dz=Math.cos(yaw);
+ const dx=psin(yaw),dz=pcos(yaw);
  if(club===3){const dn=dx*ball.nx+dz*ball.nz;let tx=dx-dn*ball.nx,ty=-dn*ball.ny,tz=dz-dn*ball.nz;const l=Math.hypot(tx,ty,tz)||1;return[tx/l*v,ty/l*v,tz/l*v]}
- const a=c.loft*Math.PI/180;return[dx*v*Math.cos(a),v*Math.sin(a),dz*v*Math.cos(a)]}
+ const a=c.loft*Math.PI/180;return[dx*v*pcos(a),v*psin(a),dz*v*pcos(a)]}
 function settle(H){for(let i=0;i<240;i++){ball.vx=ball.vz=0;const r=phys(H,1/240);if(r&&r!=='rest')break}ball.vx=ball.vy=ball.vz=0}
 function shoot(H,club,p,yaw,sd,ss){
  Object.assign(ball,{x:H.tee.x,y:H.tee.y+R,z:H.tee.z,vx:0,vy:0,vz:0,air:false,restT:0,flyT:0,spin:0,sw:0,land:false,lie:'fair',nx:0,ny:1,nz:0});settle(H);

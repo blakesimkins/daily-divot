@@ -3,6 +3,8 @@ import Foundation
 /// One hole of a real course, already in Dimple's frame: tee at (0, 0), pin straight ahead (+z), x to the right,
 /// lengths in Dimple yards (real yards scaled to Dimple's shorter shots). Made by tools/osm_courses.py.
 public struct RealHole: Sendable {
+    /// The hole's number on the real course (1-18).
+    public let number: Int
     public let par: Int
     /// The hole's real length along its line of play, in real yards.
     public let realYards: Int
@@ -21,9 +23,9 @@ public struct RealHole: Sendable {
     /// The real course's bunkers are white sand.
     var whiteSand = false
 
-    init(par: Int, realYards: Int, path: [(x: Double, z: Double)], bunkers: [(x: Double, z: Double, r: Double)],
+    init(number: Int, par: Int, realYards: Int, path: [(x: Double, z: Double)], bunkers: [(x: Double, z: Double, r: Double)],
          ponds: [(x: Double, z: Double, r: Double)], shapes: String, heights: String, cover: String = "", whiteSand: Bool = false) {
-        self.par = par; self.realYards = realYards; self.path = path; self.bunkers = bunkers; self.ponds = ponds
+        self.number = number; self.par = par; self.realYards = realYards; self.path = path; self.bunkers = bunkers; self.ponds = ponds
         self.shapes = shapes; self.heights = heights; self.cover = cover; self.whiteSand = whiteSand
     }
 
@@ -155,16 +157,75 @@ public struct RealCourse: Sendable, Identifiable {
     let theme: String
     /// The course's OpenStreetMap element, for the credit line.
     public let osm: String
+    /// The nine played when the player hasn't picked one (the course's best known nine).
+    public let defaultNine: RealNine
+    /// The holes in play: one nine or all 18 (see `RealCourses.byID`).
     public let holes: [RealHole]
+    /// Which holes these are.
+    public let nine: RealNine
+    /// Every hole the course has (9 or 18).
+    let allHoles: [RealHole]
+
+    init(id: String, name: String, city: String, theme: String, osm: String, nine: RealNine, holes: [RealHole]) {
+        self.id = id; self.name = name; self.city = city; self.theme = theme; self.osm = osm
+        self.allHoles = holes
+        self.defaultNine = holes.count > 9 ? nine : .front
+        self.nine = self.defaultNine
+        self.holes = self.defaultNine == .back ? Array(holes.dropFirst(9).prefix(9)) : Array(holes.prefix(9))
+    }
+
+    private init(_ c: RealCourse, nine: RealNine) {
+        id = c.id; name = c.name; city = c.city; theme = c.theme; osm = c.osm; defaultNine = c.defaultNine
+        allHoles = c.allHoles
+        self.nine = nine
+        switch nine {
+        case .front: holes = Array(c.allHoles.prefix(9))
+        case .back: holes = Array(c.allHoles.dropFirst(9).prefix(9))
+        case .all: holes = c.allHoles
+        }
+    }
+
+    /// The same course with another choice of holes (the front nine when it only has nine).
+    public func playing(_ n: RealNine) -> RealCourse { RealCourse(self, nine: hasEighteen ? n : .front) }
+
+    /// True for a full 18-hole course: the player can pick the front nine, the back nine or all 18.
+    public var hasEighteen: Bool { allHoles.count >= 18 }
+    /// The world id that plays this choice of holes: the bare course id for its usual nine, else "id:back" and so on.
+    public var worldID: String { nine == defaultNine ? id : "\(id):\(nine.rawValue)" }
 
     public var themeValue: Theme { Themes.byID(theme) ?? Themes.all[0] }
     public var par: Int { holes.reduce(0) { $0 + $1.par } }
     public var realYards: Int { holes.reduce(0) { $0 + $1.realYards } }
 }
 
+/// Which holes of a real course a round plays.
+public enum RealNine: String, Sendable, CaseIterable {
+    case front, back, all
+
+    public var label: String {
+        switch self {
+        case .front: return "Front 9"
+        case .back: return "Back 9"
+        case .all: return "All 18"
+        }
+    }
+}
+
 public enum RealCourses {
+    /// Every real course, each on its usual nine.
     public static var all: [RealCourse] { data }
-    public static func byID(_ id: String) -> RealCourse? { data.first { $0.id == id } }
+    /// A course by world id: "goldmill" (its usual nine), "goldmill:front", "goldmill:back" or "goldmill:all".
+    public static func byID(_ id: String) -> RealCourse? {
+        let parts = id.split(separator: ":", maxSplits: 1).map(String.init)
+        guard let c = data.first(where: { $0.id == parts[0] }) else { return nil }
+        if parts.count == 2 {
+            guard let n = RealNine(rawValue: parts[1]) else { return nil }
+            return c.playing(n)
+        }
+        return c
+    }
+    /// The course id in a world id ("goldmill:all" -> "goldmill").
+    public static func baseID(_ world: String) -> String { String(world.split(separator: ":").first ?? Substring(world)) }
     /// OpenStreetMap's licence asks for this wherever the data is shown.
     public static let credit = "Map data © OpenStreetMap contributors"
     /// How much real ground is drawn round a hole, in game yards: beside the path's widest point,
@@ -181,7 +242,7 @@ extension HoleGenerator {
         H.phase = (0..<4).map { _ in r.next() * 6.3 }
         H.freq = [0.018 + r.next() * 0.012, 0.02 + r.next() * 0.012, 0.045 + r.next() * 0.02]
         let ws = (wr.next() * 2 - 1) * 3.5 * th.wind, wa = wr.next() * Double.pi * 2
-        H.wind = (sin(wa) * ws, cos(wa) * ws)
+        H.wind = (Trig.sin(wa) * ws, Trig.cos(wa) * ws)
         let parsed = rh.parsedShapes()
         H.shapes = parsed.shapes
         H.dem = rh.heightGrid()
@@ -251,7 +312,8 @@ extension HoleGenerator {
         }
         // Real tree tops from the canopy map, sized by their height (4 m is a small tree, 20 m a big one).
         if !canopy.isEmpty {
-            for t in canopy where open(t.x, t.z) { tree(t.x, t.z, clamp(0.45 + (t.h - 4) * 0.06, 0.45, 1.5), real: true) }
+            // Not right on the line of play near the tee, where a real tree would only hide the shot.
+            for t in canopy where open(t.x, t.z) && !(hyp(t.x, t.z) < 90 && H.closestPath(t.x, t.z).distance < 6) { tree(t.x, t.z, clamp(0.45 + (t.h - 4) * 0.06, 0.45, 1.5), real: true) }
             return
         }
         for p in mapped where open(p.x, p.z) { tree(p.x, p.z, 0.8 + r.next() * 0.6) }

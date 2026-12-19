@@ -85,9 +85,9 @@ struct WelcomeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Welcome to Dimple").font(.system(size: 34, weight: .black, design: .rounded))
+                        Text("Welcome to Dimple").scaledFont(34, .black)
                         Text("A new 9-hole course every day. Same holes for everyone.")
-                            .font(.system(size: 17, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                            .scaledFont(17, .semibold).foregroundStyle(Ink.muted)
                     }
                     .padding(.top, 34)
 
@@ -102,7 +102,7 @@ struct WelcomeView: View {
 
                     Button(action: go) {
                         Text(busy ? "Joining…" : "Let's go")
-                            .font(.system(size: 22, weight: .black, design: .rounded))
+                            .scaledFont(22, .black)
                             .foregroundStyle(Ink.ink)
                             .frame(maxWidth: .infinity, minHeight: 58)
                             .clay(Ink.yellow, radius: 18)
@@ -113,7 +113,7 @@ struct WelcomeView: View {
                     .padding(.top, 4)
 
                     Text("Next: one practice hole with a few tips. It doesn't count.")
-                        .font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                        .scaledFont(14, .semibold).foregroundStyle(Ink.muted)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
                 }
@@ -126,7 +126,7 @@ struct WelcomeView: View {
             .scrollDismissesKeyboard(.interactively)
 
             Button("Skip") { Onboarding.shared.skip(game) }
-                .font(.system(size: 16, weight: .heavy, design: .rounded))
+                .scaledFont(16, .heavy)
                 .foregroundStyle(Ink.muted)
                 .padding(.horizontal, 18).padding(.vertical, 12)
         }
@@ -138,7 +138,7 @@ struct WelcomeView: View {
             VStack(alignment: .leading, spacing: 10) {
                 label("Your name", "Shown on the leaderboard. No sign-up needed.")
                 TextField("", text: $name, prompt: Text("e.g. Sandtrap Sam").foregroundStyle(Ink.muted))
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .scaledFont(20, .bold)
                     .textInputAutocapitalization(.words)
                     .autocorrectionDisabled()
                     .submitLabel(.done)
@@ -148,20 +148,20 @@ struct WelcomeView: View {
                     .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.ink, lineWidth: 2))
                     .onChange(of: name) { _, v in if v.count > 16 { name = String(v.prefix(16)) } }
                 if let error {
-                    Text(error).font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(Color(hex: "#d1243f"))
+                    Text(error).scaledFont(14, .bold).foregroundStyle(Color(hex: "#d1243f"))
                 }
             }
         } else if lb.restoring {
             HStack(spacing: 10) {
                 ProgressView()
-                Text("Finding your account…").font(.system(size: 16, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted)
+                Text("Finding your account…").scaledFont(16, .bold).foregroundStyle(Ink.muted)
             }
         } else if let me = lb.player {
             HStack(spacing: 10) {
                 GolferFace(id: game.golfer, size: 40)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Playing as \(me.name)").font(.system(size: 18, weight: .black, design: .rounded))
-                    Text("Change your name any time in Settings.").font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                    Text("Playing as \(me.name)").scaledFont(18, .black)
+                    Text("Change your name any time in Settings.").scaledFont(13, .semibold).foregroundStyle(Ink.muted)
                 }
             }
         }
@@ -169,8 +169,8 @@ struct WelcomeView: View {
 
     private func label(_ title: String, _ sub: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.system(size: 20, weight: .black, design: .rounded))
-            Text(sub).font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+            Text(title).scaledFont(20, .black)
+            Text(sub).scaledFont(14, .semibold).foregroundStyle(Ink.muted)
         }
     }
 
@@ -182,7 +182,7 @@ struct WelcomeView: View {
         } label: {
             VStack(spacing: 3) {
                 GolferFace(id: g.id, size: 58)
-                Text(g.name).font(.system(size: 13, weight: .heavy, design: .rounded))
+                Text(g.name).scaledFont(13, .heavy)
                     .lineLimit(1).minimumScaleFactor(0.6)
             }
             .foregroundStyle(Ink.ink)
@@ -235,7 +235,7 @@ struct CoachBubble: View {
             GolferFace(id: "coach", size: 46)
             VStack(alignment: .leading, spacing: 8) {
                 Text(step.text)
-                    .font(.system(size: 16, weight: .heavy, design: .rounded))
+                    .scaledFont(16, .heavy)
                     .fixedSize(horizontal: false, vertical: true)
                 gesture
             }
@@ -260,9 +260,9 @@ struct CoachBubble: View {
         case .spin:
             HStack(spacing: 6) {
                 Image(systemName: "arrow.down").offset(y: bob ? 6 : -6)
-                Text("backspin").font(.system(size: 13, weight: .black, design: .rounded)).foregroundStyle(Color(hex: "#3a86ff"))
+                Text("backspin").scaledFont(13, .black).foregroundStyle(Color(hex: "#3a86ff"))
                 Image(systemName: "arrow.up").offset(y: bob ? -6 : 6).padding(.leading, 8)
-                Text("topspin").font(.system(size: 13, weight: .black, design: .rounded)).foregroundStyle(Color(hex: "#ff7a00"))
+                Text("topspin").scaledFont(13, .black).foregroundStyle(Color(hex: "#ff7a00"))
             }
             .font(.system(size: 18, weight: .black))
             .accessibilityHidden(true)
@@ -289,23 +289,23 @@ struct TutorialDoneCard: View {
             HStack(spacing: 10) {
                 GolferFace(id: game.golfer, size: 52)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Practice hole · par \(par)").font(.system(size: 14, weight: .black, design: .rounded)).foregroundStyle(Ink.muted)
+                    Text("Practice hole · par \(par)").scaledFont(14, .black).foregroundStyle(Ink.muted)
                     Text(n >= HolePlay.maxStrokes ? "You've got the hang of it" : n == 1 ? "Hole in one!" : Game.scoreName(n - par))
-                        .font(.system(size: 28, weight: .black, design: .rounded))
+                        .scaledFont(28, .black)
                 }
             }
             Text("\(n) \(n == 1 ? "shot" : "shots"). You're ready.")
-                .font(.system(size: 17, weight: .black, design: .rounded))
+                .scaledFont(17, .black)
             VStack(alignment: .leading, spacing: 4) {
-                Text("Now today's course").font(.system(size: 20, weight: .black, design: .rounded))
+                Text("Now today's course").scaledFont(20, .black)
                 Text(game.dailyDoneToday ? "You've played today's course. A new one comes tomorrow."
                                          : "Same 9 holes for everyone today. One try.")
-                    .font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                    .scaledFont(16, .semibold).foregroundStyle(Ink.muted)
             }
             .padding(.top, 4)
             Button { game.endTutorial() } label: {
                 Text(game.dailyDoneToday ? "Back to today's course" : "Play today's course")
-                    .font(.system(size: 22, weight: .black, design: .rounded))
+                    .scaledFont(22, .black)
                     .foregroundStyle(Ink.ink)
                     .frame(maxWidth: .infinity, minHeight: 56)
                     .background(Ink.yellow, in: RoundedRectangle(cornerRadius: 16))
@@ -313,7 +313,7 @@ struct TutorialDoneCard: View {
             }
             .buttonStyle(.plain)
             Button("Try the practice hole again") { game.startTutorial() }
-                .font(.system(size: 15, weight: .heavy, design: .rounded))
+                .scaledFont(15, .heavy)
                 .foregroundStyle(Ink.muted)
                 .frame(maxWidth: .infinity)
         }

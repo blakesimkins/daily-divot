@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import StoreKit
+import DivotCore
 
 /// The one thing Dimple sells: "All Worlds", a one-time unlock for every practice world
 /// and real course. Today's course, Pinecrest Links and challenges stay free for everyone,
@@ -52,7 +53,7 @@ final class Store {
     var price: String { product?.displayPrice ?? "$3.99" }
 
     func canPlay(_ world: String) -> Bool {
-        !Store.selling || ownsAllWorlds || Store.freeWorlds.contains(world) || ProcessInfo.processInfo.arguments.contains("-autoplay")
+        !Store.selling || ownsAllWorlds || Store.freeWorlds.contains(RealCourses.baseID(world)) || ProcessInfo.processInfo.arguments.contains("-autoplay")
     }
 
     /// Loads the price and checks what this Apple Account owns. Called at launch and on return to the app.

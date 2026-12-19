@@ -5,6 +5,7 @@ import { replayHole, holeFor, dailyCourse, validShots, challengeCourse, worldExi
 import { pushReady, pushTo } from './push.js';
 import { privacyPage } from './privacy.js';
 import { image, SHOTS } from './assets.js';
+import { adminPage, recordVisit } from './admin.js';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -28,20 +29,23 @@ class HttpError extends Error {
 }
 const fail = (status, message) => { throw new HttpError(status, message); };
 
-/** Oldest TestFlight build that may post scores (wrangler var MIN_BUILD, e.g. 202612200900; 0 = any). */
+/** Oldest app build that may post scores (wrangler var MIN_BUILD, e.g. 202612200900; 0 = any). */
 const minBuild = env => Number(env.MIN_BUILD) || 0;
 /**
- * Refuses a score from an app older than MIN_BUILD. Apps send their build number in X-Dimple-Build;
- * builds from before this check send none, so they count as too old once MIN_BUILD is set. Builds run
- * from Xcode (build "1") are never too old. Raise MIN_BUILD whenever a course or physics change means an
- * older app would play a different course than the server replays.
+ * Refuses a score from an app older than MIN_BUILD. Apps send their build number in X-Dimple-Build:
+ * every archived build, TestFlight or App Store, is stamped with the UTC time it was built
+ * (yyyyMMddHHmm), so newer is bigger. Builds from before this check send none, so they count as too old
+ * once MIN_BUILD is set. Debug builds run from Xcode send X-Dimple-Dev: 1 and are never too old; a small
+ * build number alone no longer exempts an app, so a release build that missed its stamp is still checked.
+ * Raise MIN_BUILD whenever a course or physics change means an older app would play a different course
+ * than the server replays.
  */
 function tooOld(req, env) {
   const min = minBuild(env);
   if (!min) return;
+  if (req.headers.get('X-Dimple-Dev') === '1') return;
   const b = Number(req.headers.get('X-Dimple-Build')) || 0;
-  if (b > 0 && b < 1e9) return;
-  if (b < min) fail(426, 'Update Dimple in TestFlight to post scores');
+  if (b < min) fail(426, 'Update Dimple to post scores');
 }
 
 async function route(req, env, ctx) {
@@ -64,17 +68,23 @@ async function route(req, env, ctx) {
   if (m === 'GET' && p[0] === 'privacy' && p.length === 1) return privacyPage();
   if (m === 'GET' && p[0] === 'img' && p.length === 2) return image(p[1]);
   if (m === 'GET' && p[0] === 'get' && p.length === 1) return invitePage(db, '', url.origin);
+  // Blake's private page: every player, usage and downloads (password in the secret ADMIN_PASSWORD).
+  if (m === 'GET' && p[0] === 'admin' && p.length === 1) return adminPage(req, env);
   if (p[0] !== 'v1') fail(404, 'not found');
 
   if (m === 'POST' && p[1] === 'players' && p.length === 2) {
     const body = await readJson(req);
-    return json(await createPlayer(db, cleanName(body.name)), 201);
+    const player = await createPlayer(db, cleanName(body.name));
+    ctx.waitUntil(recordVisit(db, env, player.id, req.headers.get('X-Dimple-Build')));
+    return json(player, 201);
   }
 
   // Which builds may still post scores: GET /v1/app {minBuild}. Older apps show "Update Dimple".
   if (m === 'GET' && p[1] === 'app' && p.length === 2) return json({ minBuild: minBuild(env) });
 
   const me = await auth(req, db);
+  // For the /admin page: who used the app today, and which build. Runs after the answer is sent.
+  ctx.waitUntil(recordVisit(db, env, me.id, req.headers.get('X-Dimple-Build')));
   if (p[1] === 'me' && p.length === 2) {
     if (m === 'PATCH') {
       // Either or both: {name} renames, {golfer} picks the face shown next to my name (looks only).
@@ -196,7 +206,7 @@ async function route(req, env, ctx) {
       const c = await challengeFor(db, me, p[2]);
       const hole = Number(p[4]);
       if (!Number.isInteger(hole) || hole < 1 || hole > 9) fail(400, 'hole must be 1-9');
-      return json({ hole, players: await holeShots(db, me, c, hole) });
+      return json({ hole, players: await holeShots(db, me, c, hole, url.searchParams.get('all') === '1') });
     }
     if (m === 'PUT' && p.length === 5 && p[3] === 'holes') {
       const c = await challengeFor(db, me, p[2]);
@@ -496,10 +506,10 @@ async function challengeView(db, me, c, s = null) {
   };
 }
 
-/** The others' shots on one challenge hole (only those who have finished it), oldest first. */
-async function holeShots(db, me, c, hole) {
+/** The others' shots on one challenge hole (only those who have finished it), oldest first. `all`: mine too (to watch it again). */
+async function holeShots(db, me, c, hole, all = false) {
   const { results } = await db.prepare(`SELECT h.player AS id, p.name, h.strokes, h.shots, h.created FROM challenge_holes h
-      JOIN players p ON p.id = h.player WHERE h.challenge = ? AND h.hole = ? AND h.player != ? ORDER BY h.created`).bind(c.id, hole, me.id).all();
+      JOIN players p ON p.id = h.player WHERE h.challenge = ? AND h.hole = ? AND h.player != ? ORDER BY h.created`).bind(c.id, hole, all ? '' : me.id).all();
   return results.map(r => ({ id: r.id, name: r.name, strokes: r.strokes, shots: JSON.parse(r.shots), played: r.created }));
 }
 
@@ -687,7 +697,7 @@ async function readJson(req) {
 }
 
 function cors() {
-  return { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS', 'Access-Control-Allow-Headers': 'Authorization,Content-Type,X-Dimple-Build' };
+  return { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS', 'Access-Control-Allow-Headers': 'Authorization,Content-Type,X-Dimple-Build,X-Dimple-Dev' };
 }
 
 function json(data, status = 200) {
