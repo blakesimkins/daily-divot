@@ -28,7 +28,7 @@ The tests check that the Swift port produces the same:
 
 They also replay 288 full shots across all eight worlds. Every shot finishes on the same physics step and in the same spot as the web game.
 
-`tools/core.js` is the web game's generator and physics, extracted from `web/index.html` (lines 134–136 and 140–317). If you change the web game's rules, re-extract it and regenerate the fixtures.
+`tools/core.js` is the web game's generator and physics, extracted from `web/index.html` (from the `const cl=` helpers through the end of the physics). If you change the web game's rules, re-extract it, regenerate the fixtures, and rebuild the server's copy with `npm run core` in `server/`.
 
 ## Build and test
 
@@ -55,9 +55,17 @@ print(event.outcome, event.yards, play.strokes)
 
 For drawing a shot in flight, call `strike(club:power:yaw:)` once, then call `advance(steps:)` each frame (240 steps per second of game time) until it returns an outcome. Then pass that outcome to `finish(_:)`.
 
-## Known risk: floating-point determinism
+## Floating-point determinism
 
-Scores are only fair if every device computes the same physics. The Swift port matches the web game exactly on Linux. The ball's path depends on `sin`, `cos` and `atan2`, and Apple's maths library could differ in the last bit. Before launch, run `swift test` on an iPhone and on the server. If any shot drifts, the fix is to bundle a portable implementation of those three functions in DivotCore.
+Scores are only fair if every device computes the same physics, and the physics is chaotic: one bit of difference can end a shot somewhere else. Everything the rules use is exact in IEEE 754 (`+ − × ÷`, `sqrt`, `floor`, and `hyp`, which is V8's own `Math.hypot` algorithm), except `sin`, `cos` and `atan2`, which each platform's maths library computes its own way. On game-sized arguments glibc disagrees with V8 on about 3% of `sin` and `cos` results and 18% of `atan2` results.
+
+So the rules never call the platform's versions. DivotCore uses `Trig` (`Sources/DivotCore/Trig.swift`), and the web game and the server use `TRIG` in `tools/core.js`. Both are fdlibm exactly as V8 has it, so on Chrome, Node and Cloudflare Workers they give the same bits as `Math`. `TrigTests` and `server/test/trig.test.js` hold both to the bits in `Tests/DivotCoreTests/Fixtures/trig.json`:
+
+```sh
+node tools/make-trig-fixtures.js > Tests/DivotCoreTests/Fixtures/trig.json
+```
+
+That fixture includes inputs where real maths libraries disagree (`tools/trig-hard-inputs.json`), so the test fails if a platform's own `sin` slips back in. Run `swift test` on an iPhone and a Mac before launch to confirm. Rendering code is free to use the system functions.
 
 ## The iPhone app
 
