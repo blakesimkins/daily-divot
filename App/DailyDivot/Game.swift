@@ -706,7 +706,14 @@ final class Game {
             let list = await Challenges.shared.holeShots(c.id, hole: n + 1, all: all)
             guard token == rivalLoad else { return }
             if all {
-                if list.isEmpty { showToast("Couldn't load this hole", "Check your connection") }
+                // Nothing loaded (offline or server trouble): don't treat an empty hole as finished,
+                // which would post a 0 on the card. Say so and try again shortly.
+                if list.isEmpty {
+                    showToast("Couldn't load this hole", "Trying again…")
+                    try? await Task.sleep(for: .seconds(3))
+                    if token == rivalLoad && replaying && holeIndex == n { loadRivals() }
+                    return
+                }
                 setRivals(list, c)
                 replayLoaded = true
                 return
