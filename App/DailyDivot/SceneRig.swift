@@ -359,7 +359,7 @@ final class SceneRig {
         updateCamera(g, H, dt: dt)
         updateRivals(g)
 
-        let aiming = g.phase == .aiming && !g.overview && g.introT <= 0 && g.watching == nil
+        let aiming = g.phase == .aiming && !g.overview && g.introT <= 0 && g.watching == nil && !g.replaying
         ballRing.isEnabled = false   // kept simple: just the ball
         let sy = groundY(g, b.x, b.z)
         ballShadow.isEnabled = g.ballVisible && b.y - sy < 12 && g.phase != .holing
@@ -792,7 +792,7 @@ final class SceneRig {
             VL = [b.x + fx * 12, b.y - 1, b.z + fz * 12]
             k = 1 - pow(0.04, dt)
         } else {
-            let fx = sin(g.aimYaw), fz = cos(g.aimYaw)
+            let fx = sin(g.camAimYaw), fz = cos(g.camAimYaw)
             if g.club == .putter {
                 V = [b.x - fx * 11, b.y + 6.5, b.z - fz * 11]
                 VL = [b.x + fx * 5, b.y - 2.2, b.z + fz * 5]

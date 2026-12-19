@@ -196,7 +196,7 @@ async function route(req, env, ctx) {
       const c = await challengeFor(db, me, p[2]);
       const hole = Number(p[4]);
       if (!Number.isInteger(hole) || hole < 1 || hole > 9) fail(400, 'hole must be 1-9');
-      return json({ hole, players: await holeShots(db, me, c, hole) });
+      return json({ hole, players: await holeShots(db, me, c, hole, url.searchParams.get('all') === '1') });
     }
     if (m === 'PUT' && p.length === 5 && p[3] === 'holes') {
       const c = await challengeFor(db, me, p[2]);
@@ -496,10 +496,10 @@ async function challengeView(db, me, c, s = null) {
   };
 }
 
-/** The others' shots on one challenge hole (only those who have finished it), oldest first. */
-async function holeShots(db, me, c, hole) {
+/** The others' shots on one challenge hole (only those who have finished it), oldest first. `all`: mine too (to watch it again). */
+async function holeShots(db, me, c, hole, all = false) {
   const { results } = await db.prepare(`SELECT h.player AS id, p.name, h.strokes, h.shots, h.created FROM challenge_holes h
-      JOIN players p ON p.id = h.player WHERE h.challenge = ? AND h.hole = ? AND h.player != ? ORDER BY h.created`).bind(c.id, hole, me.id).all();
+      JOIN players p ON p.id = h.player WHERE h.challenge = ? AND h.hole = ? AND h.player != ? ORDER BY h.created`).bind(c.id, hole, all ? '' : me.id).all();
   return results.map(r => ({ id: r.id, name: r.name, strokes: r.strokes, shots: JSON.parse(r.shots), played: r.created }));
 }
 

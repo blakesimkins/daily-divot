@@ -174,6 +174,8 @@ test('friend challenges: same course, replay-checked, won / lost / expired / dec
   assert.equal(seen.players[0].strokes, replayHole(holeOf(co, 0), seen.players[0].shots).strokes);
   assert.equal((await call('GET', `/v1/challenges/${ch.id}/holes/1`, null, a.token)).body.players[0].shots.length, 10);
   assert.equal((await call('GET', `/v1/challenges/${ch.id}/holes/10`, null, a.token)).status, 400);
+  // Watching it again: everyone's shots, mine included.
+  assert.equal((await call('GET', `/v1/challenges/${ch.id}/holes/1?all=1`, null, b.token)).body.players.length, 2);
   assert.equal((await call('GET', `/v1/challenges/${ch.id}/holes/1`, null, c.token)).status, 404);
 
   // Declining: only the friend who was challenged, and only before playing.

@@ -207,6 +207,12 @@ final class Game {
     private(set) var holeCounts = false
     /// The friend challenge being played (worldID is then "challenge").
     private(set) var challenge: Challenge?
+    /// Watching a finished challenge again, shot by shot: everyone's balls (yours too) replay in turn,
+    /// nothing is hit, saved or counted.
+    private(set) var replaying = false
+    @ObservationIgnored private var replayLoaded = false
+    /// The ball the camera stays with between shots of a replay.
+    @ObservationIgnored private var lastWatched: Int?
     /// Set while the launch picture or the menu covers the course.
     @ObservationIgnored var onHold = false
     /// Friends' balls on this challenge hole (those who played it before you), replayed between your shots.
@@ -290,6 +296,7 @@ final class Game {
     /// Start (or restart) the practice hole. Today's round is left exactly as it was.
     func startTutorial() {
         challenge = nil
+        replaying = false
         worldID = Game.tutorialID
         let (c, i) = Game.tutorialCourse()
         course = c
@@ -375,6 +382,7 @@ final class Game {
 
     /// `holeDone`: the hole in play just ended, so its shots are no longer "in progress".
     private func saveDaily(holeDone: Bool = false) {
+        if replaying { return }
         if let c = challenge, !autoplay {
             Challenges.shared.saveProgress(c.id, cards: cards, shots: holeDone ? [] : shots)
             return
@@ -448,6 +456,7 @@ final class Game {
         if worldID == "daily" { return }
         if tutorial { Onboarding.shared.finished() }
         challenge = nil
+        replaying = false
         worldID = "daily"
         if !autoplay { UserDefaults.standard.set("daily", forKey: "dd.world") }
         course = Game.makeCourse("daily")
@@ -521,6 +530,7 @@ final class Game {
     func playWorld(_ world: String) {
         if tutorial && world != Game.tutorialID { Onboarding.shared.finished() }
         challenge = nil
+        replaying = false
         worldID = world
         if !autoplay { UserDefaults.standard.set(world, forKey: "dd.world") }
         course = Game.makeCourse(world)
@@ -531,9 +541,22 @@ final class Game {
     func playChallenge(_ c: Challenge) {
         if tutorial { Onboarding.shared.finished() }
         challenge = c
+        replaying = false
         worldID = "challenge"
         course = c.course
         restoreChallenge()
+    }
+
+    /// Watch a finished challenge again from hole 1: every player's shots, in honors order.
+    func watchChallenge(_ c: Challenge) {
+        if tutorial { Onboarding.shared.finished() }
+        challenge = c
+        replaying = true
+        worldID = "challenge"
+        course = c.course
+        cards = []
+        holeIndex = 0
+        startHole()
     }
 
     /// Counts the Champ badge once for each challenge won.
@@ -563,6 +586,11 @@ final class Game {
     }
 
     private func finishHole(_ n: Int) {
+        if replaying {
+            cards.append(n)
+            phase = cards.count >= 9 ? .finished : .holeCard
+            return
+        }
         if tutorial {
             // Nothing saved, nothing counted: just the "you're ready" card.
             cards.append(n)
@@ -617,7 +645,13 @@ final class Game {
     // MARK: friends' balls (challenges)
 
     /// What the camera follows: a friend's ball while their shot is shown, otherwise yours.
-    var camBall: Vec3 { watchingIndex.map { rivals[$0].draw } ?? ballDraw }
+    var camBall: Vec3 { (watchingIndex ?? (replaying ? lastWatched : nil)).map { rivals[$0].draw } ?? ballDraw }
+    /// Which way the camera looks between shots: your aim, or (in a replay) from the last ball to the cup.
+    var camAimYaw: Double {
+        guard replaying, let i = lastWatched, i < rivals.count else { return aimYaw }
+        let b = rivals[i].draw
+        return atan2(hole.cup.x - b.x, hole.cup.z - b.z)
+    }
     var camFlying: Bool { watchingIndex != nil || phase == .flying }
     var camVelocity: Vec3 { watchingIndex.map { rivals[$0].play.ball.velocity } ?? ball.velocity }
     var camYaw: Double { watchingIndex.map { rivals[$0].yaw } ?? aimYaw }
@@ -633,6 +667,9 @@ final class Game {
         honors = nil
         rivalHold = 0
         rivalLoad += 1
+        replayLoaded = false
+        lastWatched = nil
+        if replaying { ballVisible = false }
         #if DEBUG
         // Test builds: `-ghosts` puts two made-up friends on every practice hole, to try this without a server.
         if challenge == nil, ProcessInfo.processInfo.arguments.contains("-ghosts") {
@@ -651,9 +688,17 @@ final class Game {
         guard let c = challenge, !autoplay else { return }
         let token = rivalLoad, n = holeIndex
         honors = honorsOrder(c).first.map { $0 == myID(c) ? "You" : name(of: $0, c) }
+        let all = replaying
         Task { @MainActor in
-            let list = await Challenges.shared.holeShots(c.id, hole: n + 1)
-            guard token == rivalLoad, !list.isEmpty else { return }
+            let list = await Challenges.shared.holeShots(c.id, hole: n + 1, all: all)
+            guard token == rivalLoad else { return }
+            if all {
+                if list.isEmpty { showToast("Couldn't load this hole", "Check your connection") }
+                setRivals(list, c)
+                replayLoaded = true
+                return
+            }
+            guard !list.isEmpty else { return }
             setRivals(list, c)
         }
     }
@@ -679,8 +724,17 @@ final class Game {
         rivals = ranked.enumerated().compactMap { i, h in
             let shots = h.shots.compactMap(ShotInput.init(array:))
             guard !shots.isEmpty else { return nil }
-            return Rival(id: h.id, name: h.name, color: Rival.colors[i % Rival.colors.count], shots: shots,
+            let isMe = h.id == myID(c)
+            return Rival(id: h.id, name: isMe ? "You" : h.name, color: isMe ? "#ffffff" : Rival.colors[i % Rival.colors.count], shots: shots,
                          strokes: h.strokes, first: (order.firstIndex(of: h.id) ?? 99) < me, hole: hole)
+        }
+        if replaying {
+            // Everyone takes turns: first shots in honors order, then second shots, and so on.
+            for k in 0..<(rivals.map(\.shots.count).max() ?? 0) {
+                for i in rivals.indices where k < rivals[i].shots.count { watchQueue.append(i) }
+            }
+            watchDelay = 0.5
+            return
         }
         // Coming back to a hole part-way through: their balls go straight to where they'd be by now.
         if !shots.isEmpty || phase != .aiming {
@@ -698,11 +752,26 @@ final class Game {
     }
 
     private func queueRivals() {
+        if replaying { return }
         for i in rivals.indices {
             let queued = watchQueue.filter { $0 == i }.count
             for _ in 0..<max(0, rivalTarget(i) - rivals[i].hit - queued) { watchQueue.append(i) }
         }
         if !watchQueue.isEmpty && watchingIndex == nil { watchDelay = max(watchDelay, 0.5) }
+    }
+
+    /// A friend's shot (or, in a replay, anyone's) has come to rest.
+    private func endWatch(_ w: Int) {
+        rivalAcc = 0
+        watchingIndex = nil
+        watching = nil
+        watchDelay = 0.5
+        let r = rivals[w]
+        if r.holed || r.play.finished {
+            let n = r.play.strokes
+            showToast("\(r.shortName): \(n)", n == 1 ? "Hole in one!" : Game.scoreName(n - hole.par))
+            if play.finished || (replaying && watchQueue.isEmpty) { rivalHold = 1.5 }
+        }
     }
 
     private func tickRivals(_ dt: Double) {
@@ -711,18 +780,7 @@ final class Game {
             rivalAcc += dt * 1.6
             let steps = Int(rivalAcc / Physics.dt)
             rivalAcc -= Double(steps) * Physics.dt
-            if rivals[w].advance(steps: min(steps, 40)) {
-                rivalAcc = 0
-                watchingIndex = nil
-                watching = nil
-                watchDelay = 0.5
-                let r = rivals[w]
-                if r.holed || r.play.finished {
-                    let n = r.play.strokes
-                    showToast("\(r.shortName): \(n)", n == 1 ? "Hole in one!" : Game.scoreName(n - hole.par))
-                    if play.finished { rivalHold = 1.5 }
-                }
-            }
+            if rivals[w].advance(steps: min(steps, 40)) { endWatch(w) }
             return
         }
         if rivalHold > 0 { rivalHold -= dt }
@@ -738,6 +796,7 @@ final class Game {
         rivals[i].strike()
         rivalAcc = 0
         watchingIndex = i
+        lastWatched = i
         watching = rivals[i].shortName
     }
 
@@ -788,6 +847,11 @@ final class Game {
 
     func touchBegan(_ p: CGPoint) {
         if phase == .flying { flick = p; return }
+        if replaying {
+            if overview || introT > 0 { overview = false; introT = 0; inIntro = false }
+            else if let w = watchingIndex { while !rivals[w].advance(steps: 2000) {}; endWatch(w) }
+            return
+        }
         // A tap while a friend's shot is shown (or about to be) skips to where their balls end up.
         if watchingIndex != nil || (!watchQueue.isEmpty && introT <= 0 && !overview) { skipRivals(); return }
         // play.finished is set while the 10-stroke pick-up toast shows; a swing then would trap in HolePlay.strike.
@@ -987,6 +1051,10 @@ final class Game {
 
         if autoplay { autoStep(dt) }
         tickRivals(dt)
+        if replaying && replayLoaded && phase == .aiming && !rivalsBusy {
+            replayLoaded = false
+            finishHole(rivals.first { $0.name == "You" }?.play.strokes ?? 0)
+        }
 
         switch phase {
         case .flying:

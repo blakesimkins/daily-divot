@@ -126,7 +126,7 @@ struct HUDView: View {
                     .transition(.opacity)
             }
 
-            if game.showHint && game.phase == .aiming && !game.inIntro && !game.tutorial && game.watching == nil && !game.rivalsQueued {
+            if game.showHint && game.phase == .aiming && !game.inIntro && !game.tutorial && game.watching == nil && !game.rivalsQueued && !game.replaying {
                 Text("Put your finger anywhere and pull down to swing. Pull a little left or right to aim. Swipe sideways to turn. Let go to shoot.")
                     .font(.system(size: 15, weight: .heavy, design: .rounded))
                     .multilineTextAlignment(.center)
@@ -147,7 +147,7 @@ struct HUDView: View {
 
             if let w = game.watching {
                 VStack(spacing: 2) {
-                    Text("\(w)'s shot").font(.system(size: 17, weight: .heavy, design: .rounded))
+                    Text(w == "You" ? "Your shot" : "\(w)'s shot").font(.system(size: 17, weight: .heavy, design: .rounded))
                     Text("Tap to skip").font(.system(size: 12, weight: .heavy, design: .rounded)).opacity(0.75)
                 }
                 .foregroundStyle(.white)
@@ -185,13 +185,13 @@ struct HUDView: View {
             HStack(alignment: .top) {
                 StatBlock(value: game.tutorial ? "1" : "\(game.holeIndex + 1)", caption: "PAR \(game.hole.par)", alignment: .leading)
                 Spacer()
-                StatBlock(value: game.toParText, caption: "\(game.strokes) \(game.strokes == 1 ? "SHOT" : "SHOTS")", alignment: .trailing)
+                StatBlock(value: game.toParText, caption: game.replaying ? "REPLAY" : "\(game.strokes) \(game.strokes == 1 ? "SHOT" : "SHOTS")", alignment: .trailing)
             }
             VStack(spacing: 8) {
                 centerPill
                 windPill
                 // Challenges: who tees off first on this hole (shown on the tee only).
-                if let h = game.honors, game.strokes == 0, game.phase == .aiming, game.watching == nil {
+                if let h = game.honors, game.strokes == 0, game.phase == .aiming, game.watching == nil, !game.replaying {
                     Text(h == "You" ? "You have the honors" : "\(h) has the honors")
                         .font(.system(size: 13, weight: .black, design: .rounded))
                         .padding(.horizontal, 12).padding(.vertical, 6)
@@ -210,7 +210,7 @@ struct HUDView: View {
         }
         .frame(width: 112, height: 56)
         .pill(radius: 20)
-        .opacity(game.phase == .aiming ? 1 : 0)
+        .opacity(game.phase == .aiming && !game.replaying ? 1 : 0)
     }
 
     private var windPill: some View {
