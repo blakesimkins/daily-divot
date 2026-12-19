@@ -681,6 +681,19 @@ final class Game {
                 Rival(id: h.id, name: h.name, color: Rival.colors[i], shots: h.shots.compactMap(ShotInput.init(array:)),
                       strokes: h.shots.count, first: i == 0, hole: hole)
             }
+            // `-ghosts -ghostReplay`: watch the two of them and a bot "You" play, as when watching a challenge again.
+            if ProcessInfo.processInfo.arguments.contains("-ghostReplay") {
+                replaying = true
+                ballVisible = false
+                rivals.append(Rival(id: "me", name: "You", color: "#ffffff", shots: Game.botShots(hole, 1).compactMap(ShotInput.init(array:)),
+                                    strokes: 0, first: false, hole: hole))
+                for k in 0..<(rivals.map(\.shots.count).max() ?? 0) {
+                    for i in rivals.indices where k < rivals[i].shots.count { watchQueue.append(i) }
+                }
+                watchDelay = 0.5
+                replayLoaded = true
+                return
+            }
             queueRivals()
             return
         }
