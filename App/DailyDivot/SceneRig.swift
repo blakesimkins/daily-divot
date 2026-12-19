@@ -743,6 +743,8 @@ final class SceneRig {
                 return (ball, label)
             }
         }
+        // Names of balls resting close together stack up instead of printing over each other.
+        var placed: [Vec3] = []
         for (i, r) in list.enumerated() where i < rivalBalls.count {
             let show = r.visible && !r.holed
             let e = rivalBalls[i]
@@ -757,7 +759,9 @@ final class SceneRig {
             // Near the cup the name would hide the flag: show just the ball.
             let nearCup = hypot(b.x - g.hole.cup.x, b.z - g.hole.cup.z) < 6 && !r.flying
             e.label.isEnabled = !nearCup
-            e.label.position = f3(b.x, b.y + 0.8 + 0.5 * Double(k), b.z)
+            let stack = placed.filter { hypot($0.x - b.x, $0.z - b.z) < 2.5 * Double(k) }.count
+            placed.append(b)
+            e.label.position = f3(b.x, b.y + 0.8 + 0.5 * Double(k) + 0.75 * Double(k) * Double(stack), b.z)
             e.label.scale = SIMD3(repeating: k)
         }
     }

@@ -558,6 +558,8 @@ struct ClubRack: View {
                         ClubPick(choice: c, game: game)
                     }
                 }
+                .opacity(game.replaying ? 0 : 1)   // nothing to hit while watching a replay
+                .allowsHitTesting(!game.replaying)
                 Spacer(minLength: 0)
                 RoundButton(system: "flag.fill", on: game.overview) { game.toggleOverview() }
                     .padding(.bottom, 30)

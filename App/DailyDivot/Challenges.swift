@@ -51,8 +51,9 @@ struct Challenge: Codable, Identifiable, Equatable {
     var isOpen: Bool { status == "open" }
     var myTurn: Bool { isOpen && me.thru < 9 }
     var canDecline: Bool { isOpen && !mine && me.thru == 0 }
-    /// Over, and played: it can be watched again shot by shot.
-    var canWatch: Bool { ["won", "lost", "tie"].contains(status) }
+    /// Over, and you played all nine: it can be watched again shot by shot. (A hole you never played
+    /// has no ball of yours to replay, and would put a fake score on the card.)
+    var canWatch: Bool { ["won", "lost", "tie"].contains(status) && me.thru == 9 }
 
     /// Everyone, challenger first.
     var everyone: [Player] {
