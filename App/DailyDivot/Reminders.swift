@@ -1,4 +1,5 @@
 import Foundation
+import DivotCore
 import UserNotifications
 import DivotCore
 
