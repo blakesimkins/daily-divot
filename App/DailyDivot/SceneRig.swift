@@ -343,7 +343,7 @@ final class SceneRig {
         updateCamera(g, H, dt: dt)
         updateRivals(g)
 
-        let aiming = g.phase == .aiming && !g.overview && g.introT <= 0 && g.watching == nil
+        let aiming = g.phase == .aiming && !g.overview && g.introT <= 0 && g.watching == nil && !g.replaying
         ballRing.isEnabled = false   // kept simple: just the ball
         let sy = groundY(g, b.x, b.z)
         ballShadow.isEnabled = g.ballVisible && b.y - sy < 12 && g.phase != .holing
@@ -714,7 +714,7 @@ final class SceneRig {
                 let text = ModelEntity(mesh: .generateText(r.shortName, extrusionDepth: 0.04,
                                                           font: .systemFont(ofSize: 0.55, weight: .heavy),
                                                           containerFrame: .zero, alignment: .center, lineBreakMode: .byTruncatingTail),
-                                       materials: [WorldBuilder.bright(UIColor(hex: r.color))])
+                                       materials: [WorldBuilder.bright(UIColor(hex: r.color == "#ffffff" ? "#22163a" : r.color))])   // white text would vanish against the sky
                 // Centre the text over the ball.
                 let bounds = text.visualBounds(relativeTo: nil)
                 text.position = [-bounds.center.x, 0, 0]
@@ -724,6 +724,8 @@ final class SceneRig {
                 return (ball, label)
             }
         }
+        // Names of balls resting close together stack up instead of printing over each other.
+        var placed: [Vec3] = []
         for (i, r) in list.enumerated() where i < rivalBalls.count {
             let show = r.visible && !r.holed
             let e = rivalBalls[i]
@@ -738,7 +740,9 @@ final class SceneRig {
             // Near the cup the name would hide the flag: show just the ball.
             let nearCup = hypot(b.x - g.hole.cup.x, b.z - g.hole.cup.z) < 6 && !r.flying
             e.label.isEnabled = !nearCup
-            e.label.position = f3(b.x, b.y + 0.8 + 0.5 * Double(k), b.z)
+            let stack = placed.filter { hypot($0.x - b.x, $0.z - b.z) < 2.5 * Double(k) }.count
+            placed.append(b)
+            e.label.position = f3(b.x, b.y + 0.8 + 0.5 * Double(k) + 0.75 * Double(k) * Double(stack), b.z)
             e.label.scale = SIMD3(repeating: k)
         }
     }
@@ -773,7 +777,7 @@ final class SceneRig {
             VL = [b.x + fx * 12, b.y - 1, b.z + fz * 12]
             k = 1 - pow(0.04, dt)
         } else {
-            let fx = sin(g.aimYaw), fz = cos(g.aimYaw)
+            let fx = sin(g.camAimYaw), fz = cos(g.camAimYaw)
             if g.club == .putter {
                 V = [b.x - fx * 11, b.y + 6.5, b.z - fz * 11]
                 VL = [b.x + fx * 5, b.y - 2.2, b.z + fz * 5]

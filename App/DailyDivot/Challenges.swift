@@ -51,6 +51,9 @@ struct Challenge: Codable, Identifiable, Equatable {
     var isOpen: Bool { status == "open" }
     var myTurn: Bool { isOpen && me.thru < 9 }
     var canDecline: Bool { isOpen && !mine && me.thru == 0 }
+    /// Over, and you played all nine: it can be watched again shot by shot. (A hole you never played
+    /// has no ball of yours to replay, and would put a fake score on the card.)
+    var canWatch: Bool { ["won", "lost", "tie"].contains(status) && me.thru == 9 }
 
     /// Everyone, challenger first.
     var everyone: [Player] {
@@ -148,9 +151,10 @@ final class Challenges {
 
     /// Everyone else's shots on one challenge hole (1-based), for those who've played it already.
     /// Empty when offline, or from a server that doesn't have this yet.
-    func holeShots(_ id: String, hole: Int) async -> [HoleShots] {
+    /// `all`: yours too (for watching a finished challenge again).
+    func holeShots(_ id: String, hole: Int, all: Bool = false) async -> [HoleShots] {
         struct Res: Decodable { var players: [HoleShots] }
-        let r: Res? = await Leaderboard.shared.call("GET", "v1/challenges/\(id)/holes/\(hole)")
+        let r: Res? = await Leaderboard.shared.call("GET", "v1/challenges/\(id)/holes/\(hole)" + (all ? "?all=1" : ""))
         return r?.players ?? []
     }
 
@@ -312,6 +316,11 @@ struct ChallengesView: View {
         onPlay()
     }
 
+    private func watch(_ c: Challenge) {
+        game.watchChallenge(c)
+        onPlay()
+    }
+
     @ViewBuilder private func group(_ title: String, _ items: [Challenge]) -> some View {
         if !items.isEmpty {
             Text(title).font(.system(size: 19, weight: .black, design: .rounded)).padding(.top, 8)
@@ -335,6 +344,18 @@ struct ChallengesView: View {
                     score(c.them.name, c.other)
                     Spacer()
                     ChallengeResult(c: c)
+                }
+            }
+            if c.canWatch {
+                HStack {
+                    Spacer()
+                    Button { watch(c) } label: {
+                        Label("Watch it again", systemImage: "play.fill")
+                            .font(.system(size: 16, weight: .black, design: .rounded))
+                            .padding(.horizontal, 18).frame(minHeight: 40)
+                            .clay(Ink.card, radius: 12)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
             if c.isOpen {
