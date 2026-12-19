@@ -63,6 +63,9 @@ final class RealCourseTests: XCTestCase {
         // A hole is the same in any nine, and hole numbers follow the real course.
         let c9 = Course(real: back, date: "2026-12-18"), c18 = Course(real: gm.playing(.all), date: "2026-12-18")
         XCTAssertEqual(c9.number(0), 10)
+        // The scorecard asks for hole cards.count - 1, which is -1 before any hole is scored: no crash.
+        XCTAssertEqual(c9.number(-1), 0)
+        XCTAssertEqual(c9.number(99), 100)
         XCTAssertEqual(c9.hole(2).cup, c18.hole(11).cup)
         XCTAssertEqual(c9.hole(2).wind.x, c18.hole(11).wind.x)
         XCTAssertEqual(RealCourses.baseID("goldmill:all"), "goldmill")
