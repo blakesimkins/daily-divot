@@ -22,11 +22,21 @@ public struct RealHole: Sendable {
     var cover: String = ""
     /// The real course's bunkers are white sand.
     var whiteSand = false
+    /// Where the hole sits on its course: "teeX,teeZ,ux,uz,teeMetres", the tee in the course's real yards
+    /// (x east, z north, same origin as the course's surroundings), the unit direction to the pin, and the tee's
+    /// height above sea level. Used to lay the real surroundings round the hole.
+    let frame: String
 
     init(number: Int, par: Int, realYards: Int, path: [(x: Double, z: Double)], bunkers: [(x: Double, z: Double, r: Double)],
-         ponds: [(x: Double, z: Double, r: Double)], shapes: String, heights: String, cover: String = "", whiteSand: Bool = false) {
+         ponds: [(x: Double, z: Double, r: Double)], shapes: String, heights: String, cover: String = "", whiteSand: Bool = false, frame: String = "") {
         self.number = number; self.par = par; self.realYards = realYards; self.path = path; self.bunkers = bunkers; self.ponds = ponds
-        self.shapes = shapes; self.heights = heights; self.cover = cover; self.whiteSand = whiteSand
+        self.shapes = shapes; self.heights = heights; self.cover = cover; self.whiteSand = whiteSand; self.frame = frame
+    }
+
+    /// The hole's place on its course (see `frame`), or nil if the data has none.
+    public var placement: RealPlacement? {
+        let v = frame.split(separator: ",").compactMap { Double($0) }
+        return v.count == 5 ? RealPlacement(teeX: v[0], teeZ: v[1], ux: v[2], uz: v[3], teeMetres: v[4]) : nil
     }
 
     func coverGrid() -> RealCover? {
@@ -198,6 +208,20 @@ public struct RealCourse: Sendable, Identifiable {
     public var realYards: Int { holes.reduce(0) { $0 + $1.realYards } }
 }
 
+/// Where a real hole sits on its course, to turn the course's real yards (x east, z north) and metres
+/// above sea level into the hole's game frame (tee at 0, pin along +z, scaled to Dimple yards).
+public struct RealPlacement: Sendable {
+    public let teeX, teeZ, ux, uz, teeMetres: Double
+    /// Real yards to game yards (tools/osm_courses.py SCALE).
+    public static let scale = 0.75
+
+    /// A point on the course (real yards) and its height (metres) in the hole's frame.
+    public func game(_ x: Double, _ z: Double, metres: Double) -> (x: Double, y: Double, z: Double) {
+        let px = x - teeX, pz = z - teeZ, s = Self.scale
+        return ((px * uz - pz * ux) * s, (metres - teeMetres) / 0.9144 * s, (px * ux + pz * uz) * s)
+    }
+}
+
 /// Which holes of a real course a round plays.
 public enum RealNine: String, Sendable, CaseIterable {
     case front, back, all
@@ -249,6 +273,7 @@ extension HoleGenerator {
         H.cover = rh.coverGrid()
         H.cartPaths = parsed.paths
         H.whiteSand = rh.whiteSand
+        H.placement = rh.placement
         H.bunkers = rh.bunkers.map { Bunker(x: $0.x, z: $0.z, r: $0.r, depth: 1.3) }
         H.ponds = rh.ponds.map { Pond(x: $0.x, z: $0.z, r: $0.r) }
         H.greenBreaks = true

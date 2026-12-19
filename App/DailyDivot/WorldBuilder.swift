@@ -254,7 +254,12 @@ enum WorldBuilder {
         }
 
         if let ink = inkEntity(p.ink) { world.addChild(ink) }
-        backdrop(H, world: world, D: D)
+        if let v = p.vista {
+            // Real courses: the real land, sea and buildings all round, in place of the made-up hills.
+            for e in vistaEntities(v) { world.addChild(e) }
+        } else {
+            backdrop(H, world: world, D: D)
+        }
 
         // Cup, pin and flag.
         if th.kind == .terrain {
@@ -491,7 +496,10 @@ enum WorldBuilder {
         // World (x, z) to picture pixels: across the hole (u) to x, along it (v) to y.
         let sx = Double(W) / (2 * U), sy = Double(Hp) / (v1 - v0)
         ctx.saveGState()
-        ctx.concatenate(CGAffineTransform(a: Rt.x * sx, b: D.x * sy, c: Rt.z * sx, d: D.z * sy, tx: U * sx, ty: -v0 * sy))
+        let toPicture = CGAffineTransform(a: Rt.x * sx, b: D.x * sy, c: Rt.z * sx, d: D.z * sy, tx: U * sx, ty: -v0 * sy)
+        ctx.concatenate(toPicture)
+        // The real ground from the aerial photo underneath it all, where the course has its surroundings.
+        let photo = drawNearPhoto(H, in: ctx)
         // Under the outlines: the ground as the aerial photos show it (grass, desert, rock, houses), one pixel a
         // cell, smoothed as it's stretched. Its first row is the far end (largest z), as CoreGraphics draws images.
         if let cv = H.cover, let cimg = coverImage(cv, th) {
@@ -560,13 +568,37 @@ enum WorldBuilder {
             }
         }
         ctx.restoreGState()
-        // Fade the picture's edges into the endless ground beyond, so the drawn box has no hard straight edge.
+        // Fade the picture's edges into the real ground beyond (the aerial photo the surroundings carry on with),
+        // or else into the endless ground, so the drawn box has no hard straight edge.
         let fade = 18 * ppy, edge = UIColor(hex: outside)
-        if let grad = CGGradient(colorsSpace: space, colors: [edge.cgColor, edge.withAlphaComponent(0).cgColor] as CFArray, locations: [0, 1]) {
+        if photo, let mask = edgeMask(W, Hp, fade: 26 * ppy) {
+            ctx.saveGState()
+            ctx.clip(to: CGRect(x: 0, y: 0, width: W, height: Hp), mask: mask)
+            ctx.concatenate(toPicture)
+            _ = drawNearPhoto(H, in: ctx)
+            ctx.restoreGState()
+        } else if let grad = CGGradient(colorsSpace: space, colors: [edge.cgColor, edge.withAlphaComponent(0).cgColor] as CFArray, locations: [0, 1]) {
             let w = Double(W), h = Double(Hp)
             for (a, b) in [((0.0, 0.0), (0.0, fade)), ((0.0, h), (0.0, h - fade)), ((0.0, 0.0), (fade, 0.0)), ((w, 0.0), (w - fade, 0.0))] {
                 ctx.drawLinearGradient(grad, start: CGPoint(x: a.0, y: a.1), end: CGPoint(x: b.0, y: b.1), options: [])
             }
+        }
+        return ctx.makeImage()
+    }
+
+    /// A grey mask, white at the picture's edges and black a `fade` in: what shows the photo through.
+    nonisolated static func edgeMask(_ W: Int, _ H: Int, fade: Double) -> CGImage? {
+        let gray = CGColorSpaceCreateDeviceGray()
+        guard let ctx = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W, space: gray,
+                                  bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+        ctx.setFillColor(gray: 0, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: W, height: H))
+        guard let grad = CGGradient(colorsSpace: gray, colors: [CGColor(gray: 1, alpha: 1), CGColor(gray: 0, alpha: 1)] as CFArray,
+                                    locations: [0, 1]) else { return nil }
+        let w = Double(W), h = Double(H)
+        ctx.setBlendMode(.lighten)
+        for (a, b) in [((0.0, 0.0), (0.0, fade)), ((0.0, h), (0.0, h - fade)), ((0.0, 0.0), (fade, 0.0)), ((w, 0.0), (w - fade, 0.0))] {
+            ctx.drawLinearGradient(grad, start: CGPoint(x: a.0, y: a.1), end: CGPoint(x: b.0, y: b.1), options: [])
         }
         return ctx.makeImage()
     }

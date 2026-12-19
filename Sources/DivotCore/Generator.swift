@@ -56,6 +56,7 @@ public final class Course: @unchecked Sendable {
         if let real {
             var w = SeededRandom(seed: divotHash("wind:\(real.id):\(date):\(real.holes[i].number - 1)"))
             let h = HoleGenerator.real(theme: theme, hole: real.holes[i], rng: &r, wind: &w)
+            h.realCourseID = real.id
             h.spinRules = CourseDate.dayNumber(date) >= HoleGenerator.spinFromDay
             built[i] = h
             return h

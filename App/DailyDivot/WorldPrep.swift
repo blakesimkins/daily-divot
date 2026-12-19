@@ -22,6 +22,8 @@ extension WorldBuilder {
         /// Every ink outline, joined into one mesh (all of them share one material).
         let ink: InkMesh
         let green: GreenGrid.Lines
+        /// Real courses: the real land, sea and buildings round the hole (see Vista.swift).
+        var vista: VistaPrep? = nil
     }
 
     enum Ground {
@@ -45,7 +47,7 @@ extension WorldBuilder {
     nonisolated static func prepare(_ H: Hole) -> Prep {
         let ws = waters(H)
         return Prep(hole: H, ground: H.theme.kind == .terrain ? ground(H) : nil, waters: ws,
-                    ink: inkMesh(H, ws: ws), green: GreenGrid.lines(H))
+                    ink: inkMesh(H, ws: ws), green: GreenGrid.lines(H), vista: vistaPrep(H))
     }
 
     // MARK: ground

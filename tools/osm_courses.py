@@ -815,7 +815,10 @@ def build():
                         vals.append(max(-32000, min(32000, round((e - e0) / YD * SCALE * 20))))
                 heights = f"{n(hx0)},{n(hz0)},{n(st)},{nx},{nz}|" + base64.b64encode(struct.pack("<%dh" % len(vals), *vals)).decode()
             real_len = sum(math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]) for i in range(1, len(path)))
-            out_holes.append(dict(number=hi + 1, par=par, real=round(real_len), path=gpath, bunkers=gb, ponds=gw, shapes=";".join(enc), heights=heights, cover=covers, white=c.get("sand") == "white"))
+            # Where the hole sits on the course, for the surroundings (tools/vistas.py): the tee in the course's
+            # yards (x east, z north), the direction to the pin, and the tee's height in metres.
+            frame = "%.1f,%.1f,%.5f,%.5f,%.1f" % (tee[0], tee[1], ux, uz, dem(*latlon(tee)) if dem else 0)
+            out_holes.append(dict(frame=frame, number=hi + 1, par=par, real=round(real_len), path=gpath, bunkers=gb, ponds=gw, shapes=";".join(enc), heights=heights, cover=covers, white=c.get("sand") == "white"))
             svg.append(hole_svg(ref, par, gpath, gb, gw))
         write_svg(c, svg)
         swift.append(course_swift(c, d["osm"], out_holes))
@@ -842,7 +845,8 @@ def course_swift(c, osm, holes):
                   f"                     ponds: [{p}],\n"
                   f"                     shapes: \"{h['shapes']}\",\n"
                   f"                     heights: \"{h['heights']}\",\n"
-                  f"                     cover: \"{h['cover']}\"" + (", whiteSand: true" if h["white"] else "") + ")")
+                  f"                     cover: \"{h['cover']}\"" + (", whiteSand: true" if h["white"] else "")
+                  + f", frame: \"{h['frame']}\")")
     return (f"        RealCourse(id: \"{c['key']}\", name: \"{c['name']}\", city: \"{c['city']}\", theme: \"{c['theme']}\", osm: \"{osm}\",\n"
             f"                   nine: .{c.get('nine', 'front')}, holes: [\n"
             + ",\n".join(hs) + ",\n        ])")

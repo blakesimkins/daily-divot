@@ -66,6 +66,12 @@ final class RealCourseTests: XCTestCase {
         XCTAssertEqual(c9.hole(2).cup, c18.hole(11).cup)
         XCTAssertEqual(c9.hole(2).wind.x, c18.hole(11).wind.x)
         XCTAssertEqual(RealCourses.baseID("goldmill:all"), "goldmill")
+        // Every hole knows where it sits on its course, for the real surroundings.
+        for rc in RealCourses.all { for h in rc.playing(.all).holes { XCTAssertNotNil(h.placement, "\(rc.id) \(h.number)") } }
+        // The tee is the hole's origin, at the tee's own height.
+        let p = try! XCTUnwrap(gm.holes[0].placement)
+        let t = p.game(p.teeX, p.teeZ, metres: p.teeMetres)
+        XCTAssertEqual(t.x, 0, accuracy: 1e-9); XCTAssertEqual(t.y, 0, accuracy: 1e-9); XCTAssertEqual(t.z, 0, accuracy: 1e-9)
     }
 
     func testDailyRotationUnchanged() {

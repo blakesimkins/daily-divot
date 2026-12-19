@@ -55,6 +55,9 @@ public final class Hole: @unchecked Sendable {
     public internal(set) var cylinders: [Cylinder] = []
     public internal(set) var bunkers: [Bunker] = []
     public internal(set) var ponds: [Pond] = []
+    /// Real courses: the course's id and where this hole sits on it, for the real surroundings.
+    public internal(set) var realCourseID: String?
+    public internal(set) var placement: RealPlacement?
     public internal(set) var bands: [Band] = []
     public internal(set) var craters: [Crater] = []
     public internal(set) var decor: [Decor] = []
