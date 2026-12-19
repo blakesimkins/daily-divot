@@ -242,7 +242,7 @@ extension HoleGenerator {
         H.phase = (0..<4).map { _ in r.next() * 6.3 }
         H.freq = [0.018 + r.next() * 0.012, 0.02 + r.next() * 0.012, 0.045 + r.next() * 0.02]
         let ws = (wr.next() * 2 - 1) * 3.5 * th.wind, wa = wr.next() * Double.pi * 2
-        H.wind = (sin(wa) * ws, cos(wa) * ws)
+        H.wind = (Trig.sin(wa) * ws, Trig.cos(wa) * ws)
         let parsed = rh.parsedShapes()
         H.shapes = parsed.shapes
         H.dem = rh.heightGrid()

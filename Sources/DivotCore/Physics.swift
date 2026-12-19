@@ -111,7 +111,7 @@ public enum Physics {
             let lx = b.position.x - o.x, ly = b.position.y - o.y, lz = b.position.z - o.z
             let reach = o.hx + o.hz + R
             if abs(ly) > o.hy + R || lx * lx + lz * lz > reach * reach { continue }
-            let c = cos(o.yaw), s = sin(o.yaw)
+            let c = Trig.cos(o.yaw), s = Trig.sin(o.yaw)
             let u = lx * c - lz * s, v = lx * s + lz * c
             let cu = clamp(u, -o.hx, o.hx), cy = clamp(ly, -o.hy, o.hy), cv = clamp(v, -o.hz, o.hz)
             let du = u - cu, dy = ly - cy, dv = v - cv, d = hyp(du, dy, dv)

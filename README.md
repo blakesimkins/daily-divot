@@ -98,7 +98,17 @@ print(event.outcome, event.yards, play.strokes)
 
 To draw a shot in flight, call `strike(club:power:yaw:)` once, then `advance(steps:)` each frame (240 steps per second of game time) until it returns an outcome, then pass that outcome to `finish(_:)`.
 
-The physics runs at a fixed 240 steps per second so the server can replay a shot step for step. That alone doesn't guarantee the same result everywhere: Swift's `sin`, `cos` and `atan2` could differ from JavaScript's in the last bit, and if that ever changed a hole's stroke count the server would refuse the hole. The 288 test shots match on Linux, a Mac and an iPhone, and the app's menu has **Check the physics on this phone** to replay them on any device. If a shot ever drifts, the fix is to bundle a portable version of those three functions in DivotCore.
+## Floating-point determinism
+
+Scores are only fair if every device computes the same physics, and the physics is chaotic: one bit of difference can end a shot somewhere else. Everything the rules use is exact in IEEE 754 (`+ − × ÷`, `sqrt`, `floor`, and `hyp`, which is V8's own `Math.hypot` algorithm), except `sin`, `cos` and `atan2`, which each platform's maths library computes its own way. On game-sized arguments glibc disagrees with V8 on about 3% of `sin` and `cos` results and 18% of `atan2` results.
+
+So the rules never call the platform's versions. DivotCore uses `Trig` (`Sources/DivotCore/Trig.swift`), and the web game and the server use `TRIG` in `tools/core.js`. Both are fdlibm exactly as V8 has it, so on Chrome, Node and Cloudflare Workers they give the same bits as `Math`. `TrigTests` and `server/test/trig.test.js` hold both to the bits in `Tests/DivotCoreTests/Fixtures/trig.json`:
+
+```sh
+node tools/make-trig-fixtures.js > Tests/DivotCoreTests/Fixtures/trig.json
+```
+
+That fixture includes inputs where real maths libraries disagree (`tools/trig-hard-inputs.json`), so the test fails if a platform's own `sin` slips back in. Run `swift test` on an iPhone and a Mac before launch to confirm. Rendering code is free to use the system functions.
 
 ## Real courses
 

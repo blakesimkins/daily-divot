@@ -92,8 +92,8 @@ enum HoleGenerator {
                 let sgn: Double = r.next() < 0.5 ? -1 : 1
                 yaw += sgn * (0.25 + r.next() * 0.4)
             }
-            x += sin(yaw) * l
-            z += cos(yaw) * l
+            x += Trig.sin(yaw) * l
+            z += Trig.cos(yaw) * l
             path.append((x, z))
         }
         let H = Hole(theme: th, par: par, path: path)
@@ -102,7 +102,7 @@ enum HoleGenerator {
         let f0 = 0.018 + r.next() * 0.012, f1 = 0.02 + r.next() * 0.012, f2 = 0.045 + r.next() * 0.02
         H.freq = [f0, f1, f2]
         let ws = (r.next() * 2 - 1) * 3.5 * th.wind, wa = r.next() * Double.pi * 2
-        H.wind = (sin(wa) * ws, cos(wa) * ws)
+        H.wind = (Trig.sin(wa) * ws, Trig.cos(wa) * ws)
 
         let okT = { (t: Double) in t > 35 && t < len - 28 }
         func nIn(_ a: ClosedRange<Int>?) -> Int {
@@ -117,7 +117,7 @@ enum HoleGenerator {
                 var px: Double, pz: Double
                 if nearGreen {
                     let a = r.next() * Double.pi * 2
-                    px = cup.x + sin(a) * (gr + 4); pz = cup.z + cos(a) * (gr + 4)
+                    px = cup.x + Trig.sin(a) * (gr + 4); pz = cup.z + Trig.cos(a) * (gr + 4)
                 } else {
                     let t = 60 + r.next() * (len - 110)
                     let sgn: Double = r.next() < 0.5 ? -1 : 1
@@ -196,7 +196,7 @@ enum HoleGenerator {
                 let palette = ["#6b5b95", "#5a4a7a", "#7c6aa8", "#4f6d8f"]
                 let col = th.id == "city" ? palette[Int(toInt32(abs(cx * 7 + cz * 3))) % 4] : "#4f7898"
                 H.boxes.append(Box(x: cx, y: top - 40, z: cz, hx: w, hy: 40, hz: (s1 - s0) / 2 + (s1 < t1 ? w * 0.4 : 0),
-                                   yaw: atan2(tx, tz), surface: th.fair, kind: "bld", ground: true, green: last, color: col))
+                                   yaw: Trig.atan2(tx, tz), surface: th.fair, kind: "bld", ground: true, green: last, color: col))
             }
             acc += l
         }
