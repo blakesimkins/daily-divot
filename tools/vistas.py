@@ -100,6 +100,41 @@ def photo(s, w, n, e, W, H):
     return out
 
 
+SEA_COLOR = {"coast": (42, 127, 168), "lowcountry": (45, 111, 154)}   # the game's own sea and lake blues
+
+
+def sea_tint(img, terr, s, w, n, e, theme):
+    """Paints the open sea in the game's blue so it matches the water on the holes: aerial photos show
+    the deep sea near-black, and the far photos have no picture at all (white) well offshore.
+    Sea = blank, or blue-ish dark water lying within a few metres of sea level (height tiles alone
+    don't mark the sea reliably next to the shore)."""
+    import numpy as np
+    from PIL import Image, ImageFilter
+    if theme not in SEA_COLOR:
+        return img
+    W, H = img.size
+    w4, h4 = max(2, W // 4), max(2, H // 4)
+    lat = n - (n - s) * (np.arange(h4) + 0.5) / h4
+    lon = w + (e - w) * (np.arange(w4) + 0.5) / w4
+    LON, LAT = np.meshgrid(lon, lat)
+    low = Image.fromarray(((terr.grid(LAT, LON) < 4) * 255).astype(np.uint8)).resize((W, H), Image.BILINEAR)
+    a = np.asarray(img, np.float32)
+    r, g, b = a[:, :, 0], a[:, :, 1], a[:, :, 2]
+    water = ((b > r + 6) & (b > g - 25) & (a.mean(2) < 150)) | (a.mean(2) < 55)
+    m = (water & (np.asarray(low) > 127)) | (a.min(2) > 245)
+    m = Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.MedianFilter(5)).filter(ImageFilter.GaussianBlur(1.5))
+    m = np.asarray(m, np.float32)[:, :, None] / 255 * 0.82
+    m = np.where((a.min(2) > 245)[:, :, None], 1.0, m)
+    col = np.array(SEA_COLOR[theme], np.float32)
+    # Keep a little of the photo's light and dark (swell, kelp, surf) under the blue, but not its overall
+    # level, so different photo tiles and the blank sea all come out the same blue.
+    lum = a.mean(2)
+    local = np.asarray(Image.fromarray(np.clip(lum, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(12)), np.float32)
+    tex = col * np.clip(1 + (lum - local) / 200, 0.85, 1.25)[:, :, None]
+    tex = np.where((a.min(2) > 245)[:, :, None], col, tex)
+    return Image.fromarray(np.clip(a * (1 - m) + tex * m, 0, 255).astype(np.uint8))
+
+
 def buildings(s, w, n, e):
     q = f'[out:json][timeout:120];way["building"]({s},{w},{n},{e});out geom tags;'
     for i in range(5):
@@ -147,7 +182,7 @@ def main():
             H = min(4096, int((gn - gs) * 110540 / px))
             if name == "far":
                 W = H = 1024
-            img = photo(gs, gw, gn, ge, W, H)
+            img = sea_tint(photo(gs, gw, gn, ge, W, H), terr, gs, gw, gn, ge, c["theme"])
             img.save(os.path.join(OUT, f"vista-{c['key']}-{name}.jpg"), quality=80 if name == "far" else 74)
             out[name] = {"x0": round(x0, 1), "z0": round(z0, 1), "step": round(st, 3), "nx": nx, "nz": nz,
                          "heights": base64.b64encode(vals.tobytes()).decode()}
