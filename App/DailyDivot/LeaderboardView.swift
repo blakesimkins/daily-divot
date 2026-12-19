@@ -14,7 +14,7 @@ struct StandingLine: View {
                 HStack(spacing: 10) {
                     Image(systemName: "chart.bar.fill").font(.system(size: 17, weight: .bold))
                     Text(text)
-                        .font(.system(size: 16, weight: .heavy, design: .rounded))
+                        .scaledFont(16, .heavy)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -72,10 +72,10 @@ struct LeaderboardView: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(Self.niceDate(day)) · \(Themes.forDate(day).name)".uppercased())
-                    .font(.system(size: 13, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted)
+                    .scaledFont(13, .heavy).foregroundStyle(Ink.muted)
                 HStack(spacing: 6) {
                     Text(day == date ? "Today's leaderboard" : Self.dayTitle(day, today: date))
-                        .font(.system(size: 30, weight: .black, design: .rounded))
+                        .scaledFont(30, .black)
                         .lineLimit(1).minimumScaleFactor(0.6)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     dayArrow("chevron.left", enabled: day > Self.firstDay) { day = Self.shift(day, -1) }
@@ -89,9 +89,9 @@ struct LeaderboardView: View {
                 tabs
                 list
                 if let p = lb.postProblem, note == nil {
-                    Text(p).font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(Color(hex: "#c0392b"))
+                    Text(p).scaledFont(14, .bold).foregroundStyle(Color(hex: "#c0392b"))
                 }
-                if let note { Text(note).font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted) }
+                if let note { Text(note).scaledFont(14, .bold).foregroundStyle(Ink.muted) }
                 buttons
             }
         }
@@ -129,7 +129,7 @@ struct LeaderboardView: View {
     private func tab(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 16, weight: .black, design: .rounded))
+                .scaledFont(16, .black)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .foregroundStyle(on ? .white : Ink.ink)
                 .background(on ? Ink.ink : .clear, in: RoundedRectangle(cornerRadius: 13))
@@ -145,7 +145,7 @@ struct LeaderboardView: View {
                     ForEach(rows) { row($0) }
                 } else {
                     Text(loading ? "Loading…" : board == nil ? (lb.lastError ?? "Loading…") : day != date ? (everyone ? "Nobody played this day." : "No friends played this day.") : everyone ? "Nobody has teed off yet today. Be first." : "No friends have played today yet.")
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .scaledFont(16, .bold)
                         .foregroundStyle(Ink.muted)
                         .padding(.vertical, 30)
                 }
@@ -162,7 +162,7 @@ struct LeaderboardView: View {
 
     private func row(_ r: Leaderboard.Row) -> some View {
         HStack(spacing: 10) {
-            Text("\(r.rank)").font(.system(size: 15, weight: .black, design: .rounded)).foregroundStyle(Ink.muted).frame(width: 30, alignment: .trailing)
+            Text("\(r.rank)").scaledFont(15, .black).foregroundStyle(Ink.muted).frame(width: 30, alignment: .trailing)
             // Their golfer face (mine from this phone, so a new pick shows at once); a coloured ball if they haven't picked.
             if let g = Golfer.find(r.me ? Golfer.saved : r.golfer) {
                 GolferFace(id: g.id, size: 36)
@@ -174,8 +174,8 @@ struct LeaderboardView: View {
                     .frame(width: 36, height: 36)
             }
             VStack(alignment: .leading, spacing: 0) {
-                Text(r.me ? "You" : r.name).font(.system(size: 17, weight: .heavy, design: .rounded)).lineLimit(1)
-                Text(sub(r)).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                Text(r.me ? "You" : r.name).scaledFont(17, .heavy).lineLimit(1)
+                Text(sub(r)).scaledFont(13, .semibold).foregroundStyle(Ink.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if everyone && !r.me && !r.friend && !added.contains(r.id) {
@@ -187,7 +187,7 @@ struct LeaderboardView: View {
                 .accessibilityLabel("Add \(r.name) as a friend")
             }
             Text(Game.fmtPar(r.toPar))
-                .font(.system(size: 22, weight: .black, design: .rounded))
+                .scaledFont(22, .black)
                 .foregroundStyle(r.toPar < 0 ? Color(hex: "#d1243f") : Ink.ink)
                 .frame(minWidth: 40, alignment: .trailing)
         }
@@ -221,7 +221,7 @@ struct LeaderboardView: View {
 
     private func chunky(_ title: String, fill: Color, text: Color) -> some View {
         Text(title)
-            .font(.system(size: 17, weight: .black, design: .rounded))
+            .scaledFont(17, .black)
             .foregroundStyle(text)
             .frame(maxWidth: .infinity, minHeight: 52)
             .background(fill, in: RoundedRectangle(cornerRadius: 18))
@@ -295,12 +295,12 @@ struct NicknameForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Pick a nickname").font(.system(size: 22, weight: .black, design: .rounded))
+            Text("Pick a nickname").scaledFont(22, .black)
             Text("It's the name your friends and everyone else see. No sign-up needed.")
-                .font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                .scaledFont(15, .semibold).foregroundStyle(Ink.muted)
             TextField("", text: $name, prompt: Text("e.g. Sandtrap Sam").foregroundStyle(Ink.muted))
                 .foregroundStyle(Ink.ink)
-                .font(.system(size: 20, weight: .bold, design: .rounded))
+                .scaledFont(20, .bold)
                 .textInputAutocapitalization(.words)
                 .autocorrectionDisabled()
                 .focused($focused)
@@ -308,13 +308,13 @@ struct NicknameForm: View {
                 .background(.white, in: RoundedRectangle(cornerRadius: 14))
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.ink, lineWidth: 2))
                 .onChange(of: name) { _, v in if v.count > 16 { name = String(v.prefix(16)) } }
-            if let e = lb.lastError, !busy { Text(e).font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(Color(hex: "#d1243f")) }
+            if let e = lb.lastError, !busy { Text(e).scaledFont(14, .bold).foregroundStyle(Color(hex: "#d1243f")) }
             Button {
                 busy = true
                 Task { _ = await lb.createPlayer(name: name); busy = false }
             } label: {
                 Text(busy ? "Joining…" : "Join the leaderboard")
-                    .font(.system(size: 18, weight: .black, design: .rounded))
+                    .scaledFont(18, .black)
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, minHeight: 52)
                     .background(Color(hex: "#ff4d6d"), in: RoundedRectangle(cornerRadius: 18))
@@ -353,7 +353,7 @@ struct FriendsView: View {
                             .focused($focused)
                             .submitLabel(.search)
                     }
-                    .font(.system(size: 18, weight: .bold, design: .rounded))
+                    .scaledFont(18, .bold)
                     if [Character](query.trimmingCharacters(in: .whitespaces)).count >= 2 {
                         if results.isEmpty {
                             Text(searching ? "Searching…" : "No one called that yet.")
@@ -361,7 +361,7 @@ struct FriendsView: View {
                         }
                         ForEach(results) { f in
                             HStack {
-                                Text(f.name).font(.system(size: 18, weight: .heavy, design: .rounded))
+                                Text(f.name).scaledFont(18, .heavy)
                                 Spacer()
                                 if f.friend || lb.friends.contains(where: { $0.id == f.id }) {
                                     Label("Friend", systemImage: "checkmark").foregroundStyle(Ink.muted)
@@ -371,11 +371,11 @@ struct FriendsView: View {
                                         .tint(Color(hex: "#ff4d6d"))
                                 }
                             }
-                            .font(.system(size: 16, weight: .heavy, design: .rounded))
+                            .scaledFont(16, .heavy)
                         }
                     }
                 } footer: {
-                    if let note { Text(note).font(.system(size: 14, weight: .bold, design: .rounded)) }
+                    if let note { Text(note).scaledFont(14, .bold) }
                 }
 
                 Section("Your friends") {
@@ -385,7 +385,7 @@ struct FriendsView: View {
                     ForEach(lb.friends) { f in
                         HStack {
                             GolferFace(id: f.golfer, size: 34)
-                            Text(f.name).font(.system(size: 18, weight: .heavy, design: .rounded))
+                            Text(f.name).scaledFont(18, .heavy)
                             Spacer()
                             Button { Task { await remove(f) } } label: {
                                 Image(systemName: "xmark.circle.fill").font(.system(size: 22)).foregroundStyle(Ink.muted)
@@ -396,7 +396,7 @@ struct FriendsView: View {
                     }
                     if let r = removed {
                         Button("Undo: add \(r.name) back") { Task { _ = await lb.addFriend(id: r.id); removed = nil } }
-                            .font(.system(size: 15, weight: .heavy, design: .rounded))
+                            .scaledFont(15, .heavy)
                     }
                 }
 
@@ -410,7 +410,7 @@ struct FriendsView: View {
                     Text("Your nickname is \(lb.player?.name ?? "") · your code is \(lb.player?.code ?? "")")
                 }
             }
-            .font(.system(size: 16, weight: .semibold, design: .rounded))
+            .scaledFont(16, .semibold)
             .foregroundStyle(Ink.ink)
             .tint(Color(hex: "#d1243f"))
             // Same bright look as the leaderboard, even when the phone is in dark mode.

@@ -193,7 +193,7 @@ struct BallMakerView: View {
                                             DesignSwatch(design: BallDesign(body: design.body, accent: design.accent, pattern: p))
                                                 .frame(width: 48, height: 48)
                                                 .overlay(Circle().stroke(design.pattern == p ? Ink.yellow : .clear, lineWidth: 4).padding(-5))
-                                            Text(p.name).font(.system(size: 13, weight: .heavy, design: .rounded))
+                                            Text(p.name).scaledFont(13, .heavy)
                                         }
                                         .frame(maxWidth: .infinity)
                                     }
@@ -230,7 +230,7 @@ struct BallMakerView: View {
 
     private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.system(size: 15, weight: .heavy, design: .rounded)).foregroundStyle(.secondary)
+            Text(title).scaledFont(15, .heavy).foregroundStyle(.secondary)
             content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)

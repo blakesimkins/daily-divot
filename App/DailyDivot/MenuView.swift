@@ -67,10 +67,10 @@ struct MenuView: View {
                                 Image(systemName: "trophy.fill").font(.system(size: 22, weight: .bold))
                                     .foregroundStyle(Color(hex: "#e0a21a"))
                                     .frame(width: 30)
-                                Text("Leaderboard").font(.system(size: 18, weight: .heavy, design: .rounded))
+                                Text("Leaderboard").scaledFont(18, .heavy)
                                 Spacer()
                                 Text("Today and past days")
-                                    .font(.system(size: 15, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted)
+                                    .scaledFont(15, .heavy).foregroundStyle(Ink.muted)
                                 Image(systemName: "chevron.right").font(.system(size: 15, weight: .black))
                             }
                             .foregroundStyle(Ink.ink)
@@ -84,10 +84,10 @@ struct MenuView: View {
                     NavigationLink { BadgesView(game: game) } label: {
                         HStack(spacing: 12) {
                             BadgeMedal(badge: .ace, earned: true, size: 30)
-                            Text("Badges").font(.system(size: 18, weight: .heavy, design: .rounded))
+                            Text("Badges").scaledFont(18, .heavy)
                             Spacer()
                             Text("\(game.badges.earnedCount) of \(Badge.allCases.count)")
-                                .font(.system(size: 15, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted)
+                                .scaledFont(15, .heavy).foregroundStyle(Ink.muted)
                             Image(systemName: "chevron.right").font(.system(size: 15, weight: .black))
                         }
                         .foregroundStyle(Ink.ink)
@@ -132,15 +132,15 @@ struct MenuView: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Text("Dimple").font(.system(size: 32, weight: .black, design: .rounded))
+            Text("Dimple").scaledFont(32, .black)
             Spacer()
             if game.stats.streak > 0 {
                 HStack(spacing: 6) {
                     Image(systemName: "flame.fill").foregroundStyle(Color(hex: "#ff6b2c"))
                     Text(game.stats.streak == 1 ? "1 day" : "\(game.stats.streak) days")
                 }
-                .font(.system(size: 16, weight: .heavy, design: .rounded))
-                .padding(.horizontal, 14).frame(height: 40)
+                .scaledFont(16, .heavy)
+                .padding(.horizontal, 14).frame(minHeight: 40)
                 .clay(radius: 20)
                 .accessibilityLabel("\(game.stats.streak) day streak")
             }
@@ -171,7 +171,7 @@ struct MenuView: View {
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 10) {
-                        Text(theme.name).font(.system(size: 24, weight: .black, design: .rounded)).foregroundStyle(Ink.ink)
+                        Text(theme.name).scaledFont(24, .black).foregroundStyle(Ink.ink)
                             .lineLimit(1).minimumScaleFactor(0.7)
                         let level = Themes.difficulty(theme.id)
                         Chip(text: level, fill: Color(hex: level == "Easy" ? "#7ee08a" : level == "Hard" ? "#ff9a52" : "#ffd23f"))
@@ -183,7 +183,7 @@ struct MenuView: View {
                             Text("9 holes · par \(today.totalPar)" + (resume ? " · thru \(game.dailyThru)" : ""))
                         }
                     }
-                    .font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                    .scaledFont(14, .semibold).foregroundStyle(Ink.muted)
                 }
                 if let done {
                     Button {
@@ -194,7 +194,7 @@ struct MenuView: View {
                             Image(systemName: "checkmark.circle.fill")
                             Text("See today's round · \(done) (\(RoundLog.toParText(done - today.totalPar)))")
                         }
-                        .font(.system(size: 19, weight: .black, design: .rounded))
+                        .scaledFont(19, .black)
                         .foregroundStyle(Ink.ink)
                         .frame(maxWidth: .infinity, minHeight: 60)
                         .clay(Color(hex: "#e3f5df"), radius: 18)
@@ -209,7 +209,7 @@ struct MenuView: View {
                             Image(systemName: "play.fill")
                             Text(resume ? "Resume · thru \(game.dailyThru)" : "Play today's course")
                         }
-                        .font(.system(size: 21, weight: .black, design: .rounded))
+                        .scaledFont(21, .black)
                         .foregroundStyle(Ink.ink)
                         .frame(maxWidth: .infinity, minHeight: 60)
                         .clay(Ink.yellow, radius: 18)
@@ -221,7 +221,7 @@ struct MenuView: View {
                         Image(systemName: "map.fill")
                         Text("See all 9 holes")
                     }
-                    .font(.system(size: 17, weight: .heavy, design: .rounded))
+                    .scaledFont(17, .heavy)
                     .foregroundStyle(Ink.ink)
                     .frame(maxWidth: .infinity, minHeight: 46)
                     .clay(radius: 16)
@@ -253,10 +253,10 @@ struct MenuView: View {
             BagArt(clubStyle: game.clubStyle, ball: game.ballDesign).frame(width: 74, height: 104)
                 .overlay(alignment: .bottomTrailing) { GolferFace(id: game.golfer, size: 44).offset(x: 12, y: 6) }
             VStack(alignment: .leading, spacing: 6) {
-                Text((Golfer.find(game.golfer)?.name ?? "Your golfer") + " · \(game.clubStyle.name) clubs").font(.system(size: 18, weight: .black, design: .rounded))
+                Text((Golfer.find(game.golfer)?.name ?? "Your golfer") + " · \(game.clubStyle.name) clubs").scaledFont(18, .black)
                     .lineLimit(2).minimumScaleFactor(0.8)
                 Text((game.usingCustom ? "Your own ball" : "\(game.ballStyle.name) ball") + lockedText)
-                    .font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                    .scaledFont(14, .semibold).foregroundStyle(Ink.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 6) {
                     ForEach(BallStyle.allCases.prefix(5)) { b in

@@ -224,8 +224,8 @@ struct ChallengesCard: View {
                     .background(Ink.yellow, in: Circle())
                     .overlay(Circle().stroke(Ink.ink, lineWidth: 2.5))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 18, weight: .heavy, design: .rounded))
-                    Text(subtitle).font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                    Text(title).scaledFont(18, .heavy)
+                    Text(subtitle).scaledFont(14, .semibold).foregroundStyle(Ink.muted)
                 }
                 Spacer()
                 Image(systemName: "chevron.right").font(.system(size: 15, weight: .black))
@@ -260,14 +260,14 @@ struct ChallengesView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Pick up to \(Challenges.maxFriends) friends and a world. Everyone gets the same 9 holes and 24 hours to play them. Lowest score wins, and the winner gets the Champ badge.")
-                    .font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                    .scaledFont(15, .semibold).foregroundStyle(Ink.muted)
                 if lb.player == nil {
                     note("Pick a nickname on the leaderboard first, then add a friend.")
                 } else if lb.friends.isEmpty {
                     note("Add a friend on the leaderboard first. Then you can challenge them here.")
                 } else {
                     Button { making = true } label: {
-                        Text("New challenge").font(.system(size: 20, weight: .black, design: .rounded))
+                        Text("New challenge").scaledFont(20, .black)
                             .frame(maxWidth: .infinity, minHeight: 54)
                             .clay(Ink.yellow, radius: 16)
                     }
@@ -314,7 +314,7 @@ struct ChallengesView: View {
 
     @ViewBuilder private func group(_ title: String, _ items: [Challenge]) -> some View {
         if !items.isEmpty {
-            Text(title).font(.system(size: 19, weight: .black, design: .rounded)).padding(.top, 8)
+            Text(title).scaledFont(19, .black).padding(.top, 8)
             ForEach(items) { c in row(c) }
         }
     }
@@ -322,12 +322,12 @@ struct ChallengesView: View {
     private func row(_ c: Challenge) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text(c.title).font(.system(size: 19, weight: .black, design: .rounded)).lineLimit(2)
+                Text(c.title).scaledFont(19, .black).lineLimit(2)
                 Spacer()
-                Text(c.worldName).font(.system(size: 14, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted)
+                Text(c.worldName).scaledFont(14, .heavy).foregroundStyle(Ink.muted)
             }
             if c.isGroup {
-                HStack { Text(c.mine ? "Your group" : "From \(c.host)").font(.system(size: 13, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted); Spacer(); ChallengeResult(c: c) }
+                HStack { Text(c.mine ? "Your group" : "From \(c.host)").scaledFont(13, .heavy).foregroundStyle(Ink.muted); Spacer(); ChallengeResult(c: c) }
                 GroupTable(c: c)
             } else {
                 HStack(spacing: 16) {
@@ -339,16 +339,16 @@ struct ChallengesView: View {
             }
             if c.isOpen {
                 HStack {
-                    Text(Self.timeLeft(c.endsAt)).font(.system(size: 13, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted)
+                    Text(Self.timeLeft(c.endsAt)).scaledFont(13, .heavy).foregroundStyle(Ink.muted)
                     Spacer()
                     if c.canDecline {
                         Button("Decline") { Task { await ch.decline(c) } }
-                            .font(.system(size: 15, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted)
+                            .scaledFont(15, .heavy).foregroundStyle(Ink.muted)
                     }
                     if c.myTurn {
                         Button { play(c) } label: {
                             Text(c.me.thru > 0 || ch.progress(c.id).cards.count > 0 || !ch.progress(c.id).shots.isEmpty ? "Resume" : "Play")
-                                .font(.system(size: 16, weight: .black, design: .rounded))
+                                .scaledFont(16, .black)
                                 .padding(.horizontal, 18).frame(minHeight: 40)
                                 .clay(Ink.yellow, radius: 12)
                         }
@@ -363,14 +363,14 @@ struct ChallengesView: View {
 
     private func score(_ who: String, _ s: Challenge.Side) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(who).font(.system(size: 12, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted).lineLimit(1)
-            Text(s.thru == 0 ? "–" : Game.fmtPar(s.toPar)).font(.system(size: 22, weight: .black, design: .rounded))
-            Text(s.thru == 9 ? "\(s.strokes) strokes" : "thru \(s.thru)").font(.system(size: 12, weight: .bold, design: .rounded))
+            Text(who).scaledFont(12, .heavy).foregroundStyle(Ink.muted).lineLimit(1)
+            Text(s.thru == 0 ? "–" : Game.fmtPar(s.toPar)).scaledFont(22, .black)
+            Text(s.thru == 9 ? "\(s.strokes) strokes" : "thru \(s.thru)").scaledFont(12, .bold)
         }
     }
 
     private func note(_ s: String) -> some View {
-        Text(s).font(.system(size: 15, weight: .semibold, design: .rounded))
+        Text(s).scaledFont(15, .semibold)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14).clay()
     }
@@ -397,7 +397,7 @@ struct ChallengeResult: View {
         }
         HStack(spacing: 4) {
             if c.status == "won" { Image(systemName: "trophy.fill").font(.system(size: 13, weight: .bold)) }
-            Text(text).font(.system(size: 14, weight: .black, design: .rounded))
+            Text(text).scaledFont(14, .black)
         }
         .padding(.horizontal, 10).padding(.vertical, 5)
         .background(fill, in: Capsule())
@@ -420,18 +420,18 @@ struct NewChallengeView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     if let s = sent {
                         let who = Challenge.names(s.everyone.filter { !$0.me }.map(\.name))
-                        Text("Challenge sent to \(who)!").font(.system(size: 24, weight: .black, design: .rounded))
+                        Text("Challenge sent to \(who)!").scaledFont(24, .black)
                         Text(s.isGroup ? "They'll see it in Dimple, and get an alert if theirs are on. Everyone has 24 hours to play it. You'll hear as each of them finishes."
                                        : "\(who) will see it in Dimple, and get an alert if theirs are on. You both have 24 hours to play it.")
-                            .font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                            .scaledFont(15, .semibold).foregroundStyle(Ink.muted)
                         big("Play it now") { done(s) }
                         Button("Later") { done(nil) }
-                            .font(.system(size: 17, weight: .heavy, design: .rounded)).frame(maxWidth: .infinity, minHeight: 44)
+                            .scaledFont(17, .heavy).frame(maxWidth: .infinity, minHeight: 44)
                     } else {
                         HStack(alignment: .firstTextBaseline) {
-                            Text("Who?").font(.system(size: 19, weight: .black, design: .rounded))
+                            Text("Who?").scaledFont(19, .black)
                             Spacer()
-                            Text("Pick up to \(Challenges.maxFriends)").font(.system(size: 14, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted)
+                            Text("Pick up to \(Challenges.maxFriends)").scaledFont(14, .heavy).foregroundStyle(Ink.muted)
                         }
                         ForEach(lb.friends) { f in
                             let on = picked.contains(f)
@@ -441,11 +441,11 @@ struct NewChallengeView: View {
                             }
                             .opacity(!on && picked.count >= Challenges.maxFriends ? 0.5 : 1)
                         }
-                        Text("Where?").font(.system(size: 19, weight: .black, design: .rounded)).padding(.top, 8)
+                        Text("Where?").scaledFont(19, .black).padding(.top, 8)
                         ForEach(Themes.all, id: \.id) { th in
                             pick(th.name, on: world == th.id) { world = th.id }
                         }
-                        if let p = Challenges.shared.problem { Text(p).font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted) }
+                        if let p = Challenges.shared.problem { Text(p).scaledFont(14, .semibold).foregroundStyle(Ink.muted) }
                     }
                 }
                 .padding(16).padding(.bottom, 24)
@@ -479,7 +479,7 @@ struct NewChallengeView: View {
     private func pick(_ title: String, on: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack {
-                Text(title).font(.system(size: 17, weight: .heavy, design: .rounded))
+                Text(title).scaledFont(17, .heavy)
                 Spacer()
                 if on { Image(systemName: "checkmark.circle.fill").font(.system(size: 20, weight: .bold)) }
             }
@@ -491,7 +491,7 @@ struct NewChallengeView: View {
 
     private func big(_ title: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.system(size: 20, weight: .black, design: .rounded))
+            Text(title).scaledFont(20, .black)
                 .frame(maxWidth: .infinity, minHeight: 54)
                 .clay(Ink.yellow, radius: 16)
         }
@@ -522,12 +522,12 @@ struct ChallengeLine: View {
                     let ahead = going.filter { $0.toPar < myPar }.count
                     Text(going.isEmpty ? "Nobody else has started" : mine == 0 ? "\(going.count) of \(c.rivals.count) friends have started"
                          : "You're \(Self.ordinal(ahead + 1)) of \(going.count + 1) so far")
-                        .font(.system(size: 15, weight: .heavy, design: .rounded))
+                        .scaledFont(15, .heavy)
                 } else if c.isOpen { Text(c.other.thru == 0 ? "\(c.them.name) hasn't started"
                      : lead == nil || both!.isEmpty ? "You \(Game.fmtPar(myPar)) · \(c.them.name) \(Game.fmtPar(c.other.toPar))"
                      : lead! == 0 ? "All square on the same holes"
                      : lead! > 0 ? "You're \(lead!) up on the same holes" : "\(c.them.name) is \(-lead!) up on the same holes")
-                    .font(.system(size: 15, weight: .heavy, design: .rounded)) }
+                    .scaledFont(15, .heavy) }
                 if !c.isOpen { ChallengeResult(c: c) }
             }
         }
@@ -560,13 +560,13 @@ struct GroupTable: View {
             ForEach(rows) { p in
                 HStack(spacing: 8) {
                     Text(p.place == 1 ? "🏆" : p.place.map { ChallengeLine.ordinal($0) } ?? "")
-                        .font(.system(size: 13, weight: .black, design: .rounded)).frame(width: 30, alignment: .leading)
-                    Text(p.me ? "You" : p.name).font(.system(size: 16, weight: .heavy, design: .rounded)).lineLimit(1)
+                        .scaledFont(13, .black).frame(width: 30, alignment: .leading)
+                    Text(p.me ? "You" : p.name).scaledFont(16, .heavy).lineLimit(1)
                     Spacer()
                     Text(p.declined ? "said no" : p.thru == 9 ? "\(p.strokes) strokes" : p.thru == 0 ? (c.isOpen ? "not started" : "didn't play") : (c.isOpen ? "thru \(p.thru)" : "didn't finish"))
-                        .font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted)
+                        .scaledFont(13, .bold).foregroundStyle(Ink.muted)
                     Text(p.declined || p.thru == 0 ? "–" : Game.fmtPar(p.toPar))
-                        .font(.system(size: 17, weight: .black, design: .rounded)).frame(width: 40, alignment: .trailing)
+                        .scaledFont(17, .black).frame(width: 40, alignment: .trailing)
                 }
                 .opacity(p.declined ? 0.45 : 1)
             }

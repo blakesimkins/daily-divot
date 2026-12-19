@@ -91,10 +91,10 @@ struct GolferShelves: View {
     private func shelf(_ title: String, _ list: [Golfer]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text(title).font(.system(size: 16, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted)
+                Text(title).scaledFont(16, .heavy).foregroundStyle(Ink.muted)
                 Spacer()
                 Text("\(list.filter { $0.unlocked(game.badges) }.count) of \(list.count)")
-                    .font(.system(size: 14, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted)
+                    .scaledFont(14, .heavy).foregroundStyle(Ink.muted)
             }
             .padding(.horizontal, 20).padding(.top, 12)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
@@ -120,10 +120,10 @@ struct GolferShelves: View {
                                 .background(Ink.ink, in: Circle())
                         }
                     }
-                Text(g.name).font(.system(size: 13, weight: .heavy, design: .rounded))
+                Text(g.name).scaledFont(13, .heavy)
                     .lineLimit(1).minimumScaleFactor(0.7)
                 if !open {
-                    Text(g.unlockHint).font(.system(size: 10, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted)
+                    Text(g.unlockHint).scaledFont(10, .bold).foregroundStyle(Ink.muted)
                         .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
                 }
             }

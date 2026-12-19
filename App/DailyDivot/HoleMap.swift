@@ -231,10 +231,10 @@ struct HoleMapView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Close")
-                Text(title).font(.system(size: 19, weight: .black, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(title).scaledFont(19, .black).lineLimit(1).minimumScaleFactor(0.7)
                 Spacer(minLength: 0)
                 if !maps.isEmpty {
-                    Text("\((index ?? 0) + 1) / \(maps.count)").font(.system(size: 16, weight: .heavy, design: .rounded)).foregroundStyle(Ink.muted)
+                    Text("\((index ?? 0) + 1) / \(maps.count)").scaledFont(16, .heavy).foregroundStyle(Ink.muted)
                 }
             }
             .foregroundStyle(Ink.ink)
@@ -247,7 +247,7 @@ struct HoleMapView: View {
                 strip
             }
             if course.real != nil {
-                Text(RealCourses.credit).font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(Ink.muted)
+                Text(RealCourses.credit).scaledFont(11, .semibold).foregroundStyle(Ink.muted)
                     .padding(.bottom, 4)
             }
         }
@@ -269,8 +269,8 @@ struct HoleMapView: View {
                     HoleMapArt(map: m, ball: ball?.hole == m.id ? (ball!.x, ball!.z) : nil)
                         .overlay(alignment: .topLeading) {
                             VStack(alignment: .leading, spacing: 0) {
-                                Text("Hole \(m.id + 1)").font(.system(size: 24, weight: .black, design: .rounded))
-                                Text("Par \(m.hole.par) · \(m.yardsText)").font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(Ink.muted)
+                                Text("Hole \(m.id + 1)").scaledFont(24, .black)
+                                Text("Par \(m.hole.par) · \(m.yardsText)").scaledFont(14, .bold).foregroundStyle(Ink.muted)
                             }
                             .foregroundStyle(Ink.ink)
                             .padding(.horizontal, 12).padding(.vertical, 6)
@@ -310,7 +310,7 @@ struct HoleMapView: View {
                                            insets: EdgeInsets(top: 6, leading: 3, bottom: 4, trailing: 3))
                                     .frame(width: 50, height: 70)
                                     .clipShape(RoundedRectangle(cornerRadius: 9))
-                                Text("\(m.id + 1)").font(.system(size: 14, weight: .black, design: .rounded))
+                                Text("\(m.id + 1)").scaledFont(14, .black)
                                     .padding(.bottom, 3)
                             }
                             .padding(3)
