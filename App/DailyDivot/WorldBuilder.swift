@@ -661,32 +661,107 @@ enum WorldBuilder {
         return e
     }
 
-    /// A sphere with an ink outline.
-    static func inkedSphere(_ r: Double, _ hex: String, outline: Double = 0.14) -> Entity {
-        let g = Entity()
-        let mesh = MeshResource.generateSphere(radius: Float(r))
-        g.addChild(ModelEntity(mesh: mesh, materials: [matte(hex)]))
-        g.addChild(hull(mesh, scale: Float((r + outline) / r)))
-        return g
+    /// The props drawn as one shared model each (see PropMesh): every tree of a kind is a clone of the same mesh
+    /// and materials, two draw calls at most (painted body and ink outline) instead of one per piece.
+    private static var propModelCache: [String: ModelEntity]?
+    private static var propModels: [String: ModelEntity] {
+        if let c = propModelCache { return c }
+        let (pal, meshes) = propMeshes()
+        let tex = paletteTexture(pal)
+        let c = meshes.compactMapValues { propModel($0, palette: tex) }
+        propModelCache = c
+        return c
+    }
+
+    /// Each prop kind's pieces, the same shapes, sizes, places and colours as the separate entities they replace.
+    nonisolated static func propMeshes() -> (PropPalette, [String: PropMesh]) {
+        var pal = PropPalette()
+        var meshes: [String: PropMesh] = [:]
+        func make(_ kind: String, _ build: (inout PropMesh) -> Void) { var m = PropMesh(); build(&m); meshes[kind] = m }
+        make("tree") { m in
+            m.add(.cylinder(r: 0.6, h: 5), at: [0, 2.5, 0], uv: pal.uv("#a8693e"), outline: 1.2)
+            for (a, b, c, r) in [(0.0, 7.4, 0.0, 2.9), (-1.7, 5.9, 0.5, 2.2), (1.8, 6.1, -0.4, 2.1)] {
+                m.add(.sphere(r: r), at: [a, b, c], uv: pal.uv("#3fb459"), outline: (r + 0.14) / r)
+            }
+        }
+        // A real course's tree: same height as "tree" but a fuller, wider crown, like a mature park tree.
+        make("realtree") { m in
+            m.add(.cylinder(r: 0.6, h: 5), at: [0, 2.5, 0], uv: pal.uv("#8a5a36"))
+            for (a, b, c, r, hex) in [(0.0, 7.6, 0.0, 3.6, "#3a9e50"), (-2.3, 6.0, 0.8, 2.9, "#349148"), (2.3, 6.2, -0.6, 2.8, "#3fa654"), (0.4, 6.0, -2.4, 2.6, "#35964b")] {
+                m.add(.sphere(r: r), at: [a, b, c], uv: pal.uv(hex), outline: (r + 0.1) / r)
+            }
+        }
+        make("pine") { m in
+            m.add(.cylinder(r: 0.5, h: 2), at: [0, 1, 0], uv: pal.uv("#6b4a2e"))
+            for i in 0..<3 {
+                m.add(.cone(r: 3 - Double(i) * 0.7, h: 3), at: [0, 3 + Double(i) * 2, 0], uv: pal.uv(i == 2 ? "#ffffff" : "#2f7d5b"))
+            }
+        }
+        make("palm") { m in
+            m.add(.cylinder(r: 0.4, h: 7.5), at: [0.4, 3.75, 0], uv: pal.uv("#a8743f"))
+            for i in 0..<6 {
+                let a = Double(i) / 6 * 2 * .pi
+                m.add(.box(w: 4, h: 0.15, d: 1), at: [1 + cos(a) * 1.8, 7.3, sin(a) * 1.8], yaw: -a, roll: -0.35, uv: pal.uv("#3fa34d"))
+            }
+        }
+        make("antenna") { m in
+            m.add(.cylinder(r: 0.15, h: 6), at: [0, 3, 0], uv: pal.uv("#cfd3e0"))
+            m.add(.sphere(r: 1.4), at: [0, 6, 0], uv: pal.uv("#e8eaf2"))
+        }
+        make("plant") { m in
+            m.add(.cylinder(r: 1.8, h: 3.2), at: [0, 1.6, 0], uv: pal.uv("#d9644a"))
+            m.add(.sphere(r: 2.2), at: [0, 5, 0], uv: pal.uv("#4cc35a"))
+        }
+        return (pal, meshes)
+    }
+
+    /// One model from a PropMesh: its painted faces take their colour from the palette texture.
+    static func propModel(_ m: PropMesh, palette: TextureResource?) -> ModelEntity? {
+        guard !m.isEmpty else { return nil }
+        let slots = m.slotsUsed
+        var d = MeshDescriptor(name: "prop")
+        d.positions = MeshBuffers.Positions(m.positions)
+        d.normals = MeshBuffers.Normals(m.normals)
+        d.textureCoordinates = MeshBuffers.TextureCoordinates(m.uvs)
+        d.primitives = .triangles(m.indices)
+        d.materials = .perFace(m.faceSlots.map { s in UInt32(slots.firstIndex { $0.rawValue == s }!) })
+        guard let mesh = try? MeshResource.generate(from: [d]) else { return nil }
+        let mats: [RealityKit.Material] = slots.map { s in
+            switch s {
+            case .paint:
+                var p = SimpleMaterial(color: .white, roughness: 1, isMetallic: false)
+                if let palette { p.color = .init(tint: .white, texture: .init(palette)) }
+                return p
+            case .white: return bright(.white)
+            case .ink:
+                var ink = bright(UIColor(hex: SurfaceColor.ink))
+                ink.faceCulling = .front   // inside-out, like hull()
+                return ink
+            }
+        }
+        return ModelEntity(mesh: mesh, materials: mats)
+    }
+
+    /// The palette's swatches as a texture, one 4x4 square per colour. No mipmaps: every face samples the middle of
+    /// its own square, so it reads back exactly its colour at any distance.
+    static func paletteTexture(_ pal: PropPalette) -> TextureResource? {
+        let c = PropPalette.cell, w = PropPalette.width
+        guard let ctx = CGContext(data: nil, width: w, height: c, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.setFillColor(UIColor.white.cgColor)
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: c))
+        for (k, hex) in pal.hexes.enumerated() {
+            ctx.setFillColor(UIColor(hex: hex).cgColor)
+            ctx.fill(CGRect(x: k * c, y: 0, width: c, height: c))
+        }
+        guard let img = ctx.makeImage() else { return nil }
+        return try? TextureResource(image: img, options: .init(semantic: .color, mipmapsMode: .none))
     }
 
     static func decor(_ kind: String) -> Entity {
+        if let m = propModels[kind] { return m.clone(recursive: false) }
         let g = Entity()
         switch kind {
-        case "tree":
-            let trunk = MeshResource.generateCylinder(height: 5, radius: 0.6)
-            g.addChild(at(ModelEntity(mesh: trunk, materials: [matte("#a8693e")]), 0, 2.5, 0))
-            g.addChild(at(hull(trunk, scale: 1.2), 0, 2.5, 0))
-            for (a, b, c, r) in [(0.0, 7.4, 0.0, 2.9), (-1.7, 5.9, 0.5, 2.2), (1.8, 6.1, -0.4, 2.1)] {
-                g.addChild(at(inkedSphere(r, "#3fb459"), a, b, c))
-            }
-        case "realtree":
-            // A real course's tree: same height as "tree" but a fuller, wider crown, like a mature park tree.
-            let trunk = MeshResource.generateCylinder(height: 5, radius: 0.6)
-            g.addChild(at(ModelEntity(mesh: trunk, materials: [matte("#8a5a36")]), 0, 2.5, 0))
-            for (a, b, c, r, hex) in [(0.0, 7.6, 0.0, 3.6, "#3a9e50"), (-2.3, 6.0, 0.8, 2.9, "#349148"), (2.3, 6.2, -0.6, 2.8, "#3fa654"), (0.4, 6.0, -2.4, 2.6, "#35964b")] {
-                g.addChild(at(inkedSphere(r, hex, outline: 0.1), a, b, c))
-            }
         case "lavarock":
             // A low clump of lava boulders: squashed, tilted rounded rocks of a few sizes, not cubes.
             for (x, z, r, sx, sy, sz, yaw, hex) in [(0.0, 0.0, 1.2, 1.25, 0.6, 1.0, 0.3, "#2a2428"), (1.5, 0.7, 0.8, 1.1, 0.7, 0.9, 1.1, "#332c31"),
@@ -696,38 +771,32 @@ enum WorldBuilder {
                 b.orientation = simd_quatf(angle: Float(yaw), axis: [0, 1, 0]) * simd_quatf(angle: 0.18, axis: [1, 0, 0.5])
                 g.addChild(at(b, x, r * sy * 0.45, z))
             }
-        case "pine":
-            g.addChild(at(cylinder(0.5, 2, "#6b4a2e"), 0, 1, 0))
-            for i in 0..<3 {
-                g.addChild(at(cone(3 - Double(i) * 0.7, 3, i == 2 ? "#ffffff" : "#2f7d5b"), 0, 3 + Double(i) * 2, 0))
-            }
-        case "palm":
-            g.addChild(at(cylinder(0.4, 7.5, "#a8743f"), 0.4, 3.75, 0))
-            for i in 0..<6 {
-                let a = Double(i) / 6 * 2 * .pi
-                let leaf = box(4, 0.15, 1, "#3fa34d")
-                leaf.orientation = simd_quatf(angle: Float(-a), axis: [0, 1, 0]) * simd_quatf(angle: -0.35, axis: [0, 0, 1])
-                g.addChild(at(leaf, 1 + cos(a) * 1.8, 7.3, sin(a) * 1.8))
-            }
         case "spire":
             g.addChild(at(cone(2, 7, "#3a2530"), 0, 3, 0))
             let ember = ModelEntity(mesh: .generateCone(height: 1.4, radius: 0.8), materials: [glow("#ff7a2f")])
             g.addChild(at(ember, 0, 6.4, 0))
-        case "antenna":
-            g.addChild(at(cylinder(0.15, 6, "#cfd3e0"), 0, 3, 0))
-            g.addChild(at(sphere(1.4, "#e8eaf2"), 0, 6, 0))
-        case "plant":
-            g.addChild(at(cylinder(1.8, 3.2, "#d9644a"), 0, 1.6, 0))
-            g.addChild(at(sphere(2.2, "#4cc35a"), 0, 5, 0))
         default:
             g.addChild(at(box(1, 1, 1, "#888888"), 0, 0.5, 0))
         }
         return g
     }
 
-    /// Distant hills and clouds around the hole.
+    /// Distant hills and clouds around the hole, as one model: they never move or fade, so the whole
+    /// backdrop draws in two calls (painted and white) instead of one per hill, peak and cloud puff.
     static func backdrop(_ H: Hole, world: Entity, D: (x: Double, z: Double)) {
+        var pal = PropPalette()
+        let m = backdropMesh(H, palette: &pal)
+        if let e = propModel(m, palette: paletteTexture(pal)) {
+            e.name = "backdrop"
+            world.addChild(e)
+        }
+    }
+
+    /// The backdrop's pieces: the same shapes, sizes, places and colours, from the same seeded sequence, as
+    /// the separate entities they replace.
+    nonisolated static func backdropMesh(_ H: Hole, palette pal: inout PropPalette) -> PropMesh {
         let th = H.theme
+        var m = PropMesh()
         var r = SeededRandom(seed: UInt32(42 + Int(H.length)))
         let mx = H.cup.x / 2, mz = H.cup.z / 2, Rd = H.length * 0.5 + 300
         func ring(_ n: Int, _ fn: (Double, Double, inout SeededRandom) -> Void) {
@@ -737,18 +806,19 @@ enum WorldBuilder {
                 fn(mx + sin(a) * Rd * k1, mz + cos(a) * Rd * k2, &r)
             }
         }
+        func sphere(_ s: Double) -> PropMesh.Shape { .sphere(r: s, slices: 32, stacks: 18) }
         switch th.id {
         case "coast", "lowcountry":
             // Low wooded hills (Monterey) or a far tree line (Florida), well past the drawn ground.
             let big = th.id == "coast"
             ring(big ? 16 : 28) { x, z, r in
                 let s = big ? 70 + r.next() * 90 : 40 + r.next() * 30, k = 1.6 + r.next() * 0.3
-                world.addChild(at(sphere(s, th.farColor), mx + (x - mx) * k, -s * (big ? 0.62 : 0.8) - 6, mz + (z - mz) * k))
+                m.add(sphere(s), at: [mx + (x - mx) * k, -s * (big ? 0.62 : 0.8) - 6, mz + (z - mz) * k], uv: pal.uv(th.farColor))
             }
         case "links", "cove":
             ring(18) { x, z, r in
                 let s = 60 + r.next() * 80
-                world.addChild(at(sphere(s, th.farColor), x, -s * 0.55 - (th.sea != nil ? 8 : 0), z))
+                m.add(sphere(s), at: [x, -s * 0.55 - (th.sea != nil ? 8 : 0), z], uv: pal.uv(th.farColor))
             }
         case "wasatch":
             // The Wasatch: snow-capped peaks, far off so they sit low on the horizon (about 5 to 10 degrees up).
@@ -756,53 +826,47 @@ enum WorldBuilder {
             ring(44) { x, z, r in
                 let h = 60 + r.next() * 80, k = 2.0 + r.next() * 0.6
                 let px = mx + (x - mx) * k, pz = mz + (z - mz) * k
-                world.addChild(at(cone(h * 1.1, h, th.farColor), px, h / 2 - 12, pz))
-                let snow = ModelEntity(mesh: .generateCone(height: Float(h * 0.32), radius: Float(h * 1.1 * 0.32)), materials: [bright(.white)])
-                world.addChild(at(snow, px, h - 12 - h * 0.16 + 0.4, pz))
+                m.add(.cone(r: h * 1.1, h: h, slices: 24), at: [px, h / 2 - 12, pz], uv: pal.uv(th.farColor))
+                m.add(.cone(r: h * 1.1 * 0.32, h: h * 0.32, slices: 24), at: [px, h - 12 - h * 0.16 + 0.4, pz], slot: .white)
             }
         case "redrock":
             // Red mesas: low and layered (a wide base with a narrower cap), out past the course.
             ring(14) { x, z, r in
                 let w = 70 + r.next() * 110, h = 18 + r.next() * 26, k = 1.5 + r.next() * 0.4
                 let px = mx + (x - mx) * k, pz = mz + (z - mz) * k
-                let d = w * (0.45 + r.next() * 0.4), yaw = Float(r.next() * .pi)
-                let base = box(w, h, d, th.farColor)
-                base.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0])
-                world.addChild(at(base, px, h / 2 - 6, pz))
-                let cap = box(w * 0.62, h * 0.55, d * 0.62, "#d9784f")
-                cap.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0])
-                world.addChild(at(cap, px, h - 6 + h * 0.275, pz))
+                let d = w * (0.45 + r.next() * 0.4), yaw = Double(Float(r.next() * .pi))
+                m.add(.box(w: w, h: h, d: d), at: [px, h / 2 - 6, pz], yaw: yaw, uv: pal.uv(th.farColor))
+                m.add(.box(w: w * 0.62, h: h * 0.55, d: d * 0.62), at: [px, h - 6 + h * 0.275, pz], yaw: yaw, uv: pal.uv("#d9784f"))
             }
         case "glacier", "lava":
             ring(14) { x, z, r in
                 let h = 120 + r.next() * 160
-                world.addChild(at(cone(h * 0.7, h, th.farColor), x, h / 2 - 10, z))
+                m.add(.cone(r: h * 0.7, h: h, slices: 24), at: [x, h / 2 - 10, z], uv: pal.uv(th.farColor))
             }
         case "moon":
             ring(14) { x, z, r in
                 let s = 70 + r.next() * 70
-                world.addChild(at(sphere(s, th.farColor), x, -s * 0.6, z))
+                m.add(sphere(s), at: [x, -s * 0.6, z], uv: pal.uv(th.farColor))
             }
         case "city":
             ring(36) { x, z, r in
                 let h = 100 + r.next() * 200, w = 30 + r.next() * 30
-                world.addChild(at(box(w, h, w, ["#c9647a", "#8f6aa8", "#6b5b95", "#a65a8a"][Int(r.next() * 4)]), x, (th.floorY ?? -70) + h / 2, z))
+                m.add(.box(w: w, h: h, d: w), at: [x, (th.floorY ?? -70) + h / 2, z],
+                      uv: pal.uv(["#c9647a", "#8f6aa8", "#6b5b95", "#a65a8a"][Int(r.next() * 4)]))
             }
         default:
             break
         }
         if ["links", "glacier", "cove", "city", "wasatch", "redrock", "coast", "lowcountry"].contains(th.id) {
             for _ in 0..<12 {
-                let cloud = Entity()
-                for k in 0..<4 {
-                    let puff = ModelEntity(mesh: .generateSphere(radius: Float(8 + r.next() * 8)), materials: [bright(.white)])
-                    cloud.addChild(at(puff, Double(k) * 12 - 18, r.next() * 5, r.next() * 6))
-                }
+                var puffs: [(r: Double, x: Double, y: Double, z: Double)] = []
+                for k in 0..<4 { puffs.append((8 + r.next() * 8, Double(k) * 12 - 18, r.next() * 5, r.next() * 6)) }
                 let a = r.next() * .pi * 2, d = 200 + r.next() * 400
-                cloud.position = SIMD3(Float(mx + sin(a) * d), Float(90 + r.next() * 60), Float(mz + cos(a) * d))
-                world.addChild(cloud)
+                let cx = mx + sin(a) * d, cy = 90 + r.next() * 60, cz = mz + cos(a) * d
+                for p in puffs { m.add(.sphere(r: p.r, slices: 16, stacks: 10), at: [cx + p.x, cy + p.y, cz + p.z], slot: .white) }
             }
         }
+        return m
     }
 
     /// A big inside-out sphere with the world's sky gradient.
